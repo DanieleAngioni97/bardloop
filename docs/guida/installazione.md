@@ -159,7 +159,9 @@ Clicca il file del tuo Mac per scaricarlo.
 La prima volta macOS blocca Bardloop, perché non ha il certificato Apple a pagamento. Confermi tu, una volta sola.
 
 1. **Apri Bardloop** da Applicazioni o dal Launchpad, con un doppio clic.
-2. Compare un avviso con due pulsanti, **Fine** e **Sposta nel Cestino**. Premi **Fine**, non il Cestino.
+2. Compare l'avviso «Bardloop non è stata aperta». Premi **Fine**. Su alcune versioni di macOS c'è anche **Sposta nel Cestino**: quello non premerlo.
+
+   ![L'avviso di macOS «Bardloop non è stata aperta», con il solo pulsante Fine](immagini/mac-2-avviso.png)
 3. Apri **Impostazioni di Sistema** dal menu Apple e scegli **Privacy e sicurezza** nella barra laterale.
 4. Scorri fino alla sezione **Sicurezza**. Accanto al messaggio su Bardloop premi **Apri comunque**.
 5. Conferma con la password del Mac o con Touch ID, poi premi **Apri**.
