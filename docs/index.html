@@ -303,10 +303,6 @@ kbd { font: 600 0.85rem/1 var(--corpo); padding: 0.3rem 0.5rem; border: 1px soli
       <div class="demo-riga">
         <div class="battiti" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
         <p class="demo-stato" data-stato-testo aria-hidden="true"></p>
-        <button type="button" class="comando" id="demo-suono" aria-pressed="false">
-          <svg viewBox="0 0 16 16" aria-hidden="true" fill="currentColor"><path d="M2 6h3l4-3v10l-4-3H2z"/><path d="M11 5.5c1 .7 1.5 1.6 1.5 2.5s-.5 1.8-1.5 2.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
-          <span>Ascolta la demo</span>
-        </button>
         <button type="button" class="comando" id="demo-pausa"><span>Ferma la demo</span></button>
       </div>
       <p class="solo-lettori" id="demo-annuncio" aria-live="polite"></p>
@@ -460,7 +456,6 @@ kbd { font: 600 0.85rem/1 var(--corpo); padding: 0.3rem 0.5rem; border: 1px soli
   var BATTUTA = 2;          // secondi: 120 battiti al minuto, in quattro
   var BATTITO = BATTUTA / 4;
   var PAUSA_FINE = 2 * BATTUTA;
-  var DISSOLVENZA = 0.45;
   var SEZIONI = [
     { nome: 'INTRO', battute: 2, ripete: false, fine: 'prosegue', energia: [0.18, 0.5] },
     { nome: 'ESPLORAZIONE', battute: 4, ripete: true, fine: 'si ripete', energia: [0.42, 0.48] },
@@ -517,7 +512,6 @@ kbd { font: 600 0.85rem/1 var(--corpo); padding: 0.3rem 0.5rem; border: 1px soli
       stato.salto = prossimaBattuta(t);
     }
     if (origine === 'clic' && !suona) alterna();
-    audio.riprogramma();
     disegna(true);
   }
 
@@ -641,33 +635,22 @@ kbd { font: 600 0.85rem/1 var(--corpo); padding: 0.3rem 0.5rem; border: 1px soli
 
   function fotogramma(ora) {
     if (ultimoFotogramma !== null && suona) {
-      if (audio.attivo()) t = audio.tempo();
-      else t += Math.min(0.1, (ora - ultimoFotogramma) / 1000);
+      t += Math.min(0.1, (ora - ultimoFotogramma) / 1000);
     }
     ultimoFotogramma = ora;
-    if (suona) audio.programma();
     disegna();
     requestAnimationFrame(fotogramma);
   }
 
   /* --- comandi ------------------------------------------------------------------- */
   var pausa = document.getElementById('demo-pausa');
-  var tastoSuono = document.getElementById('demo-suono');
   function alterna() {
     suona = !suona;
     pausa.firstChild.textContent = suona ? 'Ferma la demo' : 'Avvia la demo';
-    if (suona) audio.riprendi(); else audio.sospendi();
     disegna();
   }
   pausa.addEventListener('click', alterna);
   pausa.firstChild.textContent = suona ? 'Ferma la demo' : 'Avvia la demo';
-  tastoSuono.addEventListener('click', function () {
-    var acceso = tastoSuono.getAttribute('aria-pressed') !== 'true';
-    tastoSuono.setAttribute('aria-pressed', acceso ? 'true' : 'false');
-    tastoSuono.querySelector('span').textContent = acceso ? 'Suono acceso' : 'Ascolta la demo';
-    if (acceso && !suona) alterna();
-    audio.imposta(acceso);
-  });
 
   /* la serata: ogni scena che arriva a metà schermo sceglie la sua sezione */
   var scene = Array.prototype.slice.call(document.querySelectorAll('.scena'));
@@ -702,168 +685,6 @@ kbd { font: 600 0.85rem/1 var(--corpo); padding: 0.3rem 0.5rem; border: 1px soli
       }, { threshold: 0.45 }).observe(v);
     }
   });
-
-  /* --- il suono della demo: un piccolo brano in re minore sintetizzato nel browser --
-     Ogni sezione suona su un suo bus; al salto il bus vecchio sfuma, come nell'app.   */
-  function mtof(m) { return 440 * Math.pow(2, (m - 69) / 12); }
-  var ACCORDI = [
-    { note: [50, 57, 62, 65], radice: 38 },  // re minore
-    { note: [46, 58, 62, 65], radice: 34 },  // si bemolle
-    { note: [45, 57, 60, 65], radice: 41 },  // fa
-    { note: [48, 55, 60, 64], radice: 36 }   // do
-  ];
-  function rumore(c) {
-    if (c._rumore) return c._rumore;
-    var b = c.createBuffer(1, c.sampleRate * 0.5, c.sampleRate), d = b.getChannelData(0), caso = semeCasuale(7);
-    for (var i = 0; i < d.length; i++) d[i] = caso() * 2 - 1;
-    c._rumore = b;
-    return b;
-  }
-  function voce(c, uscita, o) {
-    var osc = c.createOscillator();
-    osc.type = o.tipo;
-    osc.frequency.setValueAtTime(o.f, o.t);
-    if (o.f2) osc.frequency.exponentialRampToValueAtTime(o.f2, o.t + o.scivola);
-    if (o.stona) osc.detune.setValueAtTime(o.stona, o.t);
-    var g = c.createGain(), nodo = osc;
-    if (o.taglio) {
-      var filtro = c.createBiquadFilter();
-      filtro.type = 'lowpass'; filtro.frequency.setValueAtTime(o.taglio, o.t); filtro.Q.setValueAtTime(o.q || 0.7, o.t);
-      osc.connect(filtro); nodo = filtro;
-    }
-    nodo.connect(g); g.connect(uscita);
-    var fineSostegno = o.t + o.attacco + (o.durata || 0);
-    g.gain.setValueAtTime(0.0001, o.t);
-    g.gain.exponentialRampToValueAtTime(o.vol, o.t + o.attacco);
-    g.gain.setValueAtTime(o.vol, fineSostegno);
-    g.gain.exponentialRampToValueAtTime(0.0001, fineSostegno + o.rilascio);
-    osc.start(o.t);
-    osc.stop(fineSostegno + o.rilascio + 0.05);
-  }
-  function tappeto(c, u, note, t, durata, vol, attacco) {
-    note.forEach(function (m) {
-      [-7, 7].forEach(function (st) {
-        voce(c, u, { tipo: 'sawtooth', f: mtof(m), stona: st, t: t, attacco: attacco || 0.5, durata: durata, rilascio: 1.4, vol: vol / note.length, taglio: 950 });
-      });
-    });
-  }
-  function pizzico(c, u, m, t, vol) { voce(c, u, { tipo: 'triangle', f: mtof(m), t: t, attacco: 0.005, rilascio: 0.9, vol: vol || 0.16 }); }
-  function basso(c, u, m, t, durata, vol) { voce(c, u, { tipo: 'sine', f: mtof(m), t: t, attacco: 0.02, durata: durata, rilascio: 0.35, vol: vol || 0.3 }); }
-  function tamburo(c, u, t, vol) {
-    voce(c, u, { tipo: 'sine', f: 120, f2: 42, scivola: 0.3, t: t, attacco: 0.003, rilascio: 0.55, vol: vol });
-    var n = c.createBufferSource(), bp = c.createBiquadFilter(), g = c.createGain();
-    n.buffer = rumore(c); bp.type = 'bandpass'; bp.frequency.setValueAtTime(700, t); bp.Q.setValueAtTime(1.2, t);
-    g.gain.setValueAtTime(vol * 0.6, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.09);
-    n.connect(bp); bp.connect(g); g.connect(u);
-    n.start(t); n.stop(t + 0.12);
-  }
-  function corda(c, u, m, t, vol) { voce(c, u, { tipo: 'sawtooth', f: mtof(m), t: t, attacco: 0.006, durata: 0.08, rilascio: 0.12, vol: vol || 0.13, taglio: 820, q: 5 }); }
-
-  /* una battuta della sezione `sez`, la `b`-esima del suo giro, che inizia al tempo audio `T` */
-  function suonaBattuta(c, u, sez, b, T) {
-    var acc = ACCORDI[b % 4];
-    if (sez === 0) {
-      acc = b === 0 ? ACCORDI[0] : ACCORDI[3];
-      tappeto(c, u, acc.note, T, BATTUTA - 0.4, 0.32, 1.2);
-      basso(c, u, acc.radice, T, BATTUTA - 0.3, 0.22);
-      (b === 0 ? [[74, 0], [69, 1]] : [[72, 0], [67, 1], [64, 1.5]]).forEach(function (n) { pizzico(c, u, n[0], T + n[1], 0.14); });
-    } else if (sez === 1) {
-      tappeto(c, u, acc.note, T, BATTUTA - 0.5, 0.3);
-      basso(c, u, acc.radice, T, 1.5, 0.28);
-      [1, 2, 3, 2, 1, 2, 3, 2].forEach(function (k, j) { pizzico(c, u, acc.note[k] + 12, T + j * BATTITO / 2, j % 2 ? 0.08 : 0.12); });
-    } else if (sez === 2) {
-      tappeto(c, u, acc.note.slice(1), T, BATTUTA - 0.3, 0.3, 0.06);
-      var r = acc.radice;
-      [12, 12, 24, 12, 12, 19, 24, 12].forEach(function (k, j) { corda(c, u, r + k, T + j * BATTITO / 2, j % 4 === 0 ? 0.16 : 0.11); });
-      basso(c, u, r, T, 0.4, 0.34);
-      [[0, 0.62], [0.5, 0.24], [1, 0.52], [1.5, 0.24], [1.75, 0.42]].forEach(function (n) { tamburo(c, u, T + n[0], n[1]); });
-    } else {
-      if (b === 0) {
-        tappeto(c, u, ACCORDI[1].note, T, BATTUTA - 0.6, 0.3);
-        basso(c, u, ACCORDI[1].radice, T, 1.4, 0.26);
-        pizzico(c, u, 70, T, 0.13); pizzico(c, u, 74, T + 1, 0.12);
-      } else {
-        tappeto(c, u, ACCORDI[0].note.concat([69]), T, 1.6, 0.3);
-        basso(c, u, ACCORDI[0].radice, T, 2, 0.28);
-        tamburo(c, u, T, 0.5);
-        pizzico(c, u, 62, T, 0.12); pizzico(c, u, 74, T + 0.02, 0.1);
-      }
-    }
-  }
-  window.Bardloop = { suonaBattuta: suonaBattuta, BATTUTA: BATTUTA, SEZIONI: SEZIONI.length };
-
-  var audio = (function () {
-    var c = null, acceso = false, catena = null, scarto = 0, prossima = 0, ANTICIPO = 0.3;
-    function costruisci() {
-      var finale = c.createGain();
-      finale.gain.setValueAtTime(0.0001, c.currentTime);
-      finale.gain.exponentialRampToValueAtTime(0.55, c.currentTime + 0.3);
-      var comp = c.createDynamicsCompressor();
-      comp.threshold.value = -14; comp.ratio.value = 4;
-      var eco = c.createDelay(1), ritorno = c.createGain(), spento = c.createBiquadFilter(), invio = c.createGain();
-      eco.delayTime.value = 0.375; ritorno.gain.value = 0.3; spento.type = 'lowpass'; spento.frequency.value = 2400; invio.gain.value = 0.18;
-      invio.connect(eco); eco.connect(spento); spento.connect(ritorno); ritorno.connect(eco); spento.connect(finale);
-      var bus = SEZIONI.map(function () { var g = c.createGain(); g.connect(finale); g.connect(invio); return g; });
-      finale.connect(comp); comp.connect(c.destination);
-      return { finale: finale, bus: bus };
-    }
-    function smonta() {
-      if (!catena) return;
-      var vecchia = catena; catena = null;
-      vecchia.finale.gain.cancelScheduledValues(c.currentTime);
-      vecchia.finale.gain.setTargetAtTime(0.0001, c.currentTime, 0.06);
-      setTimeout(function () { vecchia.finale.disconnect(); }, 400);
-    }
-    function aTempoAudio(T) { return T + scarto; }
-    // programma la battuta k della griglia (tempo T = k * BATTUTA), con il salto se c'è
-    function battuta(k) {
-      var T = k * BATTUTA, dopo = avanza(copia(stato), T + 1e-6), prima = avanza(copia(stato), T - 1e-6);
-      if (dopo.finito || T < dopo.inizio - 1e-6) return;
-      var b = Math.round((T - dopo.inizio) / BATTUTA), ta = aTempoAudio(T);
-      if (ta < c.currentTime - 0.05) return;
-      var bus = catena.bus[dopo.cur];
-      if (b === 0 && !prima.finito && prima.cur !== dopo.cur) {
-        var vecchio = catena.bus[prima.cur];
-        vecchio.gain.setValueAtTime(1, ta);
-        vecchio.gain.linearRampToValueAtTime(0.0001, ta + DISSOLVENZA);
-      }
-      if (b === 0) bus.gain.setValueAtTime(1, ta);
-      suonaBattuta(c, bus, dopo.cur, b, ta);
-    }
-    function avvia() {
-      if (!c) {
-        var Contesto = window.AudioContext || window.webkitAudioContext;
-        if (!Contesto) return false;
-        c = new Contesto();
-      }
-      if (c.state === 'suspended') c.resume();
-      catena = costruisci();
-      scarto = c.currentTime - t;
-      // la battuta in corso è già partita: il suono entra dalla prossima
-      prossima = Math.floor(t / BATTUTA + 1e-9) + 1;
-      return true;
-    }
-    return {
-      attivo: function () { return acceso && catena !== null && c.state === 'running'; },
-      tempo: function () { return c.currentTime - scarto; },
-      imposta: function (si) {
-        acceso = si;
-        if (si && suona) avvia(); else smonta();
-      },
-      sospendi: function () { smonta(); },
-      riprendi: function () { if (acceso && !catena) avvia(); },
-      programma: function () {
-        if (!catena) return;
-        while (prossima * BATTUTA < t + ANTICIPO) { battuta(prossima); prossima++; }
-      },
-      // un salto chiesto quando la battuta successiva era già programmata: la riprogramma
-      riprogramma: function () {
-        if (!catena) return;
-        var salto = Math.floor(t / BATTUTA + 1e-9) + 1;
-        if (prossima > salto) { prossima = salto; this.programma(); }
-      }
-    };
-  })();
 
   posaTacche();
   disegna();

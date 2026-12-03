@@ -1,9 +1,8 @@
 """Prova la landing page (docs/index.html) in Chromium, senza suono dalle casse.
 
 Serve docs/ su 127.0.0.1, apre la pagina a misura di computer e di telefono e controlla:
-nessun errore in console, il salto sulla battuta della demo (BATTAGLIA in attesa, poi
-corrente entro una battuta), il suono della demo renderizzato in un OfflineAudioContext
-(non muto, senza clipping). Salva gli screenshot in build/landing/.
+nessun errore in console e il salto sulla battuta della demo (BATTAGLIA in attesa, poi
+corrente entro una battuta). Salva gli screenshot in build/landing/.
 
     uv run --with playwright python scripts/prova_landing.py
 """
@@ -24,22 +23,6 @@ DOCS = ROOT / "docs"
 OUT = ROOT / "build" / "landing"
 
 logger = logging.getLogger("prova_landing")
-
-# rende ogni sezione della demo per due giri e misura picco e livello medio
-OFFLINE_RENDER = """
-async () => {
-  const B = window.Bardloop, sr = 44100, out = [];
-  for (let sez = 0; sez < B.SEZIONI; sez++) {
-    const c = new OfflineAudioContext(1, sr * (B.BATTUTA * 4 + 3), sr);
-    for (let b = 0; b < 4; b++) B.suonaBattuta(c, c.destination, sez, b, b * B.BATTUTA);
-    const d = (await c.startRendering()).getChannelData(0);
-    let picco = 0, somma = 0;
-    for (const v of d) { picco = Math.max(picco, Math.abs(v)); somma += v * v; }
-    out.push({ sez, picco, rms: Math.sqrt(somma / d.length) });
-  }
-  return out;
-}
-"""
 
 
 class QuietHandler(http.server.SimpleHTTPRequestHandler):
@@ -87,11 +70,6 @@ def main() -> int:
                 errors.extend(check_jump(page))
                 page.screenshot(path=OUT / f"{name}-salto.png")
                 page.screenshot(path=OUT / f"{name}-intera.png", full_page=True)
-                if name == "computer":
-                    for row in page.evaluate(OFFLINE_RENDER):
-                        logger.info("sezione %(sez)d: picco %(picco).2f, rms %(rms).3f", row)
-                        if row["rms"] < 0.01 or row["picco"] >= 1.0:
-                            errors.append(f"suono della sezione {row['sez']} fuori misura: {row}")
                 page.close()
             browser.close()
     finally:
