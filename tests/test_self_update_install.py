@@ -195,7 +195,7 @@ def test_mac_update_runs_the_helper_script_in_its_own_session_and_quits(mac: Rig
         str(script),
         "4242",
         str(dmg),
-        "/Applications/Bardloop.app",
+        str(Path("/Applications/Bardloop.app")),  # con «\» quando la prova gira su Windows
         str(mac.log),
     ]
     assert kwargs["start_new_session"] is True
