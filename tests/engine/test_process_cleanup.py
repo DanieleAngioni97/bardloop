@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import asyncio
 import subprocess
+import sys
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -13,6 +14,10 @@ import pytest
 from lettore.config import CACHE_DIR
 from lettore.engine import process as process_module
 from lettore.engine.process import EngineConfig, EngineProcess, list_devices
+
+SHELL_SCRIPTS = pytest.mark.skipif(
+    sys.platform == "win32", reason="il Pd finto è uno script di shell (#!/bin/sh)"
+)
 
 # risponde subito a -listdev, altrimenti resta acceso come il motore
 FAKE_PD = '#!/bin/sh\ncase "$*" in *-listdev*) exit 0 ;; esac\nsleep 30\n'
@@ -61,6 +66,7 @@ def exited(proc: subprocess.Popen[bytes], timeout: float = 5.0) -> bool:
     return True
 
 
+@SHELL_SCRIPTS
 def test_orphan_engine_from_previous_run_is_stopped(
     tmp_path: Path, fake_pd: Path, patch: Path, spawned: list[subprocess.Popen[bytes]]
 ) -> None:
@@ -74,6 +80,7 @@ def test_orphan_engine_from_previous_run_is_stopped(
     assert exited(orphan)
 
 
+@SHELL_SCRIPTS
 def test_unrelated_process_in_pid_file_is_left_alone(
     tmp_path: Path, fake_pd: Path, patch: Path, spawned: list[subprocess.Popen[bytes]]
 ) -> None:
@@ -87,6 +94,7 @@ def test_unrelated_process_in_pid_file_is_left_alone(
     assert other.poll() is None
 
 
+@SHELL_SCRIPTS
 def test_pid_file_tracks_the_running_engine(tmp_path: Path, fake_pd: Path, patch: Path) -> None:
     pid_file = tmp_path / "motore.pid"
     pid_file.write_text("999999999")  # processo che non esiste più
@@ -105,6 +113,7 @@ def test_pid_file_tracks_the_running_engine(tmp_path: Path, fake_pd: Path, patch
     assert not pid_file.exists()
 
 
+@SHELL_SCRIPTS
 def test_port_zero_picks_a_free_port(fake_pd: Path, patch: Path) -> None:
     process = EngineProcess(EngineConfig(pd_path=fake_pd, patch=patch, port=0))
     ports: list[int] = []
@@ -132,6 +141,7 @@ def test_pid_file_lives_in_the_user_cache(monkeypatch: pytest.MonkeyPatch) -> No
     assert pid_file is not None and pid_file.parent == CACHE_DIR
 
 
+@SHELL_SCRIPTS
 def test_pd_inside_the_app_comes_first(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     bundled = tmp_path / "pd" / "bin" / "pd"
     bundled.parent.mkdir(parents=True)
@@ -142,6 +152,7 @@ def test_pd_inside_the_app_comes_first(tmp_path: Path, monkeypatch: pytest.Monke
     assert process_module.find_pd() == bundled
 
 
+@SHELL_SCRIPTS
 def test_list_devices_of_a_stuck_pd_gives_up(tmp_path: Path) -> None:
     stuck = tmp_path / "pd-bloccato"
     stuck.write_text("#!/bin/sh\nsleep 30\n")

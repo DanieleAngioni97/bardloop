@@ -28,6 +28,7 @@ from lettore.engine.process import (
     free_port,
     stop_orphan,
 )
+from lettore.single_instance import InstanceLock
 
 logger = logging.getLogger(__name__)
 
@@ -239,6 +240,28 @@ def run_desktop(
     return 0
 
 
+def run_app() -> int:
+    """Su Linux l'interfaccia si apre nel browser; su Mac e Windows, nella finestra nativa.
+
+    Un'istanza sola, in ogni modalità: il lock si prende prima di tutto e dura quanto l'app.
+    Una seconda istanza avvierebbe un secondo Pd, e `stop_orphan` ucciderebbe quello della prima.
+    """
+    from lettore import browser_app
+
+    lock = InstanceLock()
+    if not lock.acquire():
+        if browser_app.uses_browser():
+            return browser_app.reopen_running()  # riapre la scheda dell'app in corso
+        logger.warning("%s è già in esecuzione: questa seconda apertura si chiude", APP_NAME)
+        return 0
+    try:
+        if browser_app.uses_browser():
+            return browser_app.run_browser()
+        return run_desktop()
+    finally:
+        lock.release()
+
+
 def main(log_dir: Path = LOG_DIR) -> int:
     """Punto d'ingresso dell'app installata: senza terminale, i messaggi vanno in un file."""
     log_dir.mkdir(parents=True, exist_ok=True)
@@ -250,7 +273,7 @@ def main(log_dir: Path = LOG_DIR) -> int:
     root.addHandler(handler)
     root.setLevel(logging.INFO)
     try:
-        return run_desktop()
+        return run_app()
     except Exception:
         logger.exception("l'app si è chiusa per un errore")
         raise

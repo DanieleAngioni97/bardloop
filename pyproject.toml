@@ -9,11 +9,13 @@ authors = [
 ]
 requires-python = ">=3.12"
 dependencies = [
+    "av>=19.0.2 ; sys_platform == 'linux' or sys_platform == 'win32'",
     "fastapi>=0.142.2",
     "mutagen>=1.48.1",
     "numpy>=2.5.3",
     "platformdirs>=4.12.2",
     "pywebview>=6.2.1",
+    "soundfile>=0.14.0",
     "uvicorn[standard]>=0.54.0",
 ]
 

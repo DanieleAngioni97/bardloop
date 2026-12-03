@@ -360,3 +360,21 @@ class FreesoundSound(BaseModel):
 
 class PreferenceBody(BaseModel):
     valore: str = Field(max_length=2000)
+
+
+class UpdateAssetView(BaseModel):
+    """Un file della release: lo zip del Mac o il Setup di Windows."""
+
+    nome: str
+    url: str
+    dimensione: int
+
+
+class UpdateView(BaseModel):
+    """Esito del controllo degli aggiornamenti, fatto in background all'avvio."""
+
+    controllato: bool = True
+    disponibile: bool
+    versione: str
+    url_pagina: str
+    asset: list[UpdateAssetView]

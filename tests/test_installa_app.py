@@ -1,11 +1,15 @@
 from __future__ import annotations
 
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
 
 from scripts.installa_app import istanze, sostituisci, togli_nomi_precedenti
+
+# lo script installa solo l'app macOS: /Applications, il Cestino, i collegamenti simbolici
+pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="l'installazione è solo macOS")
 
 
 def app(path: Path, versione: str) -> Path:
@@ -84,3 +88,29 @@ def test_togli_nomi_precedenti_moves_every_old_name(tmp_path: Path) -> None:
 
 def test_togli_nomi_precedenti_without_old_app(tmp_path: Path) -> None:
     assert togli_nomi_precedenti(tmp_path, tmp_path) == []
+
+
+def test_chiudi_app_leaves_copies_outside_applications_alone(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from scripts import installa_app
+
+    applicazioni = tmp_path / "Applications"
+    di_un_worktree = Path("/x/.claude/worktrees/agente/dist/Bardloop.app")
+    aperte = {101: applicazioni / "Bardloop.app", 202: di_un_worktree}
+    chiuse: list[str] = []
+
+    def quit_app(comando: list[str], **_: object) -> subprocess.CompletedProcess[str]:
+        chiuse.append(comando[-1])
+        aperte.pop(101, None)
+        return subprocess.CompletedProcess(comando, 0, "", "")
+
+    monkeypatch.setattr(installa_app, "APPLICAZIONI", applicazioni)
+    monkeypatch.setattr(installa_app, "istanze", lambda: dict(aperte))
+    monkeypatch.setattr(installa_app.subprocess, "run", quit_app)
+
+    installa_app.chiudi_app()
+
+    assert chiuse == [f'quit app "{applicazioni / "Bardloop.app"}"']
+    assert aperte == {202: di_un_worktree}
+    assert not installa_app.app_aperta()

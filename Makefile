@@ -1,4 +1,4 @@
-.PHONY: install start start-senza-audio finestra app installa prova-app release pubblica dev-api dev-web test lint format check
+.PHONY: install start start-senza-audio finestra app installa prova-app release pubblica dev-api dev-web test test-rapido lint format check
 
 INTERFACCIA := frontend/dist/index.html
 SORGENTI_INTERFACCIA := $(shell find frontend/src frontend/public -type f) \
@@ -37,7 +37,9 @@ app: $(INTERFACCIA)
 		codesign --force --deep --sign "$(FIRMA)" dist/Bardloop.app; \
 	else \
 		echo "Certificato «$(FIRMA)» assente: firma ad hoc, macOS chiederà di nuovo i permessi"; \
+		codesign --force --deep --sign - dist/Bardloop.app; \
 	fi
+	codesign --verify --deep --strict dist/Bardloop.app
 
 # chiude l'app aperta, la ricostruisce e la sostituisce in Applicazioni (la vecchia nel Cestino)
 installa:
@@ -49,11 +51,20 @@ prova-app:
 
 VERSIONE = $(shell uv run python -c "from lettore.version import VERSION; print(VERSION)")
 
-# l'app per una release: zip (con ditto, che tiene firma e link interni) e impronta SHA-256 in dist/
+# l'app per una release: immagine disco con l'app e il collegamento ad Applicazioni, e la sua
+# impronta SHA-256, in dist/. Il nome non contiene la versione (il link «latest/download» del
+# README non cambia) ma il processore: il Mac Intel e quello Apple Silicon hanno app diverse.
+# I nomi stanno in packaging/pacchetti.py; la CI (build.yml) costruisce lo stesso file con questo target
+MAC_ARCH := $(if $(filter arm64,$(shell uname -m)),arm64,intel)
+DMG := dist/Bardloop-mac-$(MAC_ARCH).dmg
 release: app
-	cd dist && rm -f Bardloop-$(VERSIONE)-mac.zip* && ditto -c -k --keepParent Bardloop.app Bardloop-$(VERSIONE)-mac.zip
-	cd dist && shasum -a 256 Bardloop-$(VERSIONE)-mac.zip > Bardloop-$(VERSIONE)-mac.zip.sha256
-	@cat dist/Bardloop-$(VERSIONE)-mac.zip.sha256
+	rm -rf dist/dmg $(DMG) $(DMG).sha256
+	mkdir -p dist/dmg
+	ditto dist/Bardloop.app dist/dmg/Bardloop.app
+	ln -s /Applications dist/dmg/Applicazioni
+	hdiutil create -quiet -volname "Bardloop $(VERSIONE)" -srcfolder dist/dmg -format UDZO $(DMG)
+	rm -rf dist/dmg
+	uv run python packaging/pacchetti.py checksum $(DMG)
 
 # copia la parte pubblica in .pubblico/ (clone del repo pubblico) e la committa lì, se non
 # contiene nomi di brani; il push resta a mano. Solo controllo: make pubblica ARGS=--solo-controllo
@@ -68,6 +79,11 @@ dev-web:
 
 test:
 	uv run pytest
+	npm test --prefix frontend
+
+# durante lo sviluppo: senza i file lenti (Pd vero, analisi); prima del merge serve make test
+test-rapido:
+	uv run pytest -m "not slow"
 	npm test --prefix frontend
 
 lint:

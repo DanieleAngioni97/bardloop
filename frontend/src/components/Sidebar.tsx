@@ -22,13 +22,13 @@ const IN_FONDO: Voce[] = [
   { pagina: { tipo: 'impostazioni' }, nome: 'Impostazioni' },
 ]
 
-type Props = { pagina: Pagina | null; inCoda: number; collegato: boolean }
+type Props = { pagina: Pagina | null; inCoda: number; collegato: boolean; esci: (() => void) | null }
 
 // dentro una soundboard resta evidenziata la voce Soundboard, come un album sotto Album
 const stessa = (a: Pagina | null, b: Pagina) =>
   JSON.stringify(a) === JSON.stringify(b) || (a?.tipo === 'soundboard' && b.tipo === 'soundboard-tutte')
 
-export function Sidebar({ pagina, inCoda, collegato }: Props) {
+export function Sidebar({ pagina, inCoda, collegato, esci }: Props) {
   const { vai, avviso } = useComandi()
   const libreria = useLibreria()
   const { rinomina, elimina } = useAzioniPlaylist()
@@ -151,6 +151,13 @@ export function Sidebar({ pagina, inCoda, collegato }: Props) {
 
       <ul className="in-fondo">
         {IN_FONDO.map((v) => voce(v, v.pagina.tipo === 'coda' && inCoda > 0 ? <span className="conta">{inCoda}</span> : null))}
+        {esci && (
+          <li>
+            <button className="voce" onClick={esci} title="Chiude Bardloop e il motore audio">
+              Esci
+            </button>
+          </li>
+        )}
       </ul>
       {!collegato && <p className="scollegato">Server non raggiungibile: riprovo…</p>}
     </nav>

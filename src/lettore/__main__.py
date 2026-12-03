@@ -16,7 +16,7 @@ from lettore.analysis.tempo import analyze_file, draft_sheet
 from lettore.api.app import DEFAULT_FRONTEND_DIR, create_app
 from lettore.checks import Check, blocked, run_checks
 from lettore.config import Paths
-from lettore.desktop import run_desktop
+from lettore.desktop import run_app
 from lettore.engine.process import EngineConfig
 from lettore.library.importer import import_folder
 from lettore.library.scan import read_track
@@ -101,7 +101,9 @@ def main(argv: list[str] | None = None) -> int:
     analyze.add_argument("--forza", action="store_true", help="sostituisce una scheda esistente")
     analyze.add_argument("--schede", default=str(Paths.from_env().sheets), help=argparse.SUPPRESS)
     commands.add_parser("controlla", help="verifica Pd, conversione, interfaccia, cartelle e porta")
-    commands.add_parser("app", help="apre il lettore nella sua finestra, come app desktop")
+    commands.add_parser(
+        "app", help="apre il lettore come app: in una finestra, su Linux nel browser"
+    )
     importa = commands.add_parser("importa", help="copia i brani di una cartella nella libreria")
     importa.add_argument("cartella", help="cartella con i file audio da importare")
     importa.add_argument(
@@ -115,7 +117,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.comando == "importa":
         return _import(args)
     if args.comando == "app":
-        return run_desktop()
+        return run_app()
     return _serve()
 
 

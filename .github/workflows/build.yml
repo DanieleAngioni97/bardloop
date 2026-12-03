@@ -1,0 +1,284 @@
+# Costruisce i pacchetti scaricabili di Bardloop: Mac (Apple Silicon e Intel), Windows, Linux.
+#
+# - A mano (Actions > Build > Run workflow): costruisce, prova e carica i pacchetti come artifact
+#   (scaricabili per 14 giorni dalla pagina dell'esecuzione). Non pubblica niente.
+# - Con un push sul branch `prova-ci`: come a mano, senza passare dal sito. Serve a provare la
+#   build prima della release senza toccare `main` (il README pubblico resta quello di prima).
+# - Con un tag `v*` (es. v0.1.0): in più crea la release IN BOZZA con tutti gli allegati,
+#   da controllare e pubblicare a mano. Il tag deve essere uguale alla versione di pyproject.toml.
+#
+# Ogni job: installa, costruisce l'interfaccia, esegue pytest con il Pd del pacchetto, costruisce
+# il pacchetto, lo installa/apre come farebbe l'utente (senza audio) con scripts/prova_pacchetto.py,
+# scrive l'impronta SHA-256. I nomi dei file stanno in packaging/pacchetti.py.
+name: Build
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["prova-ci"]
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  PYTHONUTF8: "1"
+  UV_NO_PROGRESS: "1"
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Mac Apple Silicon
+            runner: macos-15
+            system: macos
+            asset: Bardloop-mac-arm64.dmg
+          - name: Mac Intel
+            runner: macos-15-intel
+            system: macos
+            asset: Bardloop-mac-intel.dmg
+          - name: Windows
+            runner: windows-latest
+            system: windows
+            asset: Bardloop-windows-setup.exe
+          - name: Linux
+            runner: ubuntu-22.04
+            system: linux
+            asset: Bardloop-linux-x86_64.AppImage
+    steps:
+      - name: Codice
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.12.5"
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+
+      - name: Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Strumenti di compilazione di Pd (Linux)
+        if: matrix.system == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential autoconf automake libtool libasound2-dev
+
+      - name: Dipendenze Python e dell'interfaccia
+        run: |
+          uv sync --locked --all-groups
+          npm ci --prefix frontend
+
+      - name: Il tag corrisponde alla versione di pyproject.toml
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          version="$(uv run python -c 'from lettore.version import VERSION; print(VERSION)')"
+          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "Il tag $GITHUB_REF_NAME non corrisponde alla versione $version di pyproject.toml" >&2
+            exit 1
+          fi
+
+      - name: Interfaccia
+        run: npm run build --prefix frontend
+
+      - name: Pure Data del pacchetto
+        run: |
+          pd_dir="$(uv run python packaging/prepara_pd.py "${{ matrix.system }}" "$RUNNER_TEMP/pd")"
+          echo "BARDLOOP_PD_DIR=$pd_dir" >> "$GITHUB_ENV"
+
+      - name: Test
+        run: |
+          export PD_BIN="$BARDLOOP_PD_DIR/bin/pd"
+          if [ -f "$PD_BIN.exe" ]; then PD_BIN="$PD_BIN.exe"; fi
+          uv run pytest
+
+      # --- Mac: make release costruisce l'app, la firma ad hoc, verifica la firma e crea il .dmg
+      - name: Pacchetto (Mac)
+        if: matrix.system == 'macos'
+        run: make release
+
+      - name: Prova del .dmg come lo apre l'utente (Mac)
+        if: matrix.system == 'macos'
+        run: |
+          mkdir -p "$RUNNER_TEMP/dmg" "$RUNNER_TEMP/installato"
+          hdiutil attach -nobrowse -readonly -mountpoint "$RUNNER_TEMP/dmg" "dist/${{ matrix.asset }}"
+          ls "$RUNNER_TEMP/dmg"
+          ditto "$RUNNER_TEMP/dmg/Bardloop.app" "$RUNNER_TEMP/installato/Bardloop.app"
+          hdiutil detach "$RUNNER_TEMP/dmg"
+          codesign --verify --deep --strict "$RUNNER_TEMP/installato/Bardloop.app"
+          uv run python scripts/prova_pacchetto.py "$RUNNER_TEMP/installato/Bardloop.app"
+
+      # --- Windows: PyInstaller (cartella), poi Inno Setup
+      - name: Programma (Windows)
+        if: matrix.system == 'windows'
+        run: |
+          uv run pyinstaller --noconfirm --distpath dist --workpath build packaging/lettore.spec
+          ls dist/Bardloop
+
+      - name: Componente WebView2 di Microsoft (Windows)
+        if: matrix.system == 'windows'
+        shell: pwsh
+        run: |
+          # il bootstrapper cambia quando Microsoft lo aggiorna: niente impronta fissa, ma la firma
+          # digitale di Microsoft deve essere valida. Viaggia dentro l'installer e si esegue solo se
+          # WebView2 manca (controllo nello script .iss)
+          New-Item -ItemType Directory -Force build | Out-Null
+          $setup = "build\MicrosoftEdgeWebview2Setup.exe"
+          Invoke-WebRequest -Uri "https://go.microsoft.com/fwlink/p/?LinkId=2124703" -OutFile $setup
+          $signature = Get-AuthenticodeSignature $setup
+          if ($signature.Status -ne "Valid" -or $signature.SignerCertificate.Subject -notmatch "Microsoft Corporation") {
+            throw "Firma del bootstrapper non valida: $($signature.Status) $($signature.SignerCertificate.Subject)"
+          }
+          Get-Item $setup | Select-Object Name, Length
+
+      - name: Setup.exe con Inno Setup (Windows)
+        if: matrix.system == 'windows'
+        shell: pwsh
+        run: |
+          $iscc = (Get-Command ISCC.exe -ErrorAction SilentlyContinue).Source
+          if (-not $iscc) {
+            $iscc = @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe") |
+              Where-Object { Test-Path $_ } | Select-Object -First 1
+          }
+          if (-not $iscc) {
+            choco install innosetup --yes --no-progress
+            $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          }
+          Write-Host "Inno Setup: $iscc"
+          $version = (uv run python -c "from lettore.version import VERSION; print(VERSION)").Trim()
+          $numeric = (uv run python -c "import sys; sys.path.insert(0, 'packaging'); from spec_support import version_tuple; from lettore.version import VERSION; print('.'.join(map(str, version_tuple(VERSION))))").Trim()
+          & $iscc "/DAppVersion=$version" "/DAppVersionNumeric=$numeric" "/DSourceDir=$PWD\dist\Bardloop" "/DOutputDir=$PWD\dist" "/DWebView2Setup=$PWD\build\MicrosoftEdgeWebview2Setup.exe" packaging\bardloop.iss
+          if ($LASTEXITCODE -ne 0) { throw "ISCC ha fallito: $LASTEXITCODE" }
+
+      - name: Prova dell'installer come lo usa l'utente (Windows)
+        if: matrix.system == 'windows'
+        shell: pwsh
+        run: |
+          $log = "$env:RUNNER_TEMP\setup.log"
+          $install = Start-Process "dist\${{ matrix.asset }}" -Wait -PassThru -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/LOG=$log"
+          if ($install.ExitCode -ne 0) { Get-Content $log -Tail 40; throw "installazione: codice $($install.ExitCode)" }
+          $folder = Join-Path $env:LOCALAPPDATA "Programs\Bardloop"
+          if (-not (Test-Path "$folder\Bardloop.exe")) { Get-Content $log -Tail 40; throw "Bardloop.exe non installato in $folder" }
+          if (-not (Test-Path "$folder\_internal\pd\bin\pd.exe")) { throw "pd.exe non installato" }
+          uv run python scripts/prova_pacchetto.py "$folder\Bardloop.exe"
+          if ($LASTEXITCODE -ne 0) { throw "la prova del pacchetto è fallita" }
+          # disinstallazione: l'uninstaller si copia altrove e rilancia, quindi si aspetta che la cartella sparisca
+          $unins = Get-ChildItem $folder -Filter "unins*.exe" | Select-Object -First 1
+          Start-Process $unins.FullName -Wait -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"
+          for ($i = 0; $i -lt 60 -and (Test-Path "$folder\Bardloop.exe"); $i++) { Start-Sleep -Seconds 1 }
+          if (Test-Path "$folder\Bardloop.exe") { throw "la disinstallazione non ha tolto Bardloop.exe" }
+
+      # --- Linux: PyInstaller (cartella), poi AppImage
+      - name: Programma (Linux)
+        if: matrix.system == 'linux'
+        run: |
+          uv run pyinstaller --noconfirm --distpath dist --workpath build packaging/lettore.spec
+          ls dist/Bardloop
+
+      - name: AppImage (Linux)
+        if: matrix.system == 'linux'
+        run: |
+          uv run python packaging/build_appimage.py --dist dist/Bardloop \
+            --icon packaging/Bardloop.png --output "dist/${{ matrix.asset }}"
+          cp packaging/Bardloop.png dist/bardloop.png
+          cp packaging/install-linux.sh dist/install-linux.sh
+
+      - name: Prova dell'AppImage (Linux)
+        if: matrix.system == 'linux'
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: "1" # in CI non c'è FUSE
+        run: uv run python scripts/prova_pacchetto.py "dist/${{ matrix.asset }}"
+
+      # --- impronta e allegati
+      - name: Impronta SHA-256
+        if: matrix.system != 'macos' # su Mac l'ha già scritta make release
+        run: uv run python packaging/pacchetti.py checksum "dist/${{ matrix.asset }}"
+
+      - name: Allegati
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.asset }}
+          path: |
+            dist/${{ matrix.asset }}
+            dist/${{ matrix.asset }}.sha256
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Allegati solo di Linux (script d'installazione e icona)
+        if: matrix.system == 'linux'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: linux-extra
+          path: |
+            dist/install-linux.sh
+            dist/bardloop.png
+          if-no-files-found: error
+          retention-days: 14
+
+  release:
+    name: Release in bozza
+    needs: build
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - name: Codice
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Allegati delle build
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: release
+          merge-multiple: true
+
+      - name: Controllo degli allegati e delle impronte
+        run: |
+          python3 - <<'EOF'
+          import sys
+          from pathlib import Path
+
+          sys.path.insert(0, "packaging")
+          from pacchetti import release_files
+
+          present = sorted(p.name for p in Path("release").iterdir())
+          expected = sorted(release_files())
+          if present != expected:
+              sys.exit(f"allegati diversi dal previsto:\n  trovati  {present}\n  previsti {expected}")
+          print(f"{len(present)} allegati, come previsto")
+          EOF
+          cd release
+          for sum in *.sha256; do sha256sum --check "$sum"; done
+
+      - name: Release in bozza
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" release/* \
+            --draft --verify-tag \
+            --title "Bardloop ${GITHUB_REF_NAME#v}" \
+            --notes "Bozza: controlla gli allegati e le impronte SHA-256, poi pubblica a mano."

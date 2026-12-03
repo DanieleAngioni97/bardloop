@@ -488,6 +488,14 @@ class PlayerService:
     def unsubscribe(self, listener: asyncio.Queue[dict[str, Any]]) -> None:
         self._listeners.discard(listener)
 
+    def is_playing(self) -> bool:
+        """Il motore sta suonando qualcosa: un brano, o un suono della soundboard (colpo o
+        sottofondo). In pausa o fermo no."""
+        board = self.soundboard
+        return self.state.transport is d.Transport.PLAYING or any(
+            voice is not None for voice in board.voices
+        )
+
     def snapshot(self) -> dict[str, Any]:
         return player_view(self).model_dump(mode="json")
 

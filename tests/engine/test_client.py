@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import os
 import socket
+import sys
 from collections.abc import Awaitable, Callable
 from pathlib import Path
 
@@ -157,12 +158,12 @@ def test_config_from_env_adds_noaudio(monkeypatch: pytest.MonkeyPatch) -> None:
 
     line = cfg.command_line(Path("/bin/pd"), cfg.port)
     assert cfg.no_audio and cfg.port == 3999
-    assert line[:3] == ["/bin/pd", "-nogui", "-noadc"]
+    assert line[:3] == [str(Path("/bin/pd")), "-nogui", "-noadc"]
     assert "-noaudio" in line
     assert line[line.index("-send") : line.index("-send") + 2] == ["-send", "motore-porta 3999"]
     assert line[line.index("-r") : line.index("-r") + 2] == ["-r", "48000"]
     assert line[line.index("-audiobuf") : line.index("-audiobuf") + 2] == ["-audiobuf", "25"]
-    assert line[-1].endswith("engine/motore.pd")
+    assert Path(line[-1]).parts[-2:] == ("engine", "motore.pd")
 
 
 def test_config_from_env_without_flag_keeps_audio(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -187,7 +188,10 @@ def test_command_line_opens_the_first_output_too() -> None:
     assert line[line.index("-audiooutdev") + 1] == "0"
 
 
-def test_command_line_without_audio_or_output_names_no_device() -> None:
+def test_command_line_without_audio_or_output_names_no_device(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(sys, "platform", "darwin")  # su Windows Pd apre il dispositivo 0 esplicito
     silent = EngineConfig(no_audio=True).command_line(Path("/bin/pd"), 3010, output=1)
     assert "-audiooutdev" not in silent
     assert "-audiooutdev" not in EngineConfig().command_line(Path("/bin/pd"), 3010)

@@ -10,11 +10,10 @@ from pathlib import Path
 import mutagen
 
 from lettore.domain.track import Track
+from lettore.library.decode import supported_extensions
 from lettore.library.ids import track_id
 
 logger = logging.getLogger(__name__)
-
-AUDIO_EXTENSIONS = frozenset({".mp3", ".m4a", ".aac", ".flac", ".wav", ".aif", ".aiff", ".caf"})
 
 
 def _first_tag(tags: object, key: str) -> str:
@@ -57,14 +56,15 @@ def read_track(root: Path, file: Path) -> Track | None:
     )
 
 
-def _is_audio(root: Path, file: Path) -> bool:
+def _is_audio(root: Path, file: Path, extensions: frozenset[str]) -> bool:
     hidden = any(part.startswith(".") for part in file.relative_to(root).parts)
-    return file.is_file() and not hidden and file.suffix.lower() in AUDIO_EXTENSIONS
+    return file.is_file() and not hidden and file.suffix.lower() in extensions
 
 
 def scan_library(root: Path) -> list[Track]:
     """Tutti i brani della cartella, ordinati per percorso, con id unici."""
-    files = sorted((f for f in root.rglob("*") if _is_audio(root, f)), key=lambda f: str(f))
+    extensions = supported_extensions()
+    files = sorted((f for f in root.rglob("*") if _is_audio(root, f, extensions)), key=str)
     tracks = [t for f in files if (t := read_track(root, f)) is not None]
     by_id: dict[str, list[int]] = defaultdict(list)
     for i, track in enumerate(tracks):

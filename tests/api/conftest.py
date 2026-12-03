@@ -13,10 +13,12 @@ import pytest
 from fastapi.testclient import TestClient
 
 from lettore.api.app import create_app
+from lettore.api.browser_session import BrowserSession
 from lettore.config import Paths
 from lettore.engine.process import EngineNotFound, EngineUnavailable
 from lettore.engine.protocol import Command, Event
 from lettore.freesound import Freesound, Response
+from lettore.updates import UpdateInfo
 
 SHEET = {
     "file": "Album/Con scheda.wav",
@@ -69,6 +71,12 @@ class FakeEngine:
 
     async def send(self, *commands: Command) -> None:
         self.sent.extend(commands)
+
+
+@pytest.fixture(autouse=True)
+def _no_update_check(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Un `create_app()` nudo non esce su internet a cercare aggiornamenti."""
+    monkeypatch.setenv("LETTORE_AGGIORNAMENTI", "0")
 
 
 @pytest.fixture
@@ -134,6 +142,8 @@ def make_harness(
     opened: list[str] | None = None,
     preferences: Path | None = None,
     output_probe: Callable[[], str | None] | None = None,
+    update_check: Callable[[], UpdateInfo] | None = None,
+    browser_session: BrowserSession | None = None,
 ) -> Iterator[Harness]:
     engines: list[FakeEngine] = []
 
@@ -153,6 +163,9 @@ def make_harness(
         # mai l'uscita audio vera del Mac: senza sonda il servizio non la controlla
         output_probe=output_probe,
         output_poll_s=0.02,
+        # mai GitHub: il controllo degli aggiornamenti è spento salvo uno finto del test
+        update_check=update_check,
+        browser_session=browser_session,
     )
     with TestClient(app) as client:
         harness = Harness(client, engines)

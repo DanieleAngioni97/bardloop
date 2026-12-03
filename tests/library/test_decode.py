@@ -12,7 +12,7 @@ from lettore.analysis.audio import load_mono
 from lettore.domain.track import Track
 from lettore.library import decode
 from lettore.library.cache import WavCache
-from lettore.library.decode import AfconvertDecoder, ConversionError, Decoder
+from lettore.library.decode import AfconvertDecoder, ConversionError, Decoder, SoundfileDecoder
 from tests.library.test_library import write_wav
 
 
@@ -80,6 +80,7 @@ def test_load_mono_reads_through_the_given_decoder(tmp_path: Path) -> None:
 
 
 def test_no_decoder_available_gives_a_clear_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(decode.sys, "platform", "darwin")
     monkeypatch.setattr(decode.shutil, "which", lambda _name: None)
 
     with pytest.raises(ConversionError, match="decodificatore"):
@@ -87,7 +88,8 @@ def test_no_decoder_available_gives_a_clear_error(monkeypatch: pytest.MonkeyPatc
 
 
 def available_decoders() -> list[Decoder]:
-    return [AfconvertDecoder()] if decode.shutil.which("afconvert") else []
+    found: list[Decoder] = [SoundfileDecoder()]
+    return [AfconvertDecoder(), *found] if decode.shutil.which("afconvert") else found
 
 
 @pytest.mark.parametrize("decoder", available_decoders(), ids=lambda d: type(d).__name__)

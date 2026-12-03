@@ -221,7 +221,7 @@ def test_only_known_settings_can_be_changed(tmp_path: Path) -> None:
 def test_cli_app_opens_the_desktop_app(monkeypatch: pytest.MonkeyPatch) -> None:
     from lettore import __main__ as cli
 
-    monkeypatch.setattr(cli, "run_desktop", lambda: 7)
+    monkeypatch.setattr(cli, "run_app", lambda: 7)
 
     assert cli.main(["app"]) == 7
 
@@ -237,7 +237,7 @@ def test_installed_app_writes_its_log_to_a_file(
         logging.getLogger("lettore.prova").warning("messaggio di prova")
         return 0
 
-    monkeypatch.setattr(desktop, "run_desktop", fake_run)
+    monkeypatch.setattr(desktop, "run_app", fake_run)
     root = logging.getLogger()
     before = list(root.handlers)
     try:

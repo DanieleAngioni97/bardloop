@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
+import os
 import uuid
 import webbrowser
 from collections.abc import AsyncIterator, Callable, Iterable
@@ -11,7 +13,16 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated, Any
 
-from fastapi import FastAPI, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
+from fastapi import (
+    BackgroundTasks,
+    FastAPI,
+    Header,
+    HTTPException,
+    Query,
+    Request,
+    WebSocket,
+    WebSocketDisconnect,
+)
 from fastapi import Path as PathParam
 from fastapi.responses import FileResponse, JSONResponse, Response
 
@@ -26,6 +37,7 @@ from lettore.analysis.tempo_map import (
     section_suspects,
 )
 from lettore.api import schemas as s
+from lettore.api.browser_session import TOKEN_HEADER, BrowserSession, origin_is_local
 from lettore.api.service import CommandFailed, EngineDown, EngineFactory, PlayerService
 from lettore.config import FREESOUND_FILE, PREFERENCES_FILE, Paths, resources_dir
 from lettore.domain import director as d
@@ -48,17 +60,16 @@ from lettore.freesound import (
 )
 from lettore.library.albums import Album
 from lettore.library.covers import read_cover
-from lettore.library.decode import ConversionError
+from lettore.library.decode import ConversionError, supported_extensions
 from lettore.library.ids import track_id
 from lettore.storage.json_repositories import JsonPreferences
 from lettore.storage.repositories import Playlist
+from lettore.updates import UpdateInfo, check_for_update
 from lettore.version import VERSION
 
 logger = logging.getLogger(__name__)
 
 DEFAULT_FRONTEND_DIR = resources_dir() / "frontend" / "dist"
-# formati che afconvert legge (decode.py)
-SOUND_TYPES = {".wav", ".mp3", ".m4a", ".aac", ".aif", ".aiff", ".flac", ".caf"}
 
 
 def _real_engine(on_event: Callable[[Event], None]) -> Engine:
@@ -114,10 +125,15 @@ def create_app(
     preferences_file: Path = PREFERENCES_FILE,
     output_probe: Callable[[], str | None] | None | object = _AUTO,
     output_poll_s: float = 1.5,
+    update_check: Callable[[], UpdateInfo] | None | object = _AUTO,
+    browser_session: BrowserSession | None = None,
 ) -> FastAPI:
     if output_probe is _AUTO:
         # senza audio (prove, screenshot) non c'è un'uscita da seguire
         output_probe = None if EngineConfig.from_env().no_audio else default_output_name
+    if update_check is _AUTO:
+        # LETTORE_AGGIORNAMENTI=0 spegne il controllo (test, prove, uso senza rete)
+        update_check = None if os.environ.get("LETTORE_AGGIORNAMENTI") == "0" else check_for_update
     service = PlayerService(
         paths or Paths.from_env(),
         engine_factory or _real_engine,
@@ -129,10 +145,39 @@ def create_app(
     downloading: dict[int, s.FreesoundProgress] = {}
     preferences = JsonPreferences(preferences_file)
 
+    # ultimo esito del controllo aggiornamenti: None finché non è finito (o se è spento)
+    latest_update: s.UpdateView | None = None
+
+    async def run_update_check(check: Callable[[], UpdateInfo]) -> None:
+        nonlocal latest_update
+        try:
+            info = await asyncio.to_thread(check)  # rete lenta: mai sul ciclo degli eventi
+        except Exception:
+            logger.exception("controllo aggiornamenti fallito")
+            return
+        latest_update = s.UpdateView(
+            disponibile=info.available,
+            versione=info.version,
+            url_pagina=info.page_url,
+            asset=[
+                s.UpdateAssetView(nome=a.name, url=a.url, dimensione=a.size_bytes)
+                for a in info.assets
+            ],
+        )
+
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         await service.start()
+        checker = (
+            asyncio.create_task(run_update_check(update_check))  # type: ignore[arg-type]
+            if update_check
+            else None
+        )
         yield
+        if checker:
+            checker.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await checker
         await service.stop()
 
     app = FastAPI(title="Bardloop", lifespan=lifespan)
@@ -172,6 +217,46 @@ def create_app(
     @app.get("/api/versione")
     def versione() -> dict[str, str]:
         return {"versione": VERSION}
+
+    @app.get("/api/app")
+    def modalita_app() -> dict[str, bool]:
+        """`browser`: l'interfaccia sta in una scheda del browser (Linux), non in una finestra."""
+        return {"browser": browser_session is not None}
+
+    if browser_session is not None:
+        # i due endpoint che chiudono l'app vogliono il token dell'URL di avvio: una pagina di
+        # un altro sito, anche conoscendo la porta, non può spegnere il lettore
+        session = browser_session
+        # finché il motore suona la scheda non scade (il browser la scarta in background)
+        session.is_playing = service.is_playing
+
+        def check_token(token: str | None) -> None:
+            if not session.accepts(token):
+                raise HTTPException(403, "token non valido")
+
+        @app.post("/api/app/battito")
+        def battito(
+            token: Annotated[str | None, Header(alias=TOKEN_HEADER)] = None,
+        ) -> dict[str, bool]:
+            check_token(token)
+            session.beat()
+            return {"ok": True}
+
+        @app.post("/api/app/esci")
+        def esci(
+            background: BackgroundTasks,
+            token: Annotated[str | None, Header(alias=TOKEN_HEADER)] = None,
+        ) -> dict[str, bool]:
+            check_token(token)
+            # dopo la risposta: la pagina deve poter leggere l'esito prima che il server si fermi
+            background.add_task(session.on_quit)
+            return {"ok": True}
+
+    @app.get("/api/aggiornamento")
+    def aggiornamento() -> dict[str, Any]:
+        if latest_update is None:
+            return {"controllato": False}
+        return latest_update.model_dump()
 
     # --- libreria ----------------------------------------------------------------------
 
@@ -331,7 +416,11 @@ def create_app(
         """Un file trascinato sulla soundboard: copiato nella cartella dei suoni (senza
         sovrascrivere) e misurato dalla sua copia per il motore."""
         path = Path(nome)
-        if path.name != nome or nome.startswith(".") or path.suffix.lower() not in SOUND_TYPES:
+        if (
+            path.name != nome
+            or nome.startswith(".")
+            or path.suffix.lower() not in supported_extensions()
+        ):
             raise HTTPException(422, f"file non accettato: {nome}")
         data = await request.body()
         target = await asyncio.to_thread(
@@ -711,7 +800,17 @@ def create_app(
 
     @app.websocket("/ws")
     async def ws(websocket: WebSocket) -> None:
+        server = websocket.scope.get("server")
+        if browser_session and not origin_is_local(
+            websocket.headers.get("origin"), server[1] if server else None
+        ):
+            # il browser lascia a qualunque sito aprire un WebSocket verso 127.0.0.1:porta
+            logger.warning("WebSocket rifiutato: origine %r", websocket.headers.get("origin"))
+            await websocket.close(code=1008)
+            return
         await websocket.accept()
+        if browser_session:
+            browser_session.websocket_opened()
         listener = service.subscribe()
         receiver = asyncio.create_task(websocket.receive_text())
         try:
@@ -732,6 +831,8 @@ def create_app(
         finally:
             receiver.cancel()
             service.unsubscribe(listener)
+            if browser_session:
+                browser_session.websocket_closed()
 
     if (frontend_dir / "index.html").is_file():
         app.frontend("/", directory=frontend_dir)

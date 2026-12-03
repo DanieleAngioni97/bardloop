@@ -1,6 +1,7 @@
 # Percorsi copiati nel repo pubblico da scripts/pubblica.py (solo file committati).
 # Una cartella finisce con «/»; «!» davanti esclude. Tutto il resto resta privato:
 # filo ariadne, CLAUDE.md, note di lavoro in docs/, schede, playlist, registro, prototipi.
+.github/
 .python-version
 Brewfile
 LICENSE

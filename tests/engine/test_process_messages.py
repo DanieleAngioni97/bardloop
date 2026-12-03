@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import sys
 from pathlib import Path
 
 import pytest
@@ -17,10 +18,11 @@ echo "audio device not responding - closing audio." >&2
 echo "trying to reopen audio device" >&2
 echo "successfully reopened audio device" >&2
 echo "un messaggio qualunque" >&2
-sleep 5
+exec sleep 1
 """
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="il Pd finto è uno script di shell")
 def test_audio_messages_become_events_and_everything_is_logged(
     tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:

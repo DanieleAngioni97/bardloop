@@ -33,6 +33,7 @@ NAME = _code("lnam")
 GLOBAL_SCOPE = _code("glob")
 MAIN_ELEMENT = 0
 UTF8 = 0x08000100
+ALSA_DEFAULT = "default"
 
 
 def _property(core: ctypes.CDLL, obj: int, selector: int, value: ctypes._SimpleCData) -> bool:
@@ -50,8 +51,18 @@ def _property(core: ctypes.CDLL, obj: int, selector: int, value: ctypes._SimpleC
 
 
 def default_output_name() -> str | None:
-    """Il nome dell'uscita predefinita di macOS; None fuori da macOS o se CoreAudio non risponde
-    (allora Pd apre la sua uscita di default, come prima)."""
+    """Il nome dell'uscita che il motore deve cercare nell'elenco di Pd; None se Pd apre già
+    l'uscita giusta da solo (o se CoreAudio non risponde: allora si usa quella di Pd).
+
+    - macOS: il nome dell'uscita predefinita, letto da CoreAudio.
+    - Linux: «default», il PCM predefinito di ALSA, che passa da PipeWire o PulseAudio. Il motore
+      lo aggiunge a Pd con `-alsaadd default`; senza, Pd con `-alsa` apre la scheda 0, spesso
+      l'HDMI, in esclusiva (s_audio_alsa.c, `alsa_numbertoname`).
+    - Windows: None, senza toccare ctypes. Pd con PortAudio apre il dispositivo 0
+      (s_stuff.h: DEFAULTAUDIODEV), il «Sound Mapper» di MME, cioè l'uscita predefinita di
+      Windows (vedi `process.command_line`)."""
+    if sys.platform.startswith("linux"):
+        return ALSA_DEFAULT
     if sys.platform != "darwin":
         return None
     try:

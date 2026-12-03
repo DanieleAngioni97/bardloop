@@ -6,8 +6,26 @@ If you redistribute Bardloop or a work derived from it, keep this NOTICE file
 and credit the original author as required by section 4(d) of the License.
 
 Bardloop drives Pure Data (https://puredata.info), by Miller Puckette and
-others, distributed under the Standard Improved BSD License. Pure Data is
-installed separately and is not part of this repository.
+others, distributed under the Standard Improved BSD License. The downloadable
+apps bundle the Pure Data executable together with its license
+(pd/LICENSE.txt); Pure Data itself is not part of this repository.
+
+The downloadable apps also bundle these third-party components:
+
+- soundfile (https://github.com/bastibe/python-soundfile), BSD 3-Clause
+  License, with libsndfile (https://libsndfile.github.io/libsndfile/), GNU
+  Lesser General Public License 2.1.
+- On Windows and Linux only: PyAV (https://github.com/PyAV-Org/PyAV), BSD 3-Clause
+  License, with FFmpeg (https://ffmpeg.org) as shipped in the PyAV wheels.
+  That FFmpeg build includes components under the GNU General Public License,
+  so the Windows and Linux downloads, taken as a whole, are distributed under
+  the terms of the GNU General Public License version 3. Bardloop's own source
+  code remains under the Apache License 2.0, which is compatible with it. The
+  corresponding source code is this repository; FFmpeg's source code is at
+  https://ffmpeg.org/download.html and PyAV's build recipe is in PyAV's own
+  repository.
+- Python, NumPy and the other Python packages listed in uv.lock, each under
+  its own license, included in the app by PyInstaller.
 
 Bardloop ships no music and no sound effects. The audio you play with it is
 yours, and so is the responsibility for having the right to use it.

@@ -19,7 +19,7 @@ import urllib.request
 from collections.abc import Callable
 from pathlib import Path
 
-from installa_app import INSTALLATA, NOME, app_aperta, chiudi_app, istanze
+from installa_app import INSTALLATA, app_aperta, chiudi_app, istanze
 from playwright.sync_api import Page, Route, sync_playwright
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
@@ -75,9 +75,18 @@ def aspetta_server() -> tuple[int, str]:
 
 def pd_dell_app() -> list[str]:
     uscita = subprocess.run(
-        ["pgrep", "-fl", f"{NOME}.app/Contents/Frameworks/engine"], capture_output=True, text=True
+        ["pgrep", "-fl", f"{INSTALLATA}/Contents/Frameworks/engine"], capture_output=True, text=True
     ).stdout
     return [r for r in uscita.splitlines() if r.strip()]
+
+
+def pd_in_uso() -> str:
+    """Il percorso del Pd avviato dall'app: deve essere quello dentro il pacchetto."""
+    uscita = subprocess.run(["pgrep", "-fl", "--", "-nogui"], capture_output=True, text=True).stdout
+    # solo l'app installata: un'altra copia aperta (dist/ di un worktree) non conta
+    patch = f"{INSTALLATA}/Contents/Frameworks/engine"
+    righe = [r for r in uscita.splitlines() if patch in r]
+    return righe[0].split()[1] if righe else ""
 
 
 def prova_suona(pagina: Page, cartella: Path) -> Esito:
@@ -1684,6 +1693,8 @@ def main(cartella: Path) -> int:
         stato = leggi(f"{base}/api/lettore")
         motore = stato["motore"]["stato"]  # type: ignore[index]
         esiti.append(("motore", motore == "attivo", motore))
+        pd = pd_in_uso()
+        esiti.append(("Pd del pacchetto", pd.startswith(f"{INSTALLATA}/Contents/"), pd))
         album = leggi(f"{base}/api/album")
         titoli = [a["titolo"] for a in album]  # type: ignore[union-attr,index]
         esiti.append(("album", len(titoli) > 0, ", ".join(titoli)))

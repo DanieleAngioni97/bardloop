@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from lettore import desktop
+from lettore import desktop, single_instance
 from lettore.engine import process
 
 
@@ -20,3 +20,36 @@ def _temporary_engine_pid_file(
     monkeypatch.setattr(process, "DEFAULT_PID_FILE", pid_file)
     monkeypatch.setattr(desktop, "DEFAULT_PID_FILE", pid_file)
     return pid_file
+
+
+@pytest.fixture(autouse=True)
+def instance_lock_file(
+    tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
+) -> Path:
+    """Il lock dell'istanza unica in una cartella del test: con quello vero, un test di `run_app`
+    fallirebbe (o si fingerebbe una seconda istanza) con l'app aperta sul computer."""
+    lock_file = tmp_path_factory.mktemp("istanza") / "istanza.lock"
+    monkeypatch.setattr(single_instance, "LOCK_FILE", lock_file)
+    return lock_file
+
+
+# I file più lenti (Pd vero, analisi dei brani, API che analizzano): `make test-rapido` li salta
+# durante lo sviluppo; la suite completa (`make test`) resta obbligatoria prima di ogni merge.
+SLOW_FILES = {
+    "tests/analysis/test_analysis.py",
+    "tests/analysis/test_cli.py",
+    "tests/analysis/test_tempo_map.py",
+    "tests/api/test_api.py",
+    "tests/api/test_api_real_engine.py",
+    "tests/engine/test_director_with_engine.py",
+}
+
+
+def pytest_configure(config: pytest.Config) -> None:
+    config.addinivalue_line("markers", "slow: test lento, escluso da make test-rapido")
+
+
+def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
+    for item in items:
+        if item.nodeid.split("::")[0] in SLOW_FILES:
+            item.add_marker(pytest.mark.slow)

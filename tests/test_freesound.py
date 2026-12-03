@@ -5,6 +5,7 @@ import hashlib
 import io
 import json
 import stat
+import sys
 from collections.abc import Callable
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
@@ -266,7 +267,8 @@ def test_login_uses_pkce_and_saves_the_tokens(
     assert fs.status() == {"configurato": True, "collegato": True}
     saved = json.loads(account.read_text())
     assert saved["access_token"] == "acc-1" and saved["expires_at"] == clock[0] + 86400
-    assert stat.S_IMODE(account.stat().st_mode) == 0o600
+    if sys.platform != "win32":  # Windows non ha i permessi POSIX: chmod 0o600 non fa niente
+        assert stat.S_IMODE(account.stat().st_mode) == 0o600
 
 
 def test_finish_login_without_starting_it_is_refused(fs: Freesound) -> None:

@@ -1,0 +1,195 @@
+from __future__ import annotations
+
+import ast
+from pathlib import Path
+
+import pytest
+from spec_support import (
+    PD_DIR_VARIABLE,
+    excluded_modules,
+    hidden_imports,
+    pd_payload,
+    pd_root,
+    version_tuple,
+    windows_version_info,
+)
+
+from lettore.config import PROJECT_DIR
+from lettore.version import VERSION
+
+SPEC = PROJECT_DIR / "packaging" / "lettore.spec"
+
+
+def make_pd(root: Path, exe: str = "pd") -> Path:
+    (root / "bin").mkdir(parents=True)
+    (root / "bin" / exe).write_text("binario")
+    (root / "LICENSE.txt").write_text("licenza")
+    return root
+
+
+def test_pd_variable_is_called_bardloop_pd_dir() -> None:
+    assert PD_DIR_VARIABLE == "BARDLOOP_PD_DIR"
+
+
+def test_pd_root_takes_the_folder_named_by_the_variable(tmp_path: Path) -> None:
+    root = make_pd(tmp_path / "pd-0.56-5", "pd.exe")
+
+    assert pd_root("win32", {PD_DIR_VARIABLE: str(root)}, tmp_path / "Applications") == root
+
+
+def test_pd_root_on_mac_finds_the_newest_app_in_applications(tmp_path: Path) -> None:
+    apps = tmp_path / "Applications"
+    make_pd(apps / "Pd-0.55-2.app" / "Contents" / "Resources")
+    newest = make_pd(apps / "Pd-0.56-5.app" / "Contents" / "Resources")
+
+    assert pd_root("darwin", {}, apps) == newest
+
+
+def test_pd_root_on_mac_accepts_a_folder_that_holds_the_app(tmp_path: Path) -> None:
+    resources = make_pd(tmp_path / "scaricato" / "Pd-0.56-5.app" / "Contents" / "Resources")
+
+    root = pd_root("darwin", {PD_DIR_VARIABLE: str(tmp_path / "scaricato")}, tmp_path / "vuota")
+
+    assert root == resources
+
+
+def test_pd_root_variable_wins_over_applications_on_mac(tmp_path: Path) -> None:
+    make_pd(tmp_path / "Applications" / "Pd-0.56-5.app" / "Contents" / "Resources")
+    chosen = make_pd(tmp_path / "ci-pd")
+
+    assert pd_root("darwin", {PD_DIR_VARIABLE: str(chosen)}, tmp_path / "Applications") == chosen
+
+
+def test_pd_root_without_pd_explains_the_variable(tmp_path: Path) -> None:
+    with pytest.raises(SystemExit, match=PD_DIR_VARIABLE):
+        pd_root("linux", {}, tmp_path)
+
+
+def test_pd_root_with_a_wrong_folder_names_the_missing_file(tmp_path: Path) -> None:
+    (tmp_path / "vuota").mkdir()
+
+    with pytest.raises(SystemExit, match=r"bin[/\\]pd\.exe"):
+        pd_root("win32", {PD_DIR_VARIABLE: str(tmp_path / "vuota")}, tmp_path)
+
+
+def test_pd_payload_on_mac_ships_the_binary_as_a_binary_and_the_license(tmp_path: Path) -> None:
+    root = make_pd(tmp_path)
+
+    binaries, datas = pd_payload("darwin", root)
+
+    assert binaries == [(str(root / "bin" / "pd"), "pd/bin")]
+    assert datas == [(str(root / "LICENSE.txt"), "pd")]
+
+
+def test_pd_payload_on_windows_ships_the_whole_bin_folder_with_its_dlls(tmp_path: Path) -> None:
+    root = make_pd(tmp_path, "pd.exe")
+    (root / "bin" / "pd.dll").write_text("dll")
+
+    binaries, datas = pd_payload("win32", root)
+
+    assert binaries == []
+    assert (str(root / "bin"), "pd/bin") in datas
+    assert (str(root / "LICENSE.txt"), "pd") in datas
+
+
+def test_pd_payload_on_linux_ships_the_compiled_binary_untouched(tmp_path: Path) -> None:
+    root = make_pd(tmp_path)
+
+    binaries, datas = pd_payload("linux", root)
+
+    # come dati e non come binari: PyInstaller non deve riscriverne le dipendenze
+    assert binaries == []
+    assert (str(root / "bin" / "pd"), "pd/bin") in datas
+    assert (str(root / "LICENSE.txt"), "pd") in datas
+
+
+@pytest.mark.parametrize(
+    ("version", "expected"),
+    [
+        ("0.1.0", (0, 1, 0, 0)),
+        ("1.2.3", (1, 2, 3, 0)),
+        ("2.0", (2, 0, 0, 0)),
+        ("1.4.0rc2", (1, 4, 0, 0)),
+    ],
+)
+def test_version_tuple_pads_to_four_numbers(version: str, expected: tuple[int, ...]) -> None:
+    assert version_tuple(version) == expected
+
+
+def test_windows_version_info_is_a_pyinstaller_version_file() -> None:
+    text = windows_version_info("0.1.0")
+    fixed: list[dict] = []
+    strings: dict[str, str] = {}
+
+    def fixed_file_info(**kwargs: object) -> str:
+        fixed.append(kwargs)
+        return "fixed"
+
+    def string_struct(key: str, value: str) -> str:
+        strings[key] = value
+        return key
+
+    def ignore(*args: object, **kwargs: object) -> str:
+        return "ignored"
+
+    namespace = {
+        "VSVersionInfo": ignore,
+        "FixedFileInfo": fixed_file_info,
+        "StringFileInfo": ignore,
+        "StringTable": ignore,
+        "StringStruct": string_struct,
+        "VarFileInfo": ignore,
+        "VarStruct": ignore,
+    }
+    eval(compile(ast.parse(text, mode="eval"), "version", "eval"), namespace)  # noqa: S307
+
+    assert fixed[0]["filevers"] == (0, 1, 0, 0)
+    assert strings["ProductName"] == "Bardloop"
+    assert strings["OriginalFilename"] == "Bardloop.exe"
+    assert strings["FileVersion"] == strings["ProductVersion"] == "0.1.0"
+    assert strings["FileDescription"] and strings["CompanyName"] and strings["LegalCopyright"]
+
+
+def test_spec_reads_pd_through_the_support_module_and_never_uses_upx() -> None:
+    spec = SPEC.read_text()
+
+    assert "spec_support" in spec
+    assert "upx=True" not in spec
+    assert "upx=False" in spec
+
+
+def test_spec_builds_a_windowed_exe_with_icon_and_version_info_on_windows() -> None:
+    spec = SPEC.read_text()
+
+    assert "console=False" in spec
+    assert "Bardloop.ico" in spec
+    assert '"version"' in spec and "windows_version_info" in spec
+
+
+def test_spec_keeps_the_mac_bundle_and_writes_no_version_of_its_own() -> None:
+    spec = SPEC.read_text()
+
+    assert "BUNDLE(" in spec and "Bardloop.icns" in spec
+    assert f'"{VERSION}"' not in spec
+
+
+def test_hidden_imports_name_the_decoders_loaded_lazily() -> None:
+    # decode.py li importa dentro le funzioni: si nominano, senza fidarsi dell'analisi
+    assert "soundfile" in hidden_imports("darwin")
+    assert "av" in hidden_imports("win32")
+    assert "av" in hidden_imports("linux")
+    assert "av" not in hidden_imports("darwin")  # su Mac decodifica afconvert, PyAV non c'è
+
+
+def test_pywebview_stays_out_of_the_linux_package() -> None:
+    # su Linux l'interfaccia si apre nel browser: GTK e WebKit di sistema non servono
+    assert excluded_modules("linux") == ["webview"]
+    assert excluded_modules("darwin") == []
+    assert excluded_modules("win32") == []
+
+
+def test_spec_passes_hidden_imports_and_excludes_to_the_analysis() -> None:
+    spec = SPEC.read_text()
+
+    assert "hiddenimports=spec_support.hidden_imports(sys.platform)" in spec
+    assert "excludes=spec_support.excluded_modules(sys.platform)" in spec

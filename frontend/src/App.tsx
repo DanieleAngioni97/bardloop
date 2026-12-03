@@ -25,6 +25,7 @@ import { avanti, indietro, inizio, vai, type Navigazione, type Pagina } from './
 import { segnaModifiche } from './lib/desktop'
 import { shortcutFor, staScrivendo } from './lib/shortcuts'
 import { SoundboardProvider, type TastiSoundboard } from './soundboard'
+import { useModalitaBrowser } from './useModalitaBrowser'
 import { usePlayer } from './usePlayer'
 
 const PASSO_VOLUME = 0.05
@@ -53,6 +54,9 @@ function App() {
 
   // anche chiudendo la finestra dell'app desktop
   useEffect(() => segnaModifiche(sporco), [sporco])
+
+  // su Linux l'app sta in una scheda del browser: batte per il server e offre «Esci»
+  const { esci, chiusa } = useModalitaBrowser(sporco, mostraAvviso)
 
   // R5.5: uscire dall'editor con modifiche non salvate chiede conferma
   const lasciaEditor = useCallback(() => {
@@ -126,6 +130,10 @@ function App() {
     }
   }, [azione])
 
+  if (chiusa) {
+    return <main className="avvio">Bardloop è chiuso. Puoi chiudere questa scheda.</main>
+  }
+
   if (!stato) {
     return <main className="avvio">{collegato ? 'Carico il lettore…' : 'Mi collego al server…'}</main>
   }
@@ -160,6 +168,7 @@ function App() {
           <Corpo
             stato={stato}
             collegato={collegato}
+            esci={esci}
             navigazione={navigazione}
             sposta={sposta}
             ricerca={ricerca}
@@ -181,6 +190,7 @@ function App() {
 type CorpoProps = {
   stato: StatoLettore
   collegato: boolean
+  esci: (() => void) | null
   navigazione: Navigazione
   sposta: (cambia: (n: Navigazione) => Navigazione) => void
   ricerca: string
@@ -220,7 +230,7 @@ function Pagina({ pagina, ricerca, stato }: { pagina: Pagina; ricerca: string; s
   }
 }
 
-function Corpo({ stato, collegato, navigazione, sposta, ricerca, setRicerca, editor, lasciaEditor, setSporco, tastiEditor }: CorpoProps) {
+function Corpo({ stato, collegato, esci, navigazione, sposta, ricerca, setRicerca, editor, lasciaEditor, setSporco, tastiEditor }: CorpoProps) {
   const { aggiorna } = useLibreria()
   const { azione, avviso } = useComandi()
   const pagina = navigazione.pagine[navigazione.indice]
@@ -243,7 +253,7 @@ function Corpo({ stato, collegato, navigazione, sposta, ricerca, setRicerca, edi
 
   return (
     <div className="app">
-      <Sidebar pagina={editor ? null : pagina} inCoda={stato.coda.length} collegato={collegato} />
+      <Sidebar pagina={editor ? null : pagina} inCoda={stato.coda.length} collegato={collegato} esci={esci} />
       <main className="contenuto" ref={contenuto}>
         <BarraAlta
           indietro={navigazione.indice > 0 ? () => sposta(indietro) : null}

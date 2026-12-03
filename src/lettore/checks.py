@@ -6,16 +6,27 @@ del server e la finestra dell'app.
 
 from __future__ import annotations
 
+import csv
 import os
+import re
+import shutil
 import subprocess
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 
 from lettore.config import Paths
-from lettore.engine.process import EngineConfig, EngineNotFound, port_is_free
+from lettore.engine.process import (
+    EngineConfig,
+    EngineNotFound,
+    no_console,
+    pd_install_hint,
+    port_is_free,
+)
 from lettore.library.decode import ConversionError, default_decoder
 
 BLOCKING = {"Interfaccia", "Porta"}  # senza queste il server non serve a niente
+_WINDOWS_CONSOLE_ENCODING = "oem"  # la code page dei programmi a console di Windows
 
 
 @dataclass(frozen=True)
@@ -26,8 +37,51 @@ class Check:
     fix: str = ""
 
 
-def port_owner(port: int) -> str | None:
-    """Chi ascolta sulla porta, come "nome (PID n)"; None se non si sa (macOS e Linux)."""
+def _windows_port_owner(port: int) -> str | None:
+    """Su Windows con `netstat -ano` e `tasklist`, due programmi sempre presenti. Si riconosce
+    l'ascolto dall'indirizzo esterno `…:0`, non dalla parola «LISTENING»: Windows la traduce.
+    Niente `-p TCP`: mostrerebbe solo IPv4, e un server che ascolta su `[::1]` sfuggirebbe.
+    L'uscita è nella code page OEM della console (cp850, cp437…), non in UTF-8 né ANSI."""
+    try:
+        listing = subprocess.run(
+            ["netstat", "-ano"],
+            capture_output=True,
+            encoding=_WINDOWS_CONSOLE_ENCODING,
+            errors="replace",
+            check=False,
+            **no_console(),
+        ).stdout
+    except OSError:
+        return None
+    pid = None
+    for line in listing.splitlines():
+        parts = line.split()
+        if len(parts) >= 5 and parts[0] == "TCP" and parts[-1].isdigit():
+            local, foreign = parts[1].rpartition(":")[2], parts[2].rpartition(":")[2]
+            if local == str(port) and foreign == "0":
+                pid = parts[-1]
+                break
+    if pid is None:
+        return None
+    name = "?"
+    try:
+        tasks = subprocess.run(
+            ["tasklist", "/FI", f"PID eq {pid}", "/FO", "CSV", "/NH"],
+            capture_output=True,
+            encoding=_WINDOWS_CONSOLE_ENCODING,
+            errors="replace",
+            check=False,
+            **no_console(),
+        ).stdout
+    except OSError:
+        tasks = ""
+    for row in csv.reader(tasks.splitlines()):
+        if len(row) > 1 and row[1] == pid:
+            name = row[0]
+    return f"{name} (PID {pid})"
+
+
+def _lsof_port_owner(port: int) -> str | None:
     result = subprocess.run(
         ["lsof", "-nP", f"-iTCP:{port}", "-sTCP:LISTEN", "-Fpc"],
         capture_output=True,
@@ -38,6 +92,35 @@ def port_owner(port: int) -> str | None:
     if "p" not in fields:
         return None
     return f"{fields.get('c', '?')} (PID {fields['p']})"
+
+
+def _ss_port_owner(port: int) -> str | None:
+    """Su Linux senza `lsof` (non c'è di serie) con `ss -ltnp`, di iproute2. Senza i permessi per
+    vedere il processo (è di un altro utente) `ss` non scrive la colonna `users:` e non si sa."""
+    result = subprocess.run(["ss", "-ltnp"], capture_output=True, text=True, check=False)
+    for line in result.stdout.splitlines():
+        parts = line.split()
+        if len(parts) < 5 or parts[3].rpartition(":")[2] != str(port):
+            continue
+        process = re.search(r'users:\(\("([^"]*)",pid=(\d+)', line)
+        if process:
+            return f"{process.group(1)} (PID {process.group(2)})"
+    return None
+
+
+def port_owner(port: int) -> str | None:
+    """Chi ascolta sulla porta, come "nome (PID n)"; None se non si sa. Su macOS e Linux con
+    `lsof`, se c'è, altrimenti (Linux) con `ss`; senza nessuno dei due non si sa."""
+    if sys.platform == "win32":
+        return _windows_port_owner(port)
+    try:
+        if shutil.which("lsof"):
+            return _lsof_port_owner(port)
+        if shutil.which("ss"):
+            return _ss_port_owner(port)
+    except OSError:
+        pass
+    return None
 
 
 def _writable(folder: Path) -> bool:
@@ -51,7 +134,7 @@ def _check_pd(engine: EngineConfig) -> Check:
     try:
         pd = engine.resolve_pd()
     except EngineNotFound as error:
-        return Check("Pd", False, str(error), "installa Pd vanilla: brew install --cask pd")
+        return Check("Pd", False, str(error), pd_install_hint())
     return Check("Pd", True, str(pd))
 
 
@@ -59,7 +142,12 @@ def _check_decoder() -> Check:
     try:
         decoder = default_decoder()
     except ConversionError as error:
-        return Check("Conversione audio", False, str(error), "serve afconvert (macOS)")
+        return Check(
+            "Conversione audio",
+            False,
+            str(error),
+            "reinstalla l'app: il decodificatore audio non si carica",
+        )
     return Check("Conversione audio", True, type(decoder).__name__)
 
 

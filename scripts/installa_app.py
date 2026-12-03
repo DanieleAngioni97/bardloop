@@ -39,16 +39,22 @@ def istanze() -> dict[int, Path]:
     return trovate
 
 
+def installate() -> set[Path]:
+    """Le copie aperte che stanno in Applicazioni. Quelle in dist/ (di questo repo o del
+    worktree di un agent che sta provando la sua build) non si toccano."""
+    return {p for p in istanze().values() if p.parent == APPLICAZIONI}
+
+
 def app_aperta() -> bool:
-    return bool(istanze())
+    return bool(installate())
 
 
 def chiudi_app() -> None:
-    """Chiede a ogni copia aperta di uscire, come Cmd+Q, e aspetta che sparisca.
+    """Chiede alle copie aperte in Applicazioni di uscire, come Cmd+Q, e aspetta che spariscano.
 
     Per percorso e non per nome: con il nome macOS può scegliere (e aprire) un'altra copia.
     """
-    pacchetti = set(istanze().values())
+    pacchetti = installate()
     if not pacchetti:
         return
     for pacchetto in pacchetti:

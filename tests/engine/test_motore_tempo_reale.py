@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import shutil
 import socket
 import statistics
 import subprocess
@@ -100,6 +101,7 @@ def test_ping_round_trip_is_fast(engine: tuple[Engine, int]) -> None:
     assert statistics.median(times) < 10
 
 
+@pytest.mark.skipif(shutil.which("lsof") is None, reason="serve lsof (macOS, Linux)")
 def test_listens_only_on_localhost(engine: tuple[Engine, int]) -> None:
     _, port = engine
     out = subprocess.run(

@@ -30,7 +30,7 @@ finestra pywebview (o browser) ──HTTP + WebSocket, 127.0.0.1──► backen
 | `engine/` | le patch Pd, scritte a mano: `motore.pd`, `deck.pd`, `voce~.pd`, `clic~.pd`, `soundboard~.pd` e le patch `sb-*` |
 | `frontend/` | l'interfaccia React |
 | `tests/` | pytest, divisi come il codice (`domain`, `engine`, `library`, `storage`, `analysis`, `api`) |
-| `packaging/` | spec di PyInstaller, punto d'ingresso dell'app, icona |
+| `packaging/` | spec di PyInstaller, punto d'ingresso dell'app, icone, installer Windows, AppImage, Pd per i pacchetti |
 | `scripts/` | installazione dell'app, certificato di firma, icona, prova dell'app installata |
 
 ## Comandi
@@ -98,12 +98,26 @@ Senza il file, o senza un brano, i test che ne hanno bisogno si saltano.
 
 ## Costruire l'app
 
-`make app` lancia PyInstaller con `packaging/lettore.spec` e produce `dist/Bardloop.app`. Dentro ci sono l'interfaccia compilata e le patch Pd; Pure Data invece resta installato a parte. La versione viene solo da `pyproject.toml`.
+`make app` lancia PyInstaller con `packaging/lettore.spec` e produce `dist/Bardloop.app`. Dentro ci sono l'interfaccia compilata, le patch Pd e l'eseguibile di Pure Data con la sua licenza, copiati dal Pd installato in `/Applications` (serve solo a chi costruisce l'app). La versione viene solo da `pyproject.toml`.
 
 Poi l'app viene firmata:
 
 - con il certificato personale "Bardloop Firma", se esiste (lo crea `sh scripts/crea_certificato_firma.sh`): la firma resta uguale a ogni build e macOS ricorda i permessi;
 - altrimenti con la firma ad hoc di PyInstaller, e macOS richiede i permessi dopo ogni build.
+
+Dopo la firma, `make app` la verifica con `codesign --verify --deep --strict`: una firma incompleta farebbe dire al Mac di chi scarica che l'app è «danneggiata».
+
+`make release` mette l'app in un'immagine disco, `dist/Bardloop-mac-arm64.dmg` su un Mac Apple Silicon e `dist/Bardloop-mac-intel.dmg` su uno Intel, con il collegamento ad Applicazioni, e ne scrive l'impronta SHA-256 (`.sha256`, formato di `sha256sum`). Il nome non contiene la versione, così il link `releases/latest/download/<nome>` porta sempre all'ultima.
+
+### Pacchetti per tutti i sistemi (GitHub Actions)
+
+`.github/workflows/build.yml` costruisce i quattro pacchetti: `Bardloop-mac-arm64.dmg`, `Bardloop-mac-intel.dmg`, `Bardloop-windows-setup.exe` (Inno Setup, `packaging/bardloop.iss`) e `Bardloop-linux-x86_64.AppImage` (`packaging/build_appimage.py`), più un `.sha256` per ciascuno. I nomi stanno in `packaging/pacchetti.py`.
+
+- **A mano** (Actions > Build > Run workflow): costruisce, prova e carica i pacchetti come artifact. Non pubblica.
+- **Con un tag `v*`** (uguale alla versione di `pyproject.toml`): in più crea la release in bozza con tutti gli allegati, da pubblicare a mano.
+- **Pd** viene da `BARDLOOP_PD_DIR`, una cartella con `bin/pd` (o `bin/pd.exe`) e `LICENSE.txt`: `packaging/prepara_pd.py {windows,macos,linux} CARTELLA` la prepara (Pd 0.56-5, impronte fissate; su Linux lo compila senza JACK). In locale su Mac basta Pd in `/Applications`.
+- **Prova di avvio**: `uv run python scripts/prova_pacchetto.py dist/Bardloop.app` (o l'`.exe`, o l'AppImage) avvia il pacchetto senza audio, con libreria e dati temporanei, e controlla server, motore, Pd del pacchetto, interfaccia e versione.
+- **Icone**: `packaging/Bardloop.ico` e `Bardloop.png` si rigenerano con `uv run --with playwright python scripts/crea_icone_portabili.py`.
 
 `make installa` (`scripts/installa_app.py`) chiude le copie aperte come farebbe Cmd+Q, quindi ferma anche il loro Pd, esegue `make app`, sposta nel Cestino la copia vecchia in `/Applications` e copia la nuova con `ditto`.
 
