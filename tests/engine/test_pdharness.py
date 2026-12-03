@@ -6,7 +6,7 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
-from pathlib import Path, PureWindowsPath
+from pathlib import PurePosixPath, PureWindowsPath
 
 import pytest
 
@@ -33,10 +33,17 @@ def test_harness_writes_windows_paths_with_forward_slashes(monkeypatch: pytest.M
     assert patch.replace("\\;", "").count("\\") == 0
 
 
-def test_harness_leaves_posix_paths_alone(tmp_path: Path) -> None:
-    patch = pdharness.harness([(0, f"carica 0 {tmp_path}/a.wav")], 100, tmp_path / "out.wav", 48000)
+def test_harness_leaves_posix_paths_alone() -> None:
+    # percorsi POSIX scritti a mano: tmp_path su Windows avrebbe i backslash
+    folder = PurePosixPath("/tmp/pytest-0")
+    patch = pdharness.harness(
+        [(0, f"carica 0 {folder}/a.wav")],
+        100,
+        folder / "out.wav",  # type: ignore[arg-type]
+        48000,
+    )
 
-    assert f"carica 0 {tmp_path}/a.wav;" in patch
+    assert "carica 0 /tmp/pytest-0/a.wav;" in patch
 
 
 def test_process_is_gone_tells_a_running_process_from_an_exited_one() -> None:

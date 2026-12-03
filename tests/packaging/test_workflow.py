@@ -3,7 +3,7 @@ from __future__ import annotations
 import re
 
 import yaml
-from pacchetti import ASSETS, EXTRA_FILES
+from pacchetti import ASSETS
 
 from lettore.config import PROJECT_DIR
 from scripts.pubblica import select_paths
@@ -11,12 +11,10 @@ from scripts.pubblica import select_paths
 WORKFLOW = PROJECT_DIR / ".github" / "workflows" / "build.yml"
 
 
-def test_workflow_names_every_package_and_extra_file_and_writes_the_checksums() -> None:
+def test_workflow_names_the_windows_package_and_writes_the_checksums() -> None:
     text = WORKFLOW.read_text()
 
-    missing = [name for name in [*ASSETS.values(), *EXTRA_FILES] if name not in text]
-
-    assert missing == []
+    assert ASSETS["windows"] in text
     # le impronte si scrivono dal nome del pacchetto della matrice: così non possono divergere
     assert "dist/${{ matrix.asset }}.sha256" in text
     assert "pacchetti.py checksum" in text or "make release" in text
@@ -46,17 +44,13 @@ def test_workflow_file_is_valid_yaml_with_the_expected_triggers() -> None:
     assert triggers["push"]["tags"] == ["v*"]
 
 
-def test_workflow_matrix_covers_the_four_systems() -> None:
+def test_workflow_matrix_builds_only_windows_for_now() -> None:
+    # Mac e Linux sospesi per decisione dell'utente (2026-12-03): si riprendono più avanti
     workflow = yaml.safe_load(WORKFLOW.read_text())
     matrix = workflow["jobs"]["build"]["strategy"]["matrix"]["include"]
 
-    assert {entry["runner"] for entry in matrix} == {
-        "macos-15",
-        "macos-15-intel",
-        "windows-latest",
-        "ubuntu-22.04",
-    }
-    assert sorted(entry["asset"] for entry in matrix) == sorted(ASSETS.values())
+    assert [entry["runner"] for entry in matrix] == ["windows-latest"]
+    assert [entry["asset"] for entry in matrix] == [ASSETS["windows"]]
 
 
 def test_workflow_gives_every_job_a_timeout() -> None:

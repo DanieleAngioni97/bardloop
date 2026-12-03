@@ -284,45 +284,18 @@ ANCHORED = Sheet.model_validate(
 
 
 def test_anchored_grid_jumps_on_the_bar_of_its_own_piece(long_wav: Path) -> None:
-    async def scenario() -> None:
-        state = PlayerState(rate=RATE, mode="adaptive")
-        queue: asyncio.Queue[Event] = asyncio.Queue()
-        engine = Engine(config(), on_event=queue.put_nowait)
+    async def steps(act, until, state) -> None:  # type: ignore[no-untyped-def]
+        await until(lambda s: s.section == 1 and s.position > 2**23)
+        await act(SelectSection(2))
+        await until(lambda s: s.pending_boundary is not None)
+        # la battuta dopo 190,55 s nel tratto delle battute lunghe: 190,5504166 + 1,2247917
+        long_bar = (193.0 - 190.5504166) / 2
+        expected = round((190.5504166 + long_bar) * RATE)
+        boundary = state().pending_boundary
+        assert abs(boundary - expected) <= 1, (boundary, expected)
+        await until(lambda s: (s.section, s.pending) == (2, None))
 
-        async def act(action: object) -> None:
-            nonlocal state
-            state, commands = decide(state, action)  # type: ignore[arg-type]
-            if commands:
-                await engine.send(*commands)
-
-        async def follow(seconds: float) -> None:
-            loop = asyncio.get_running_loop()
-            deadline = loop.time() + seconds
-            while (left := deadline - loop.time()) > 0:
-                try:
-                    event = await asyncio.wait_for(queue.get(), left)
-                except TimeoutError:
-                    break
-                await act(event)
-
-        await engine.start()
-        try:
-            await act(PlayTrackSection(TrackRef("lungo", long_wav, ANCHORED, 300.0), 1))
-            await follow(0.4)
-            assert state.section == 1 and state.position > 2**23
-            await act(SelectSection(2))
-            await follow(0.2)
-            # la battuta dopo 190,55 s nel tratto delle battute lunghe: 190,5504166 + 1,2247917
-            long_bar = (193.0 - 190.5504166) / 2
-            expected = round((190.5504166 + long_bar) * RATE)
-            assert state.pending_boundary is not None
-            assert abs(state.pending_boundary - expected) <= 1, (state.pending_boundary, expected)
-            await follow(1.4)
-            assert (state.section, state.pending) == (2, None)
-        finally:
-            await engine.stop()
-
-    asyncio.run(asyncio.wait_for(scenario(), timeout=30))
+    _run(long_wav, ANCHORED, steps)
 
 
 def _markers_sheet(markers: list[dict[str, object]], sections: list[dict[str, object]]) -> Sheet:
