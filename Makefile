@@ -1,4 +1,4 @@
-.PHONY: install start start-senza-audio finestra app installa prova-app pubblica dev-api dev-web test lint format check
+.PHONY: install start start-senza-audio finestra app installa prova-app release pubblica dev-api dev-web test lint format check
 
 INTERFACCIA := frontend/dist/index.html
 SORGENTI_INTERFACCIA := $(shell find frontend/src frontend/public -type f) \
@@ -46,6 +46,14 @@ installa:
 # apre l'app installata senza audio, controlla libreria, play, schede, doppio clic, sezioni e playlist, la richiude (screenshot in /tmp/prova-app)
 prova-app:
 	uv run --with playwright python scripts/prova_app_installata.py /tmp/prova-app
+
+VERSIONE = $(shell uv run python -c "from lettore.version import VERSION; print(VERSION)")
+
+# l'app per una release: zip (con ditto, che tiene firma e link interni) e impronta SHA-256 in dist/
+release: app
+	cd dist && rm -f Bardloop-$(VERSIONE)-mac.zip* && ditto -c -k --keepParent Bardloop.app Bardloop-$(VERSIONE)-mac.zip
+	cd dist && shasum -a 256 Bardloop-$(VERSIONE)-mac.zip > Bardloop-$(VERSIONE)-mac.zip.sha256
+	@cat dist/Bardloop-$(VERSIONE)-mac.zip.sha256
 
 # copia la parte pubblica in .pubblico/ (clone del repo pubblico) e la committa lì, se non
 # contiene nomi di brani; il push resta a mano. Solo controllo: make pubblica ARGS=--solo-controllo
