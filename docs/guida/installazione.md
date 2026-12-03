@@ -7,7 +7,8 @@ Questa guida ti porta dal download a Bardloop aperta che suona il tuo primo bran
 | Sistema | Stato | Dove andare |
 |---|---|---|
 | 🪟 **Windows** 10 e 11, 64 bit | ✅ disponibile | [Installa su Windows](#installa-su-windows) |
-| 🍎 **Mac** | ⏳ pacchetto in arrivo | [Installa su Mac](#installa-su-mac), oppure [dai sorgenti](#installa-dai-sorgenti-per-chi-sviluppa) |
+| 🍎 **Mac** Apple Silicon (M1, M2, M3, M4…) | ✅ disponibile | [Installa su Mac](#installa-su-mac) |
+| 🍎 **Mac** Intel | ⏳ pacchetto in arrivo | [dai sorgenti](#installa-dai-sorgenti-per-chi-sviluppa) |
 | 🐧 **Linux** 64 bit | ⏳ pacchetto in arrivo | [Installa su Linux](#installa-su-linux) |
 
 Tutte le versioni pubblicate sono nella [pagina delle release](https://github.com/DanieleAngioni97/bardloop/releases).
@@ -136,17 +137,16 @@ Il percorso completo è `C:\Users\<nome>\AppData\Local\Lettore Adattivo\Logs\let
 
 ## Installa su Mac
 
-> [!IMPORTANT]
-> **Il pacchetto per Mac arriva presto.** Per ora non è ancora pubblicato. Se vuoi Bardloop sul Mac oggi, [installala dai sorgenti](#installa-dai-sorgenti-per-chi-sviluppa). I passi qui sotto valgono quando il pacchetto sarà nella [pagina delle release](https://github.com/DanieleAngioni97/bardloop/releases).
-
 ### Quale file ti serve
 
 Ti serve **macOS 13** o successivo. Il file dipende dal tuo Mac. Apri il menu Apple (in alto a sinistra) > **Informazioni su questo Mac**:
 
 | Se vedi la riga… | Hai un Mac… | File |
 |---|---|---|
-| **«Chip»** (Apple M1, M2, M3, M4…) | Apple Silicon | `Bardloop-mac-arm64.dmg` |
-| **«Processore»** (Intel) | Intel | `Bardloop-mac-intel.dmg` |
+| **«Chip»** (Apple M1, M2, M3, M4…) | Apple Silicon | [**Bardloop-mac-arm64.dmg**](https://github.com/DanieleAngioni97/bardloop/releases/latest/download/Bardloop-mac-arm64.dmg) |
+| **«Processore»** (Intel) | Intel | ⏳ in arrivo; intanto [installala dai sorgenti](#installa-dai-sorgenti-per-chi-sviluppa) |
+
+Clicca il file del tuo Mac per scaricarlo.
 
 ### Copia l'app in Applicazioni
 

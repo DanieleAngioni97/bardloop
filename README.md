@@ -26,10 +26,11 @@ Per esempio: l'INTRO prosegue da sola nell'ESPLORAZIONE, che gira in loop mentre
 | Sistema | Download |
 |---|---|
 | 🪟 **Windows** 10 e 11, 64 bit | [**Bardloop-windows-setup.exe**](https://github.com/DanieleAngioni97/bardloop/releases/latest/download/Bardloop-windows-setup.exe) |
-| 🍎 **Mac** | in arrivo; intanto puoi [installarla dai sorgenti](docs/guida/installazione.md#installa-dai-sorgenti-per-chi-sviluppa) |
+| 🍎 **Mac** Apple Silicon (M1, M2, M3, M4…) | [**Bardloop-mac-arm64.dmg**](https://github.com/DanieleAngioni97/bardloop/releases/latest/download/Bardloop-mac-arm64.dmg) |
+| 🍎 **Mac** Intel | in arrivo; intanto puoi [installarla dai sorgenti](docs/guida/installazione.md#installa-dai-sorgenti-per-chi-sviluppa) |
 | 🐧 **Linux** | in arrivo |
 
-Non servono altri programmi. La prima volta Windows chiede di confermare che vuoi aprire l'app: la [guida all'installazione](docs/guida/installazione.md#installa-su-windows) ti porta passo per passo fino al primo brano.
+Non servono altri programmi. La prima volta Windows e macOS chiedono di confermare che vuoi aprire l'app: la guida ti porta passo per passo fino al primo brano, [su Windows](docs/guida/installazione.md#installa-su-windows) e [su Mac](docs/guida/installazione.md#installa-su-mac).
 
 Tutte le versioni sono nella [pagina delle release](https://github.com/DanieleAngioni97/bardloop/releases).
 

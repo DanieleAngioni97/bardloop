@@ -8,7 +8,8 @@ Per passare a una versione nuova scarichi di nuovo l'app e la installi sopra que
 | Sistema | Stato | Dove andare |
 |---|---|---|
 | 🪟 **Windows** | ✅ disponibile | [Aggiorna su Windows](#aggiorna-su-windows) |
-| 🍎 **Mac** | ⏳ pacchetto in arrivo | [Aggiorna su Mac](#aggiorna-su-mac), oppure [dai sorgenti](#aggiorna-dai-sorgenti-per-chi-sviluppa) |
+| 🍎 **Mac** Apple Silicon | ✅ disponibile | [Aggiorna su Mac](#aggiorna-su-mac) |
+| 🍎 **Mac** Intel | ⏳ pacchetto in arrivo | [dai sorgenti](#aggiorna-dai-sorgenti-per-chi-sviluppa) |
 | 🐧 **Linux** | ⏳ pacchetto in arrivo | [Aggiorna su Linux](#aggiorna-su-linux) |
 
 Tutte le versioni sono nella [pagina delle release](https://github.com/DanieleAngioni97/bardloop/releases).
@@ -23,13 +24,11 @@ Se Windows mostra di nuovo gli avvisi, procedi come nella [guida all'installazio
 
 ## Aggiorna su Mac
 
-> [!IMPORTANT]
-> Il pacchetto per Mac non è ancora pubblicato. Se usi Bardloop costruita dai sorgenti, vai ad [Aggiorna dai sorgenti](#aggiorna-dai-sorgenti-per-chi-sviluppa).
-
-Quando il pacchetto sarà disponibile:
+> [!NOTE]
+> Il pacchetto c'è per i Mac **Apple Silicon**; per i Mac Intel è in arrivo. Se usi Bardloop costruita dai sorgenti, vai ad [Aggiorna dai sorgenti](#aggiorna-dai-sorgenti-per-chi-sviluppa).
 
 1. **Chiudi Bardloop** con Cmd+Q, se è aperta.
-2. **Scarica** il file del tuo Mac dalla [pagina delle release](https://github.com/DanieleAngioni97/bardloop/releases): `Bardloop-mac-arm64.dmg` per Apple Silicon, `Bardloop-mac-intel.dmg` per Intel. Se non sai quale Mac hai, vedi [Quale file ti serve](installazione.md#quale-file-ti-serve).
+2. **Scarica** [Bardloop-mac-arm64.dmg](https://github.com/DanieleAngioni97/bardloop/releases/latest/download/Bardloop-mac-arm64.dmg). Se non sai quale Mac hai, vedi [Quale file ti serve](installazione.md#quale-file-ti-serve).
 3. **Apri il file** con un doppio clic e **trascina Bardloop sulla cartella Applicazioni**, come la prima volta.
 4. macOS avvisa che in Applicazioni c'è già un'app con lo stesso nome: premi **Sostituisci**.
 
