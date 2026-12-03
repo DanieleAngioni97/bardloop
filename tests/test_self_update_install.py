@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import io
+import sys
 import threading
 from dataclasses import dataclass
 from pathlib import Path
@@ -200,7 +201,8 @@ def test_mac_update_runs_the_helper_script_in_its_own_session_and_quits(mac: Rig
     ]
     assert kwargs["start_new_session"] is True
     assert dmg.read_bytes() == PAYLOAD
-    assert script.stat().st_mode & 0o100
+    if sys.platform != "win32":  # Windows non ha il permesso di esecuzione sui file
+        assert script.stat().st_mode & 0o100
     assert mac.order == ["popen", "attesa 1.5", "quit"]
     assert status.phase == "riavvio"
 
