@@ -226,9 +226,18 @@ def fetch_json(url: str) -> object:
     return json.loads(fetch_text(url)[1])
 
 
-def find_server(pids: set[int]) -> tuple[str, dict] | None:
-    """L'indirizzo del server dell'app (non quello di Pd) e il suo stato, se già risponde."""
-    for port in listening_ports(pids):
+def announced_port(port_file: Path | None) -> list[int]:
+    """La porta scritta dal server nel file di `BARDLOOP_PORT_FILE`, se c'è già."""
+    try:
+        return [int(port_file.read_text(encoding="utf-8").strip())] if port_file else []
+    except (OSError, ValueError):
+        return []
+
+
+def find_server(pids: set[int], port_file: Path | None = None) -> tuple[str, dict] | None:
+    """L'indirizzo del server dell'app (non quello di Pd) e il suo stato, se già risponde.
+    Prima la porta annunciata dal server, poi quelle in ascolto dei suoi processi."""
+    for port in announced_port(port_file) or listening_ports(pids):
         base = f"http://127.0.0.1:{port}"
         try:
             snapshot = fetch_json(f"{base}/api/lettore")
@@ -302,6 +311,9 @@ def close_package(process: subprocess.Popen[bytes], executable: Path) -> Result:
     return Result("chiusura", True, "nessun processo rimasto")
 
 
+PORT_FILE_NAME = "porta.txt"
+
+
 def package_environment(base: Mapping[str, str], work: Path, system: str) -> dict[str, str]:
     """L'ambiente con cui si avvia il pacchetto: senza audio e con cartelle di prova."""
     env = dict(base)
@@ -310,6 +322,10 @@ def package_environment(base: Mapping[str, str], work: Path, system: str) -> dic
         "LETTORE_MOTORE_SENZA_AUDIO": "1",
         "LETTORE_LIBRERIA": str(work / "musica"),
         "LETTORE_DATI": str(work / "dati"),
+        # il server scrive qui la sua porta (lettore.desktop.ServerThread): lsof sul Mac di GitHub
+        # non vedeva le porte del pacchetto
+        "BARDLOOP_PORT_FILE": str(work / PORT_FILE_NAME),
+        "BARDLOOP_NO_BROWSER": "1",
     }
     if system.startswith("linux"):
         # su Linux l'app apre il browser (`true URL` non apre niente) e tiene il file
@@ -366,7 +382,7 @@ def _check_running(
                 )
             ]
         pids = descendants(list_processes(), process.pid)
-        server = find_server(pids)
+        server = find_server(pids, output.parent / PORT_FILE_NAME)
         if server:
             break
         time.sleep(POLL_S)

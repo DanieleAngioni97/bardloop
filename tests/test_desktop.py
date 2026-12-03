@@ -306,3 +306,20 @@ def test_closing_without_unsaved_changes_asks_nothing() -> None:
 
     assert close_guard(api, never_asked, lambda: stopped.append(True))() is True
     assert stopped == [True]
+
+
+def test_server_thread_writes_its_port_where_the_package_check_asks(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """scripts/prova_pacchetto.py trova così il server, senza lsof/netstat (sul Mac di GitHub
+    lsof non vedeva le porte)."""
+    port_file = tmp_path / "porta.txt"
+    monkeypatch.setenv("BARDLOOP_PORT_FILE", str(port_file))
+    port = free_port()
+    server = ServerThread(recording_app([]), port)
+
+    server.start()
+    try:
+        assert port_file.read_text() == str(port)
+    finally:
+        server.stop()

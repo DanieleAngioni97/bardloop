@@ -9,7 +9,6 @@ import hashlib
 import logging
 import shutil
 import ssl
-import subprocess
 import time
 import urllib.error
 import urllib.request
@@ -40,28 +39,29 @@ def verify_sha256(path: Path, expected: str) -> None:
         )
 
 
-def _fetch(url: str, destination: Path) -> None:
-    """Python, e curl se Python non riesce a verificare il certificato: sul runner Windows non
-    completa la catena di msp.ucsd.edu, curl (Schannel) sì. Il controllo che conta resta
-    l'impronta SHA-256 fissata."""
+def _fetch(url: str, destination: Path, unverified_ok: bool) -> None:
+    """Scarica con Python. Se il certificato del sito non si verifica (msp.ucsd.edu sul runner
+    Windows: catena non riconosciuta né da Python né da curl/Schannel) e il file ha un'impronta
+    SHA-256 fissata, riprova senza verificare il certificato: l'impronta, controllata dopo,
+    garantisce comunque che il file sia quello atteso."""
     try:
-        with (
-            urllib.request.urlopen(url, timeout=TIMEOUT_S) as response,  # noqa: S310
-            destination.open("wb") as out,
-        ):
-            shutil.copyfileobj(response, out, CHUNK)
+        _copy(urllib.request.urlopen(url, timeout=TIMEOUT_S), destination)  # noqa: S310
         return
     except urllib.error.URLError as error:
-        curl = shutil.which("curl")
-        if not isinstance(error.reason, ssl.SSLCertVerificationError) or curl is None:
+        if not (unverified_ok and isinstance(error.reason, ssl.SSLCertVerificationError)):
             raise
-        logger.warning("certificato non verificato da Python (%s): riprovo con curl", error.reason)
-    destination.unlink(missing_ok=True)
-    subprocess.run(
-        [curl, "-fsSL", "--retry", "2", "-o", str(destination), url],
-        check=True,
-        timeout=TIMEOUT_S * 2,
-    )
+        logger.warning(
+            "certificato di %s non verificato (%s): scarico senza verifica, conta l'impronta",
+            urlparse(url).hostname,
+            error.reason,
+        )
+    context = ssl._create_unverified_context()  # noqa: S323 - l'impronta fissata è il controllo
+    _copy(urllib.request.urlopen(url, timeout=TIMEOUT_S, context=context), destination)  # noqa: S310
+
+
+def _copy(response: object, destination: Path) -> None:
+    with response as source, destination.open("wb") as out:  # type: ignore[attr-defined]
+        shutil.copyfileobj(source, out, CHUNK)
 
 
 def download(url: str, directory: Path, sha256: str | None = None, attempts: int = 4) -> Path:
@@ -75,9 +75,9 @@ def download(url: str, directory: Path, sha256: str | None = None, attempts: int
     for attempt in range(1, attempts + 1):
         try:
             logger.info("scarico %s (tentativo %d)", url, attempt)
-            _fetch(url, destination)
+            _fetch(url, destination, unverified_ok=sha256 is not None)
             break
-        except (OSError, subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
+        except OSError as error:
             destination.unlink(missing_ok=True)
             if attempt == attempts:
                 raise

@@ -10,6 +10,7 @@ import html
 import json
 import logging
 import logging.handlers
+import os
 import threading
 import time
 from collections.abc import Callable
@@ -40,6 +41,7 @@ START_TIMEOUT_S = (
     30.0  # più dell'attesa di Pd (client.connect, 20 s): un computer lento non fallisce
 )
 STOP_TIMEOUT_S = 10.0
+PORT_FILE_VAR = "BARDLOOP_PORT_FILE"  # dove scrivere la porta del server (prove dei pacchetti)
 # oltre questo tempo uvicorn chiude le connessioni ancora aperte e ferma comunque il servizio
 GRACEFUL_SHUTDOWN_S = 2.0
 ITALIAN_MENUS = {
@@ -93,6 +95,9 @@ class ServerThread:
             if not self._thread.is_alive() or time.monotonic() > deadline:
                 raise RuntimeError(f"il server non è partito sulla porta {self.port}")
             time.sleep(0.02)
+        # per scripts/prova_pacchetto.py: dove ascolta il server, senza lsof o netstat
+        if port_file := os.environ.get(PORT_FILE_VAR):
+            Path(port_file).write_text(str(self.port), encoding="utf-8")
 
     def stop(self) -> None:
         """Si può chiamare più volte: alla chiusura della finestra e poi nel `finally`."""

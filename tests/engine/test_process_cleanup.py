@@ -84,7 +84,7 @@ def test_orphan_engine_from_previous_run_is_stopped(
 def test_unrelated_process_in_pid_file_is_left_alone(
     tmp_path: Path, fake_pd: Path, patch: Path, spawned: list[subprocess.Popen[bytes]]
 ) -> None:
-    other = subprocess.Popen(["sleep", "30"])
+    other = subprocess.Popen(["sleep", "300"])  # più lungo di qualunque prova lenta in CI
     spawned.append(other)
     pid_file = tmp_path / "motore.pid"
     pid_file.write_text(str(other.pid))

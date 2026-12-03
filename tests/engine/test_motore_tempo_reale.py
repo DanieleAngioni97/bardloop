@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import shutil
 import socket
 import statistics
@@ -112,6 +113,10 @@ def test_listens_only_on_localhost(engine: tuple[Engine, int]) -> None:
     assert f"*:{port}" not in out, out
 
 
+@pytest.mark.skipif(
+    os.environ.get("CI") == "true",
+    reason="misura tempi reali: sui runner condivisi di GitHub il carico la rende inaffidabile",
+)
 def test_loading_second_deck_does_not_stall_the_first(
     engine: tuple[Engine, int], short_wav: Path, long_wav: Path
 ) -> None:

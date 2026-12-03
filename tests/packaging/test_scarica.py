@@ -118,34 +118,31 @@ def test_extract_zip_refuses_members_that_escape_the_folder(tmp_path: Path) -> N
     assert not (tmp_path / "fuori.txt").exists()
 
 
-def test_download_falls_back_to_curl_when_python_cannot_verify_the_certificate(
+def test_download_skips_certificate_checks_only_for_files_with_a_pinned_hash(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Sul runner Windows Python non completa la catena del certificato di msp.ucsd.edu; curl
-    (Schannel) sì. L'impronta fissata resta il controllo che conta."""
+    """msp.ucsd.edu sul runner Windows: la catena del certificato non si verifica né con Python
+    né con curl. Con un'impronta fissata si scarica lo stesso; senza, no."""
+    import io
     import ssl
-    import subprocess
     import urllib.error
 
     body = b"pd per windows"
+    contexts: list[object] = []
 
-    def no_tls(*_: object, **__: object) -> object:
-        raise urllib.error.URLError(ssl.SSLCertVerificationError("self-signed certificate"))
+    def strict_tls(url: str, timeout: float, context: object = None) -> object:
+        contexts.append(context)
+        if context is None:
+            raise urllib.error.URLError(ssl.SSLCertVerificationError("self-signed certificate"))
+        return io.BytesIO(body)
 
-    calls: list[list[str]] = []
-
-    def fake_curl(command: list[str], **_: object) -> subprocess.CompletedProcess[bytes]:
-        calls.append(command)
-        Path(command[command.index("-o") + 1]).write_bytes(body)
-        return subprocess.CompletedProcess(command, 0)
-
-    monkeypatch.setattr(scarica.urllib.request, "urlopen", no_tls)
-    monkeypatch.setattr(scarica.shutil, "which", lambda name: "/usr/bin/curl")
-    monkeypatch.setattr(scarica.subprocess, "run", fake_curl)
+    monkeypatch.setattr(scarica.urllib.request, "urlopen", strict_tls)
 
     path = scarica.download(
         "https://example.org/pd.zip", tmp_path / "giu", hashlib.sha256(body).hexdigest()
     )
-
     assert path.read_bytes() == body
-    assert calls and calls[0][0] == "/usr/bin/curl"
+    assert contexts[-1] is not None
+
+    with pytest.raises(urllib.error.URLError):
+        scarica.download("https://example.org/altro.zip", tmp_path / "giu2", attempts=1)

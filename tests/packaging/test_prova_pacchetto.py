@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 
+from scripts import prova_pacchetto
 from scripts.prova_pacchetto import (
     Process,
     descendants,
@@ -199,7 +200,10 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
 
-HTTPServer(("127.0.0.1", 0), Handler).serve_forever()
+server = HTTPServer(("127.0.0.1", 0), Handler)
+if port_file := os.environ.get("BARDLOOP_PORT_FILE"):
+    Path(port_file).write_text(str(server.server_port))
+server.serve_forever()
 '''
 
 
@@ -369,3 +373,15 @@ def test_resolve_executable_returns_an_absolute_path(
 
     assert resolved.is_absolute()
     assert resolved == exe.resolve()
+
+
+@pytestmark_unix
+def test_run_check_finds_the_server_from_the_port_file_when_lsof_sees_nothing(
+    fake_package: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Sul Mac di GitHub lsof non vedeva le porte del pacchetto: la porta arriva dal file."""
+    monkeypatch.setattr(prova_pacchetto, "listening_ports", lambda pids: [])
+
+    results = run_check(fake_package, expected_version="9.9.9", timeout_s=20)
+
+    assert outcome(results, "server").ok, results
