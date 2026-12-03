@@ -10,6 +10,7 @@ NOTICE
 README.md
 pyproject.toml
 uv.lock
+docs/index.html
 docs/guida/
 docs/manuale/
 docs/sviluppo.md
