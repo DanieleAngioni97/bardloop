@@ -89,3 +89,25 @@ def test_export_replaces_the_tree_but_keeps_git(tmp_path: Path) -> None:
 def test_export_refuses_a_folder_that_is_not_a_repo(tmp_path: Path) -> None:
     with pytest.raises(FileNotFoundError):
         export({"a": b""}, tmp_path / "nulla")
+
+
+def test_public_gitignore_drops_none_of_the_published_files(tmp_path: Path) -> None:
+    """Il .gitignore del repo pubblico non deve escludere file da pubblicare (era successo con
+    `soundboard/`, che prendeva anche frontend/src/components/soundboard)."""
+    import subprocess
+
+    from scripts.pubblica import RULES, ROOT, committed_files, read_rules
+
+    published = sorted(committed_files(read_rules(RULES)))
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    (tmp_path / ".gitignore").write_bytes((ROOT / "packaging" / "pubblico.gitignore").read_bytes())
+    ignored = subprocess.run(
+        ["git", "check-ignore", "--no-index", "--stdin"],
+        cwd=tmp_path,
+        input="\n".join(published),
+        capture_output=True,
+        text=True,
+        check=False,
+    ).stdout.split()
+
+    assert ignored == []
