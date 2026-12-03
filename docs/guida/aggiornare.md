@@ -1,6 +1,6 @@
 # Aggiornare Bardloop
 
-Per passare a una versione nuova scarichi di nuovo l'app e la installi sopra quella vecchia. Il link di download porta sempre all'ultima versione.
+Quando esce una versione nuova, Bardloop te lo dice all'avvio e si aggiorna da sola con un clic: vedi [Aggiorna dall'app](#aggiorna-dallapp). Se preferisci, puoi anche scaricarla di nuovo e installarla sopra quella vecchia: il link di download porta sempre all'ultima versione.
 
 > [!TIP]
 > **Non perdi niente.** Musica, schede, playlist e impostazioni stanno fuori dall'app, nelle cartelle dei dati: sostituire l'app non le tocca. Vedi [Dove stanno i tuoi dati](#dove-stanno-i-tuoi-dati).
@@ -13,6 +13,27 @@ Per passare a una versione nuova scarichi di nuovo l'app e la installi sopra que
 | 🐧 **Linux** | ⏳ pacchetto in arrivo | [Aggiorna su Linux](#aggiorna-su-linux) |
 
 Tutte le versioni sono nella [pagina delle release](https://github.com/DanieleAngioni97/bardloop/releases).
+
+## Aggiorna dall'app
+
+Vale su Windows e sui Mac Apple Silicon, dalla versione 0.1.1 in poi. La 0.1.0 non ha l'avviso: per uscirne, aggiorna una volta a mano ([Windows](#aggiorna-su-windows), [Mac](#aggiorna-su-mac)).
+
+1. **Apri Bardloop** con la connessione a internet attiva. Se c'è una versione nuova, in alto compare l'avviso «Bardloop X.Y.Z è disponibile».
+2. **Premi Aggiorna.** Se stai modificando una scheda, Bardloop ti chiede prima di salvarla.
+3. **Aspetta**: la barra mostra lo scaricamento, poi Bardloop controlla che il file sia integro e lo installa. Quando parte l'installazione la musica si ferma.
+4. **Bardloop si chiude e si riapre da sola** con la versione nuova. Ci vogliono pochi secondi.
+
+![L'avviso «Bardloop 0.1.1 è disponibile» in cima alla finestra, con i pulsanti Aggiorna e Più tardi](immagini/aggiornamento-avviso.png)
+
+![La finestra «Aggiorno Bardloop alla 0.1.1» con la barra di scaricamento a 12 MB di 28 MB](immagini/aggiornamento-scarica.png)
+
+Con **Più tardi** l'avviso sparisce e torna al prossimo avvio.
+
+> [!NOTE]
+> **Se l'avviso dice che non può aggiornarsi da sola**, spiega anche perché e ti porta alla pagina della versione nuova. Succede, per esempio, se su Mac apri Bardloop direttamente dal file `.dmg` invece che dalla cartella Applicazioni. In quel caso aggiorna a mano, con i passi qui sotto.
+
+> [!NOTE]
+> **Se lo scaricamento o il controllo non riescono**, Bardloop te lo dice e la versione che avevi resta com'era. Puoi riprovare al prossimo avvio o aggiornare a mano. Se dopo l'aggiornamento Bardloop non si riapre, aprila tu: su Mac, se l'installazione non è andata a buon fine, ritrovi la versione di prima.
 
 ## Aggiorna su Windows
 
@@ -86,7 +107,3 @@ Chi ha installato dai sorgenti aggiorna scaricando il codice nuovo e ricostruend
    Il comando chiude Bardloop se è aperta, la ricostruisce e sostituisce la copia in Applicazioni. La versione precedente va nel Cestino, con data e ora nel nome: se qualcosa non va, la rimetti a posto da lì.
 
 Se hai creato il certificato personale (vedi [Certificato personale](installazione.md#certificato-personale-facoltativo)), macOS non richiede i permessi dopo l'aggiornamento. Senza certificato, al primo avvio premi di nuovo **Consenti** sull'accesso alla cartella Musica.
-
-## In arrivo
-
-- **Avviso di aggiornamento** dentro l'app, quando esce una versione nuova.

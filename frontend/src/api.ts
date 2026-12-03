@@ -105,6 +105,23 @@ async function richiesta<T>(percorso: string, init?: RequestInit): Promise<T> {
   return risposta.json() as Promise<T>
 }
 
+/** Com'è andato il controllo degli aggiornamenti; senza `controllato` gli altri campi mancano. */
+export type InfoAggiornamento = {
+  controllato: boolean
+  disponibile?: boolean
+  versione?: string
+  url_pagina?: string
+  /** falso se l'app non può aggiornarsi da sola (non impacchettata, cartella non scrivibile…) */
+  installabile?: boolean
+  /** perché non è installabile, in italiano; vuoto se lo è */
+  motivo?: string
+}
+
+export type FaseAggiornamento = 'fermo' | 'scarica' | 'verifica' | 'installa' | 'riavvio' | 'errore'
+
+/** A che punto è l'installazione; i byte contano solo in `scarica`, il messaggio solo in `errore`. */
+export type StatoAggiornamento = { fase: FaseAggiornamento; scaricati: number; totale: number; messaggio: string }
+
 export type StatoFreesound = { configurato: boolean; collegato: boolean }
 
 export type RisultatoFreesound = {
@@ -208,6 +225,10 @@ export const api = {
     if (!risposta.ok) throw new Error(`avanzamento non leggibile (${risposta.status})`)
     return risposta.json() as Promise<Avanzamento>
   },
+  aggiornamento: () => richiesta<InfoAggiornamento>('/api/aggiornamento'),
+  /** Avvia download, verifica e installazione; risponde subito con lo stato. 409 se non si può. */
+  installaAggiornamento: () => richiesta<StatoAggiornamento>('/api/aggiornamento/installa', { method: 'POST' }),
+  statoAggiornamento: () => richiesta<StatoAggiornamento>('/api/aggiornamento/stato'),
   formaOnda: (id: string) =>
     richiesta<{ punti_al_secondo: number; picchi: number[] }>(`/api/brani/${id}/forma-onda`),
 }

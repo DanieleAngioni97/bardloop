@@ -54,6 +54,9 @@ def test_update_endpoint_newer_release_reports_it(paths: Paths, tmp_path: Path) 
                     "dimensione": 1234,
                 }
             ],
+            # nei test l'app non è impacchettata: niente aggiornamento automatico
+            "installabile": False,
+            "motivo": "Aggiornamento automatico solo dall'app installata.",
         }
 
 

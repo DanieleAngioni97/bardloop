@@ -125,6 +125,15 @@ class DesktopApi:
         self._settings_file = settings_file
         self._choose_folder = choose_folder
         self._unsaved = False
+        self._close_window: Callable[[], None] | None = None  # lo imposta `show_window`
+
+    def _quit(self) -> None:
+        """Chiude la finestra come la chiusura normale. Non è per JavaScript (privato): la
+        chiama l'aggiornamento automatico dopo aver lanciato l'installer."""
+        if self._close_window is None:
+            logger.warning("chiusura chiesta prima che la finestra esista: ignorata")
+            return
+        self._close_window()
 
     @property
     def unsaved(self) -> bool:
@@ -203,7 +212,21 @@ def show_window(
         return str(chosen[0]) if chosen else None
 
     api._choose_folder = choose_folder
+    api._close_window = window_closer(on_closing, window.destroy)
     webview.start(localization=ITALIAN_MENUS)
+
+
+def window_closer(
+    on_closing: Callable[[], None], destroy: Callable[[], None]
+) -> Callable[[], None]:
+    """Chiusura da codice (non dall'utente): ferma server e Pd come farebbe `closing`, poi chiude
+    la finestra. `destroy` da solo non li fermerebbe: su Mac `closing` non scatta."""
+
+    def close() -> None:
+        on_closing()
+        destroy()
+
+    return close
 
 
 def show_problems_window(page: str) -> None:  # pragma: no cover - finestra vera
@@ -238,10 +261,14 @@ def run_desktop(
     if blocked(results):
         show_problems(problems_page(results))
         return 2
-    server = ServerThread(app_factory(), free_port())
+    app = app_factory()
+    api = DesktopApi()
+    if (updater := getattr(app.state, "updater", None)) is not None:
+        updater.quit_app = api._quit  # dopo l'installer, l'app si chiude da sola
+    server = ServerThread(app, free_port())
     server.start()
     try:
-        show(f"http://{HOST}:{server.port}", DesktopApi(), server.stop)
+        show(f"http://{HOST}:{server.port}", api, server.stop)
     finally:
         server.stop()
     return 0

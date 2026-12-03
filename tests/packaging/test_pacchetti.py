@@ -68,3 +68,11 @@ def test_makefile_release_builds_the_architecture_named_dmg() -> None:
 
     assert "Bardloop-mac-$(MAC_ARCH).dmg" in makefile
     assert "Bardloop-mac.dmg" not in makefile
+
+
+def test_self_update_package_names_are_the_asset_names_of_the_release() -> None:
+    """`lettore.self_update` non può importare `packaging/` (nell'app non c'è): ricopia i nomi."""
+    from lettore import self_update
+
+    assert ASSETS["mac-arm64"] == self_update.MAC_PACKAGE
+    assert ASSETS["windows"] == self_update.WINDOWS_PACKAGE

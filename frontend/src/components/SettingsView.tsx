@@ -5,7 +5,7 @@ import { CampoNumero } from './CampoNumero'
 import { FreesoundImpostazioni } from './FreesoundImpostazioni'
 import { EtichettaStato, RigaImpostazione } from './RigaImpostazione'
 import { apiDesktop, scegliCartella, type ImpostazioneCartella } from '../lib/desktop'
-import { riassuntoRegistro, SEZIONI_IMPOSTAZIONI } from '../lib/impostazioni'
+import { riassuntoRegistro, SEZIONI_IMPOSTAZIONI, uscitaAudio } from '../lib/impostazioni'
 import { predefiniti, type Predefiniti } from '../lib/predefiniti'
 import { ELENCO_SCORCIATOIE } from '../lib/shortcuts'
 
@@ -19,6 +19,7 @@ const STATO_MOTORE = {
   errore: { nome: 'non funziona', tono: 'errore' },
 } as const
 
+const USCITA_AUDIO = uscitaAudio(navigator.userAgent)
 const LUOGHI_SCORCIATOIE = [...new Set(ELENCO_SCORCIATOIE.map((s) => s.dove))]
 
 const VOCI_CARTELLE: { chiave: ImpostazioneCartella; nome: string }[] = [
@@ -121,11 +122,8 @@ export function SettingsView({ stato }: Props) {
           <Sezione id="imp-ascolto">
             <div className="imp-griglia">
               <RigaImpostazione etichetta="Uscita audio">
-                Quella scelta sul Mac
-                <p className="imp-nota">
-                  Si sceglie da Centro di Controllo → Audio. Se la cambi con l'app aperta, il motore passa da solo
-                  alla nuova uscita e il brano riprende da dov'era.
-                </p>
+                {USCITA_AUDIO.valore}
+                <p className="imp-nota">{USCITA_AUDIO.nota}</p>
               </RigaImpostazione>
               <RigaImpostazione etichetta="Dissolvenza tra brani">
                 <CampoNumero

@@ -11,6 +11,7 @@ README.md
 pyproject.toml
 uv.lock
 docs/guida/
+docs/manuale/
 docs/sviluppo.md
 engine/
 frontend/

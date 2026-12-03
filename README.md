@@ -2,6 +2,8 @@
 
 **La colonna sonora del tuo tavolo da gioco segue la scena, come nei videogiochi.**
 
+> **Nuovo su Bardloop?** Il [manuale](https://danieleangioni97.github.io/bardloop/manuale/) ti accompagna passo per passo, con brevi video: dall'installazione al primo brano, fino a preparare la musica adattiva per la tua prossima sessione.
+
 Bardloop è un'app per chi fa da master nei giochi di ruolo. Suona la musica che hai sul computer. Quando i giocatori estraggono le spade, premi un pulsante: la musica passa alla battaglia **a tempo, sulla battuta, con una dissolvenza**. Nessun silenzio imbarazzante, nessun salto brusco.
 
 ![Bardloop mentre suona un brano adattivo: in basso la barra del lettore, sopra la striscia con le sezioni del brano](docs/guida/immagini/hero.png)

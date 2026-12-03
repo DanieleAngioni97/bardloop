@@ -1,0 +1,1233 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Manuale di Bardloop</title>
+<meta name="description" content="Il manuale di Bardloop, il lettore musicale per chi fa da master nei giochi di ruolo: installazione, primo brano, sezioni adattive, editor della scheda, soundboard.">
+<meta name="color-scheme" content="light dark">
+<style>
+/* Stessa identità dell'app: notte indaco, due neon con un significato ciascuno.
+   ciano = dove sei adesso (sezione che suona, capitolo che leggi), ambra = in attesa o attenzione. */
+:root {
+  --fondo: #f3f4f9;
+  --carta: #ffffff;
+  --rilievo: #e9ebf4;
+  --linea: #d6d9e8;
+  --linea-forte: #b3b8d0;
+  --testo: #1b1d2e;
+  --tenue: #545a7a;
+  --ciano: #0a7a72;
+  --ciano-fondo: #d9f4f1;
+  --ambra: #8a5a00;
+  --ambra-fondo: #fbf0d6;
+  --ambra-linea: #d99a1c;
+  --onda: #6c7196;
+  --raggio: 4px;
+  --corpo: 'Avenir Next', 'Avenir', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --insegna: 'Avenir Next Condensed', 'Bahnschrift SemiCondensed', 'Bahnschrift', 'Avenir Next', 'Segoe UI', system-ui, sans-serif;
+  --codice: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  --indice: 17rem;
+  --uscita: cubic-bezier(0.23, 1, 0.32, 1);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --fondo: #12131f;
+    --carta: #1b1d2e;
+    --rilievo: #23263a;
+    --linea: #2c2f47;
+    --linea-forte: #44486a;
+    --testo: #e4e6f0;
+    --tenue: #a0a4bf;
+    --ciano: #4fe3d6;
+    --ciano-fondo: #133a3d;
+    --ambra: #f2b33d;
+    --ambra-fondo: #3d2f12;
+    --ambra-linea: #f2b33d;
+  }
+}
+
+* { box-sizing: border-box; }
+html { scroll-padding-top: 1.5rem; -webkit-text-size-adjust: 100%; }
+@media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
+body {
+  margin: 0;
+  background: var(--fondo);
+  color: var(--testo);
+  font-family: var(--corpo);
+  font-size: 1.0625rem;
+  line-height: 1.62;
+}
+a { color: var(--ciano); text-underline-offset: 0.18em; text-decoration-thickness: 1px; }
+a:hover { text-decoration-thickness: 2px; }
+:focus-visible { outline: 2px solid var(--ciano); outline-offset: 2px; border-radius: 2px; }
+strong { font-weight: 600; }
+kbd {
+  font: 600 0.82em/1 var(--corpo);
+  display: inline-block;
+  padding: 0.22em 0.45em 0.2em;
+  border: 1px solid var(--linea-forte);
+  border-bottom-width: 2px;
+  border-radius: var(--raggio);
+  background: var(--carta);
+  white-space: nowrap;
+  vertical-align: 0.08em;
+}
+code {
+  font-family: var(--codice);
+  font-size: 0.86em;
+  background: var(--rilievo);
+  padding: 0.1em 0.35em;
+  border-radius: 3px;
+  overflow-wrap: anywhere;
+}
+pre {
+  font-family: var(--codice);
+  font-size: 0.85rem;
+  background: var(--rilievo);
+  padding: 0.8rem 1rem;
+  border-radius: var(--raggio);
+  overflow-x: auto;
+}
+
+.salta {
+  position: absolute; left: 1rem; top: -4rem; z-index: 30;
+  background: var(--carta); padding: 0.5rem 0.9rem; border: 1px solid var(--linea-forte); border-radius: var(--raggio);
+}
+.salta:focus { top: 1rem; }
+
+/* --- indice laterale --------------------------------------------------------------- */
+.indice {
+  position: fixed; inset: 0 auto 0 0; width: var(--indice);
+  overflow-y: auto;
+  padding: 2rem 1.25rem 2rem 1.5rem;
+  border-right: 1px solid var(--linea);
+  background: var(--fondo);
+  z-index: 20;
+}
+.marchio {
+  display: block; text-decoration: none; color: var(--testo);
+  font-family: var(--insegna); font-weight: 600; font-size: 1.6rem; line-height: 1;
+}
+.marchio span { display: block; font-family: var(--corpo); font-weight: 500; font-size: 0.85rem; color: var(--tenue); margin-top: 0.35rem; }
+.indice ol { list-style: none; margin: 1.75rem 0 0; padding: 0; counter-reset: cap; }
+.indice li { counter-increment: cap; }
+.indice li a {
+  display: grid; grid-template-columns: 1.6rem 1fr; align-items: baseline;
+  padding: 0.38rem 0.5rem 0.38rem 0.6rem;
+  color: var(--tenue); text-decoration: none; line-height: 1.3; font-size: 0.95rem;
+  border-left: 2px solid transparent;
+}
+.indice li a::before { content: counter(cap); font-variant-numeric: tabular-nums; font-size: 0.85rem; }
+.indice li a:hover { color: var(--testo); }
+.indice li a[aria-current='true'] { color: var(--testo); border-left-color: var(--ciano); background: var(--rilievo); }
+.indice li a[aria-current='true']::before { color: var(--ciano); font-weight: 600; }
+.indice .fuori { margin-top: 1.75rem; padding-top: 1rem; border-top: 1px solid var(--linea); font-size: 0.88rem; color: var(--tenue); }
+.indice .fuori a { display: block; padding: 0.2rem 0; }
+
+.testata { display: none; }
+
+/* --- contenuto ------------------------------------------------------------------- */
+main { margin-left: var(--indice); padding: 3rem clamp(1.25rem, 4vw, 4rem) 5rem; }
+.capitolo { max-width: 46rem; margin: 0 auto; padding: 1rem 0 3.5rem; }
+.capitolo + .capitolo { border-top: 1px solid var(--linea); padding-top: 3rem; }
+.numero-cap { display: block; font-size: 0.95rem; color: var(--tenue); margin-bottom: 0.2rem; font-variant-numeric: tabular-nums; }
+h1, h2, h3, h4 { font-family: var(--insegna); font-weight: 600; line-height: 1.12; margin: 0; }
+h1 { font-size: clamp(3rem, 7vw, 4.6rem); letter-spacing: -0.01em; }
+h2 { font-size: clamp(2rem, 4vw, 2.6rem); margin-bottom: 0.9rem; }
+h3 { font-size: 1.45rem; margin: 2.4rem 0 0.6rem; }
+h4 { font-size: 1.15rem; margin: 1.6rem 0 0.4rem; }
+p, ul, ol, dl { margin: 0 0 1rem; }
+ul, ol { padding-left: 1.3rem; }
+li + li { margin-top: 0.3rem; }
+.esito { font-size: 1.2rem; line-height: 1.5; color: var(--testo); margin-bottom: 1.4rem; }
+.esito strong { font-weight: 600; }
+.tenue { color: var(--tenue); }
+
+/* passi numerati: lo stesso riquadro dei tasti della soundboard */
+ol.passi { list-style: none; padding: 0; counter-reset: passo; margin: 1.2rem 0 1.5rem; }
+ol.passi > li { counter-increment: passo; position: relative; padding-left: 2.6rem; margin-top: 0.9rem; }
+ol.passi > li::before {
+  content: counter(passo);
+  position: absolute; left: 0; top: 0.1rem;
+  width: 1.75rem; height: 1.75rem;
+  display: grid; place-items: center;
+  font: 600 0.95rem/1 var(--corpo); font-variant-numeric: tabular-nums;
+  border: 1px solid var(--linea-forte); border-radius: var(--raggio);
+  background: var(--carta);
+}
+ol.passi > li > figure { margin-top: 0.9rem; }
+
+.riquadro {
+  border-left: 3px solid var(--ambra-linea);
+  background: var(--ambra-fondo);
+  padding: 0.8rem 1rem;
+  border-radius: 0 var(--raggio) var(--raggio) 0;
+  margin: 1.2rem 0 1.4rem;
+}
+.riquadro p:last-child { margin-bottom: 0; }
+.riquadro strong:first-child { color: var(--ambra); }
+
+.se-non-va { margin-top: 2.6rem; }
+.se-non-va dt { font-weight: 600; margin-top: 0.9rem; }
+.se-non-va dd { margin: 0.2rem 0 0; }
+.se-non-va-lista dt { margin-top: 0.9rem; }
+.se-non-va-lista dd { margin: 0.2rem 0 0; }
+
+.scelta-sistema { display: flex; flex-wrap: wrap; gap: 0.6rem; margin: 0 0 1.5rem; padding: 0; list-style: none; }
+.scelta-sistema li { margin: 0; }
+.scelta-sistema a {
+  display: block; text-decoration: none; color: var(--testo);
+  border: 1px solid var(--linea-forte); border-radius: var(--raggio);
+  padding: 0.55rem 0.9rem; background: var(--carta); line-height: 1.3;
+}
+.scelta-sistema a span { display: block; font-size: 0.85rem; color: var(--tenue); }
+.scelta-sistema a:hover { border-color: var(--ciano); }
+.scelta-sistema .in-arrivo { border-style: dashed; color: var(--tenue); padding: 0.55rem 0.9rem; border: 1px dashed var(--linea-forte); border-radius: var(--raggio); line-height: 1.3; }
+.scelta-sistema .in-arrivo span { display: block; font-size: 0.85rem; }
+
+.tabella { overflow-x: auto; margin: 1rem 0 1.4rem; }
+table { border-collapse: collapse; width: 100%; font-size: 0.97rem; line-height: 1.45; }
+th, td { text-align: left; vertical-align: top; padding: 0.5rem 0.75rem 0.5rem 0; border-bottom: 1px solid var(--linea); }
+th { font-weight: 600; color: var(--tenue); font-size: 0.9rem; }
+td:first-child { white-space: nowrap; }
+td.a-capo { white-space: normal; }
+
+/* --- figure e video ------------------------------------------------------------- */
+figure { margin: 1.6rem 0; }
+figure.largo { margin-left: clamp(-6rem, -8vw, 0rem); margin-right: clamp(-6rem, -8vw, 0rem); }
+figure img, .clip-cornice { display: block; width: 100%; height: auto; border-radius: 6px; border: 1px solid var(--linea); background: #12131f; }
+figcaption { font-size: 0.9rem; color: var(--tenue); margin-top: 0.55rem; line-height: 1.45; }
+.clip-cornice { position: relative; overflow: hidden; aspect-ratio: 1024 / 720; }
+.clip-cornice video { display: block; width: 100%; height: 100%; cursor: pointer; }
+.clip-comando {
+  position: absolute; right: 0.6rem; bottom: 0.6rem;
+  display: inline-flex; align-items: center; gap: 0.4rem;
+  font: 600 0.85rem/1 var(--corpo); color: #e4e6f0;
+  background: rgba(18, 19, 31, 0.82); border: 1px solid #44486a; border-radius: var(--raggio);
+  padding: 0.45rem 0.7rem; cursor: pointer;
+  transition: transform 140ms var(--uscita);
+}
+.clip-comando:active { transform: scale(0.97); }
+.clip-comando svg { width: 0.8rem; height: 0.8rem; fill: currentColor; }
+.solo-stampa { display: none; }
+
+/* finestra annotata */
+.annotata { position: relative; }
+.annotata .punto {
+  position: absolute; transform: translate(-50%, -50%);
+  width: 1.9rem; height: 1.9rem; display: grid; place-items: center;
+  font: 700 0.95rem/1 var(--corpo); color: #12131f; background: #f4f5fa;
+  border-radius: var(--raggio); box-shadow: 0 0 0 3px rgba(18, 19, 31, 0.85);
+}
+ol.legenda { list-style: none; padding: 0; counter-reset: voce; margin-top: 0.8rem; }
+ol.legenda li { counter-increment: voce; display: grid; grid-template-columns: 2.2rem 1fr; align-items: baseline; }
+ol.legenda li::before {
+  content: counter(voce);
+  width: 1.5rem; height: 1.5rem; display: grid; place-items: center;
+  font: 700 0.82rem/1 var(--corpo); color: var(--carta); background: var(--testo); border-radius: var(--raggio);
+}
+
+/* --- la prova: striscia delle sezioni ------------------------------------------- */
+.prova { margin: 2rem 0 1rem; padding: 1.25rem; background: var(--carta); border: 1px solid var(--linea); border-radius: 6px; }
+.prova h3 { margin: 0 0 0.3rem; font-size: 1.3rem; }
+.prova > p { margin-bottom: 1rem; color: var(--tenue); }
+.striscia-scorre { overflow-x: auto; padding-bottom: 0.2rem; }
+.striscia { position: relative; min-width: 30rem; }
+.striscia-sezioni { display: flex; gap: 4px; }
+.striscia-sezioni button {
+  position: relative; flex: 1 1 0; min-width: 0;
+  height: 3.6rem; padding: 0.45rem 0.55rem;
+  display: flex; flex-direction: column; justify-content: space-between; align-items: flex-start;
+  text-align: left; cursor: pointer;
+  color: var(--tenue); background: var(--fondo);
+  border: 1px solid var(--linea-forte); border-radius: var(--raggio);
+  font-family: var(--corpo);
+  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease;
+}
+.striscia-sezioni button .nome { font: 600 1.05rem/1 var(--insegna); letter-spacing: 0.02em; }
+.striscia-sezioni button .tipo { font-size: 0.78rem; line-height: 1; }
+.striscia-sezioni button:hover { border-color: var(--tenue); color: var(--testo); }
+.striscia-sezioni button.con-pre {
+  background-image: repeating-linear-gradient(135deg, transparent 0 5px, color-mix(in srgb, var(--linea-forte) 70%, transparent) 5px 7px);
+  background-size: var(--pre) 100%; background-repeat: no-repeat;
+}
+.striscia-sezioni button.corrente { color: var(--ciano); border-color: var(--ciano); background-color: var(--ciano-fondo); }
+.striscia-sezioni button.attesa { color: var(--ambra); border-color: var(--ambra-linea); background-color: var(--ambra-fondo); }
+.battute { position: relative; height: 0.7rem; margin-top: 0.3rem; }
+.battute i { position: absolute; top: 0; width: 1px; height: 0.45rem; background: var(--linea-forte); }
+.testina {
+  position: absolute; top: 0; left: 0; width: 2px; height: 3.6rem;
+  background: var(--testo); border-radius: 1px; pointer-events: none;
+  will-change: transform;
+}
+.prova-stato { min-height: 1.6rem; margin-top: 0.35rem; font-size: 0.95rem; }
+.prova-stato.attesa { color: var(--ambra); }
+.prova-comandi { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; margin-top: 0.6rem; }
+.prova-comandi button {
+  font: 500 0.92rem/1 var(--corpo); color: var(--testo);
+  background: var(--rilievo); border: 1px solid var(--linea-forte); border-radius: var(--raggio);
+  padding: 0.5rem 0.8rem; cursor: pointer; transition: transform 140ms var(--uscita);
+}
+.prova-comandi button:active { transform: scale(0.97); }
+.legenda-prova { display: flex; flex-wrap: wrap; gap: 0.4rem 1.2rem; margin: 0.9rem 0 0; padding: 0; list-style: none; font-size: 0.88rem; color: var(--tenue); }
+.legenda-prova li { margin: 0; display: flex; align-items: center; gap: 0.45rem; }
+.legenda-prova b { display: inline-block; width: 1.1rem; height: 0.8rem; border-radius: 2px; border: 1px solid; }
+.legenda-prova .l-adesso { border-color: var(--ciano); background: var(--ciano-fondo); }
+.legenda-prova .l-attesa { border-color: var(--ambra-linea); background: var(--ambra-fondo); }
+.legenda-prova .l-pre { border-color: var(--linea-forte); background: repeating-linear-gradient(135deg, transparent 0 3px, var(--linea-forte) 3px 4px); }
+
+
+footer.piede { max-width: 46rem; margin: 0 auto; padding-top: 2rem; border-top: 1px solid var(--linea); font-size: 0.9rem; color: var(--tenue); }
+
+/* --- schermi stretti -------------------------------------------------------------- */
+@media (max-width: 960px) {
+  .testata {
+    display: flex; align-items: center; justify-content: space-between;
+    position: sticky; top: 0; z-index: 25;
+    padding: 0.6rem 1rem; background: var(--fondo); border-bottom: 1px solid var(--linea);
+  }
+  .testata .marchio { font-size: 1.3rem; }
+  .testata .marchio span { display: none; }
+  .apri-indice {
+    font: 600 0.95rem/1 var(--corpo); color: var(--testo);
+    background: var(--carta); border: 1px solid var(--linea-forte); border-radius: var(--raggio);
+    padding: 0.6rem 0.9rem; cursor: pointer;
+  }
+  .indice {
+    top: 3.4rem; width: min(20rem, 86vw);
+    transform: translateX(-102%); visibility: hidden;
+    transition: transform 240ms var(--uscita), visibility 0s linear 240ms;
+    box-shadow: 0 0 0 100vmax transparent;
+  }
+  .indice .marchio { display: none; }
+  .indice ol { margin-top: 0; }
+  body.indice-aperto .indice {
+    transform: none; visibility: visible;
+    transition: transform 240ms var(--uscita), visibility 0s;
+    box-shadow: 0 0 0 100vmax rgba(10, 11, 20, 0.45);
+  }
+  main { margin-left: 0; padding-top: 1.5rem; }
+  html { scroll-padding-top: 4.5rem; }
+  figure.largo { margin-left: 0; margin-right: 0; }
+}
+@media (max-width: 520px) {
+  body { font-size: 1rem; }
+  .esito { font-size: 1.1rem; }
+  td:first-child { white-space: normal; }
+  .prova { padding: 1rem 0.8rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .indice, body.indice-aperto .indice { transition: none; }
+  .clip-comando, .prova-comandi button { transition: none; }
+}
+
+/* --- stampa ---------------------------------------------------------------------- */
+@media print {
+  :root { --fondo: #fff; --carta: #fff; --rilievo: #f1f2f6; --testo: #000; --tenue: #333; --ciano: #005f58; --ambra: #6b4500; --ambra-fondo: #fff; --linea: #bbb; }
+  body { font-size: 11pt; background: #fff; }
+  .indice, .testata, .salta, .clip-comando, .prova-comandi, .prova, video { display: none !important; }
+  main { margin: 0; padding: 0; }
+  .capitolo { max-width: none; break-before: page; padding-top: 0; border-top: 0 !important; }
+  .capitolo:first-of-type { break-before: auto; }
+  .clip-cornice { aspect-ratio: auto; border: 0; background: none; }
+  .solo-stampa { display: block; }
+  figure, .riquadro, table { break-inside: avoid; }
+  a[href^='http']::after { content: ' (' attr(href) ')'; font-size: 0.8em; color: #333; overflow-wrap: anywhere; }
+}
+</style>
+</head>
+<body>
+<a class="salta" href="#contenuto">Vai al testo</a>
+
+<header class="testata">
+  <a class="marchio" href="#cos-e">Bardloop</a>
+  <button class="apri-indice" type="button" aria-expanded="false" aria-controls="indice">Capitoli</button>
+</header>
+
+<nav class="indice" id="indice" aria-label="Capitoli del manuale">
+  <a class="marchio" href="#cos-e">Bardloop<span>Manuale d'uso</span></a>
+  <ol>
+    <li><a href="#cos-e">Cos'è Bardloop</a></li>
+    <li><a href="#installare">Installare</a></li>
+    <li><a href="#primo-brano">Il primo brano</a></li>
+    <li><a href="#finestra">La finestra, parte per parte</a></li>
+    <li><a href="#sezioni">Plain e Adaptive: le sezioni</a></li>
+    <li><a href="#editor">Preparare un brano adattivo</a></li>
+    <li><a href="#soundboard">Soundboard</a></li>
+    <li><a href="#impostazioni">Impostazioni</a></li>
+    <li><a href="#aggiornare">Aggiornare</a></li>
+    <li><a href="#problemi">Se qualcosa non va</a></li>
+  </ol>
+  <div class="fuori">
+    <a href="https://github.com/DanieleAngioni97/bardloop/releases/latest">Scarica l'ultima versione</a>
+    <a href="https://github.com/DanieleAngioni97/bardloop/issues">Segnala un problema</a>
+  </div>
+</nav>
+
+<main id="contenuto">
+
+<!-- 1 ------------------------------------------------------------------------------ -->
+<section class="capitolo" id="cos-e" aria-labelledby="t-cos-e">
+  <h1 id="t-cos-e">Bardloop</h1>
+  <p class="esito">Bardloop è un lettore musicale per chi fa da master nei giochi di ruolo. Suona la musica che hai sul computer e, quando la scena cambia, porta il brano nella parte giusta <strong>a tempo, sulla battuta, con una dissolvenza</strong>. Come la musica dei videogiochi, ma la regia la fai tu.</p>
+  <p>Facciamo un esempio, che ritroverai in tutto il manuale. Il gruppo esplora la tana di un drago e tu suoni <em>Il drago si sveglia</em>. Il brano è diviso in quattro <strong>sezioni</strong>: INTRO, ESPLORAZIONE, BATTAGLIA e CODA. Finché i personaggi esplorano, ESPLORAZIONE si ripete senza fine. Quando il drago apre gli occhi, clicchi BATTAGLIA: la musica aspetta l'inizio della battuta successiva e ci entra sfumando, senza silenzi e senza salti bruschi.</p>
+
+  <div class="prova" id="prova" aria-labelledby="t-prova">
+    <h3 id="t-prova">Prova qui: il drago si sveglia</h3>
+    <p>Uno schema della striscia delle sezioni di Bardloop, senza suono. La linea verticale è il punto del brano che suona; ogni tacca sotto la striscia è una battuta, che a 120 battiti al minuto dura 2 secondi. Clicca BATTAGLIA, poi CODA.</p>
+    <div class="striscia-scorre">
+      <div class="striscia" id="striscia">
+        <div class="striscia-sezioni" role="group" aria-label="Sezioni del brano di prova"></div>
+        <div class="testina" aria-hidden="true"></div>
+        <div class="battute" aria-hidden="true"></div>
+      </div>
+    </div>
+    <p class="prova-stato" id="prova-stato" aria-live="polite"></p>
+    <div class="prova-comandi">
+      <button type="button" id="prova-avvia">Ferma la prova</button>
+      <button type="button" id="prova-ricomincia">Ricomincia</button>
+    </div>
+    <ul class="legenda-prova">
+      <li><b class="l-adesso"></b>la sezione che suona adesso</li>
+      <li><b class="l-attesa"></b>la sezione scelta, in attesa della battuta</li>
+      <li><b class="l-pre"></b>pre-sezione: il tratto che porta dentro BATTAGLIA</li>
+    </ul>
+  </div>
+
+  <h3>Cosa trovi nell'app</h3>
+  <ul>
+    <li><strong>Una libreria come nelle app di streaming</strong>: album, artisti, brani, ricerca, preferiti, playlist e coda.</li>
+    <li><strong>Due modalità di ascolto</strong>: in Plain il brano suona dritto; in Adaptive scegli la sezione e il brano la raggiunge alla battuta.</li>
+    <li><strong>Un editor per preparare i brani</strong>: dividi la forma d'onda in sezioni; l'analisi automatica propone tempo e sezioni.</li>
+    <li><strong>Una soundboard</strong> che suona ambienti ed effetti sopra la musica, con un tasto per ogni suono.</li>
+    <li><strong>Scorciatoie da tastiera</strong>, per suonare senza staccare gli occhi dal tavolo.</li>
+  </ul>
+  <p>Bardloop non include musica né effetti sonori: suoni i tuoi file audio, e sei tu responsabile di avere i diritti per usarli. È gratuita e il codice è pubblico, <a href="https://github.com/DanieleAngioni97/bardloop">su GitHub</a>.</p>
+
+  <figure class="largo">
+    <img src="immagini/hero.webp" width="1600" height="1000" loading="lazy" alt="Bardloop mentre suona Il drago si sveglia in Adaptive: a sinistra la barra di navigazione, al centro l'elenco dei brani, in basso la striscia delle sezioni con ESPLORAZIONE accesa e la barra del lettore.">
+    <figcaption>Bardloop con un brano in Adaptive. La striscia sopra la barra del lettore ha un pulsante per sezione; quella accesa in ciano è la sezione che suona. I brani e gli album di queste immagini sono inventati.</figcaption>
+  </figure>
+</section>
+
+<!-- 2 ------------------------------------------------------------------------------ -->
+<section class="capitolo" id="installare" aria-labelledby="t-installare">
+  <span class="numero-cap">Capitolo 2</span>
+  <h2 id="t-installare">Installare Bardloop</h2>
+  <p class="esito">Alla fine di questo capitolo Bardloop è installata e aperta. Ci vogliono pochi minuti e non servono altri programmi: il motore che suona l'audio è già dentro l'app.</p>
+
+  <ul class="scelta-sistema" aria-label="Scegli il tuo sistema">
+    <li><a href="#windows">Windows<span>10 e 11, 64 bit</span></a></li>
+    <li><a href="#mac">Mac<span>Apple Silicon: M1, M2, M3, M4…</span></a></li>
+    <li class="in-arrivo">Mac Intel<span>in arrivo</span></li>
+    <li class="in-arrivo">Linux<span>in arrivo</span></li>
+  </ul>
+
+  <p>La prima volta Windows e macOS ti chiedono una conferma prima di aprire Bardloop. Succede perché l'app è gratuita e non ha un certificato a pagamento, non perché abbiano trovato un problema. Confermi una volta sola; i passi qui sotto ti dicono dove cliccare.</p>
+
+  <h3 id="windows">Su Windows</h3>
+  <p>Ti serve Windows 10 o 11 a 64 bit. Non serve la password di amministratore: l'app si installa nella tua cartella utente.</p>
+  <ol class="passi">
+    <li><strong>Scarica il file</strong> <a href="https://github.com/DanieleAngioni97/bardloop/releases/latest/download/Bardloop-windows-setup.exe">Bardloop-windows-setup.exe</a>. Se il browser avvisa che il file non viene scaricato comunemente, tienilo: in Edge apri il menu «…» accanto al file e scegli <strong>Mantieni</strong>; in Chrome premi <strong>Mantieni comunque</strong>. L'avviso compare perché pochi hanno già scaricato il file.</li>
+    <li><strong>Apri il file</strong> dalla cartella Download, con un doppio clic.</li>
+    <li><strong>Supera l'avviso blu</strong> «Windows ha protetto il PC»: premi la scritta <strong>Ulteriori informazioni</strong>, poi il pulsante <strong>Esegui comunque</strong> che compare sotto il nome dell'app. Se il pulsante non c'è, vai a <a href="#problemi-windows">Non vedi «Esegui comunque»</a>.</li>
+    <li><strong>Segui la procedura guidata</strong>: premi <strong>Avanti</strong> (e <strong>Installa</strong>, quando compare) fino all'ultima pagina. Lascia spuntata <strong>Avvia Bardloop</strong> e premi <strong>Fine</strong>. Su alcuni Windows 10 la procedura installa anche WebView2, il componente di Microsoft che disegna la finestra: vedi per un momento la scritta «Installo il componente WebView2 di Microsoft…».</li>
+  </ol>
+  <p>Le volte successive apri Bardloop dal <strong>menu Start</strong>: cerca «Bardloop». Sul desktop non c'è un'icona. Quando chiudi la finestra si ferma anche il motore audio.</p>
+  <p class="tenue">Per disinstallare: Impostazioni di Windows, App, cerca Bardloop e scegli Disinstalla. Musica, schede, playlist e impostazioni restano sul PC.</p>
+
+  <h3 id="mac">Su Mac</h3>
+  <p>Ti serve macOS 13 o successivo e un Mac Apple Silicon. Per sapere quale Mac hai, apri il menu Apple, <strong>Informazioni su questo Mac</strong>: se vedi la riga «Chip» (Apple M1, M2, M3, M4…) è un Apple Silicon; se vedi «Processore» (Intel), il pacchetto per il tuo Mac è ancora in arrivo.</p>
+  <ol class="passi">
+    <li><strong>Scarica il file</strong> <a href="https://github.com/DanieleAngioni97/bardloop/releases/latest/download/Bardloop-mac-arm64.dmg">Bardloop-mac-arm64.dmg</a> e aprilo con un doppio clic dalla cartella Download. Si apre una finestra con Bardloop e la cartella Applicazioni.</li>
+    <li><strong>Trascina Bardloop sulla cartella Applicazioni</strong>, nella stessa finestra. Poi chiudi la finestra: puoi espellere il disco «Bardloop» dalla barra laterale del Finder e cancellare il file scaricato.</li>
+    <li><strong>Apri Bardloop</strong> da Applicazioni o dal Launchpad. Compare un avviso con due pulsanti: premi <strong>Fine</strong>, non <strong>Sposta nel Cestino</strong>.</li>
+    <li><strong>Dai il permesso</strong>: apri <strong>Impostazioni di Sistema</strong>, scegli <strong>Privacy e sicurezza</strong> e scorri fino alla sezione <strong>Sicurezza</strong>. Accanto al messaggio su Bardloop premi <strong>Apri comunque</strong>, conferma con la password del Mac o con Touch ID, poi premi <strong>Apri</strong>.</li>
+    <li><strong>Lascia leggere la musica</strong>: quando macOS chiede se Bardloop può accedere alla cartella Musica, premi <strong>Consenti</strong>. Senza questo permesso la libreria resta vuota.</li>
+  </ol>
+  <div class="riquadro">
+    <p><strong>Il pulsante «Apri comunque» resta circa un'ora.</strong> Compare solo dopo un tentativo di apertura. Se non lo vedi più, riapri Bardloop da Applicazioni, premi Fine e torna in Privacy e sicurezza.</p>
+  </div>
+  <p>Dalla volta successiva Bardloop si apre con un doppio clic. Per tenerla nel Dock: con l'app aperta, clic destro sull'icona nel Dock, Opzioni, Mantieni nel Dock. Per chiuderla usa <kbd>Cmd</kbd> + <kbd>Q</kbd>: si ferma anche il motore audio.</p>
+
+  <h3 id="altri-sistemi">Mac Intel e Linux</h3>
+  <p>I pacchetti per i Mac Intel e per Linux sono in arrivo. Quando saranno pronti li trovi nella <a href="https://github.com/DanieleAngioni97/bardloop/releases">pagina delle release</a>. Intanto, sui Mac Intel, chi ha dimestichezza con il Terminale può costruire l'app dai sorgenti, seguendo la <a href="https://github.com/DanieleAngioni97/bardloop/blob/main/docs/guida/installazione.md#installa-dai-sorgenti-per-chi-sviluppa">guida per chi sviluppa</a>.</p>
+
+  <div class="se-non-va">
+    <h3>Se non va</h3>
+    <p>Gli avvisi di sicurezza che non si superano (Smart App Control, antivirus, «Apri comunque» che manca) sono spiegati nel capitolo <a href="#problemi">Se qualcosa non va</a>.</p>
+  </div>
+</section>
+
+<!-- 3 ------------------------------------------------------------------------------ -->
+<section class="capitolo" id="primo-brano" aria-labelledby="t-primo-brano">
+  <span class="numero-cap">Capitolo 3</span>
+  <h2 id="t-primo-brano">Il primo brano</h2>
+  <p class="esito">Alla fine di questo capitolo senti la tua musica uscire da Bardloop, e sai come dirle dove sta la tua musica.</p>
+
+  <h3>Dove Bardloop cerca la musica</h3>
+  <p>All'apertura Bardloop legge la cartella <strong>Musica</strong> del tuo utente. Su Mac legge anche i brani dell'app Musica. Se la tua musica sta lì, non devi fare niente.</p>
+
+  <h3>Suona</h3>
+  <ol class="passi">
+    <li>Nella barra a sinistra apri <strong>Brani</strong>.</li>
+    <li>Fai <strong>doppio clic</strong> sulla riga di un brano. La musica parte, il titolo si colora e la barra del lettore, in basso, mostra il brano e il tempo che scorre.
+      <figure>
+        <div class="clip-cornice">
+          <video muted loop playsinline controls preload="none" poster="video/primo-brano.jpg" aria-label="Video: apertura della pagina Brani e doppio clic sul brano Il drago si sveglia, che parte."><source src="video/primo-brano.mp4" type="video/mp4"></video>
+          <img class="solo-stampa" src="video/primo-brano.jpg" alt="">
+        </div>
+        <figcaption>Brani, poi doppio clic sulla riga: il brano parte e la barra di posizione avanza. Video senza audio, 9 secondi.</figcaption>
+      </figure>
+    </li>
+  </ol>
+  <p>I brani con dei riquadri sotto il titolo (INTRO, ESPLORAZIONE…) hanno già una scheda e si possono suonare in Adaptive: lo vedi nel capitolo <a href="#sezioni">Plain e Adaptive</a>.</p>
+
+  <h3 id="scegli-cartella">Se la musica sta in un'altra cartella</h3>
+  <p>Per esempio su un disco esterno.</p>
+  <ol class="passi">
+    <li>Apri <strong>Impostazioni</strong>, in fondo alla barra a sinistra.</li>
+    <li>Nella sezione <strong>Libreria</strong>, alla riga <strong>Musica</strong>, premi <strong>Scegli…</strong> e indica la cartella.</li>
+    <li><strong>Chiudi e riapri Bardloop.</strong> La cartella nuova vale dalla prossima apertura; fino ad allora la riga dice «Dalla prossima apertura» con il percorso scelto.</li>
+  </ol>
+
+  <div class="se-non-va">
+    <h3>Se non va</h3>
+    <dl>
+      <dt>La pagina Album è vuota</dt>
+      <dd>Premi <strong>Aggiorna libreria</strong>, in alto nella pagina. Se resta vuota, controlla la cartella in Impostazioni, Libreria, Musica.</dd>
+      <dt>Su Mac la libreria è vuota</dt>
+      <dd>Bardloop non ha il permesso di leggere la cartella Musica. Apri Impostazioni di Sistema, Privacy e sicurezza, File e cartelle (oppure «Contenuti multimediali e Apple Music») e accendi Bardloop.</dd>
+      <dt>Non vedi il pulsante «Scegli…»</dt>
+      <dd>Compare solo quando Bardloop ha una finestra sua, come su Windows e Mac.</dd>
+    </dl>
+  </div>
+</section>
+
+<!-- 4 ------------------------------------------------------------------------------ -->
+<section class="capitolo" id="finestra" aria-labelledby="t-finestra">
+  <span class="numero-cap">Capitolo 4</span>
+  <h2 id="t-finestra">La finestra, parte per parte</h2>
+  <p class="esito">Alla fine di questo capitolo sai dove trovare ogni cosa: la libreria, il menu di un brano, la barra del lettore, le playlist e la coda.</p>
+
+  <figure class="largo annotata-fig">
+    <div class="annotata">
+      <img src="immagini/libreria.webp" width="1600" height="1000" loading="lazy" alt="La pagina di un album in Bardloop, con quattro zone numerate: barra a sinistra, barra in alto, contenuto al centro, barra del lettore in basso.">
+      <span class="punto" style="left: 12%; top: 46%">1</span>
+      <span class="punto" style="left: 52%; top: 3.6%">2</span>
+      <span class="punto" style="left: 72%; top: 52%">3</span>
+      <span class="punto" style="left: 36%; top: 94%">4</span>
+    </div>
+    <figcaption>
+      <ol class="legenda">
+        <li><span><strong>Barra a sinistra</strong>: Album, Artisti, Brani, Soundboard; sotto, «Le tue playlist» con Brani preferiti; in fondo Coda e Impostazioni.</span></li>
+        <li><span><strong>Barra in alto</strong>: Indietro, Avanti e la casella «Cerca brani, artisti, album».</span></li>
+        <li><span><strong>Contenuto</strong>: la pagina che hai aperto, qui un album con i suoi brani.</span></li>
+        <li><span><strong>Barra del lettore</strong>, sempre visibile: il brano in corso con il cuore dei preferiti, i comandi, la posizione, la modalità e il volume.</span></li>
+      </ol>
+    </figcaption>
+  </figure>
+
+  <h3>La barra del lettore</h3>
+  <ul>
+    <li><strong>Brano precedente, play/pausa, brano successivo.</strong> Il brano successivo entra con una dissolvenza, anche mentre una sezione si ripete.</li>
+    <li><strong>Barra di posizione</strong>: trascinala per spostarti nel brano.</li>
+    <li><strong>Tempo trascorso</strong>: un clic passa da minuti e secondi a battute, e viceversa.</li>
+    <li><strong>Plain / Adaptive</strong>: la modalità di ascolto, spiegata nel <a href="#sezioni">prossimo capitolo</a>.</li>
+    <li><strong>Il pulsante a sinistra di Plain/Adaptive</strong> decide al volo come suonano i cambi di sezione e i passaggi tra brani: <strong>Come le schede</strong>, <strong>Netto</strong> o <strong>Dissolvenza</strong> (vedi <a href="#netto-dissolvenza">Netto o sfumato</a>).</li>
+    <li><strong>Muto e volume.</strong></li>
+  </ul>
+
+  <h3>Il menu di un brano</h3>
+  <p>Ogni riga ha il pulsante <strong>⋯</strong>; in alternativa fai clic destro sulla riga. Il menu contiene <strong>Metti in coda</strong>, <strong>Crea scheda adaptive</strong> (o <strong>Modifica scheda adaptive</strong>, se la scheda c'è già), <strong>Aggiungi a playlist</strong>, <strong>Nuova playlist con questo brano</strong>, <strong>Vai all'album</strong> e <strong>Vai all'artista</strong>. <kbd>Esc</kbd> lo chiude.</p>
+  <figure>
+    <div class="clip-cornice">
+      <video muted loop playsinline controls preload="none" poster="video/menu-brano.jpg" aria-label="Video: apertura del menu di Agguato nel bosco, scelta di Metti in coda e apertura della pagina Coda."><source src="video/menu-brano.mp4" type="video/mp4"></video>
+      <img class="solo-stampa" src="video/menu-brano.jpg" alt="">
+    </div>
+    <figcaption>Dal menu ⋯ di un brano, Metti in coda; la pagina Coda mostra il brano aggiunto. Video senza audio, 7 secondi.</figcaption>
+  </figure>
+
+  <h3>Preferiti, copertine, playlist e coda</h3>
+  <ul>
+    <li><strong>Preferiti</strong>: il cuore nella barra del lettore aggiunge il brano a Brani preferiti, o lo toglie.</li>
+    <li><strong>Copertine</strong>: Bardloop usa quella nei tag del file, oppure <code>cover.jpg</code> o <code>folder.jpg</code> nella cartella del brano.</li>
+    <li><strong>Nuova playlist</strong>: il «+» accanto a «Le tue playlist», oppure <strong>Nuova playlist con questo brano</strong> dal menu di un brano.</li>
+    <li><strong>Aggiungere o togliere un brano</strong>: menu del brano, <strong>Aggiungi a playlist</strong>; dalla pagina della playlist, <strong>Togli da questa playlist</strong>.</li>
+    <li><strong>Rinominare o eliminare una playlist</strong>: clic destro sul suo nome nella barra a sinistra.</li>
+    <li><strong>Coda</strong>: la pagina Coda mostra l'ordine; un clic su un titolo lo fa partire.</li>
+  </ul>
+
+  <h3 id="scorciatoie">Scorciatoie da tastiera</h3>
+  <p>I tasti non funzionano mentre scrivi in un campo di testo. L'elenco completo è anche in Impostazioni, Scorciatoie.</p>
+  <div class="tabella">
+    <table>
+      <thead><tr><th scope="col">Tasto</th><th scope="col">Cosa fa</th><th scope="col">Dove</th></tr></thead>
+      <tbody>
+        <tr><td><kbd>Spazio</kbd></td><td>play / pausa</td><td>ovunque</td></tr>
+        <tr><td><kbd>M</kbd></td><td>muto sì / no</td><td>ovunque</td></tr>
+        <tr><td><kbd>↑</kbd> <kbd>↓</kbd></td><td>alza / abbassa il volume</td><td>ovunque</td></tr>
+        <tr><td><kbd>S</kbd></td><td>passa alla sezione successiva</td><td>ovunque</td></tr>
+        <tr><td><kbd>N</kbd></td><td>passa al brano successivo</td><td>ovunque</td></tr>
+        <tr><td><kbd>→</kbd> <kbd>←</kbd></td><td>sezione dopo o prima, alla fine del giro di loop</td><td>brano in Adaptive</td></tr>
+        <tr><td><kbd>Maiuscolo</kbd> + <kbd>→</kbd> <kbd>←</kbd></td><td>sezione dopo o prima, al prossimo giro di battute</td><td>brano in Adaptive</td></tr>
+        <tr><td><kbd>1</kbd> … <kbd>0</kbd>, <kbd>Q</kbd> <kbd>W</kbd> <kbd>E</kbd> …</td><td>il suono del riquadro corrispondente</td><td>pagina di una soundboard</td></tr>
+        <tr><td><kbd>Esc</kbd></td><td>sfuma tutta la soundboard in 2 secondi</td><td>ovunque, se la soundboard suona</td></tr>
+        <tr><td><kbd>Maiuscolo</kbd> + <kbd>Esc</kbd></td><td>ferma subito la soundboard</td><td>ovunque, se la soundboard suona</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>I tasti dell'editor sono nel capitolo <a href="#tasti-editor">Preparare un brano adattivo</a>.</p>
+</section>
+
+<!-- 5 ------------------------------------------------------------------------------ -->
+<section class="capitolo" id="sezioni" aria-labelledby="t-sezioni">
+  <span class="numero-cap">Capitolo 5</span>
+  <h2 id="t-sezioni">Plain e Adaptive: cambiare sezione al volo</h2>
+  <p class="esito">Alla fine di questo capitolo suoni <em>Il drago si sveglia</em> in Adaptive: ESPLORAZIONE si ripete mentre il gruppo esplora, e con un clic porti la musica in BATTAGLIA quando il drago si sveglia.</p>
+
+  <h3>Cinque parole da sapere</h3>
+  <div class="tabella">
+    <table>
+      <tbody>
+        <tr><td><strong>Scheda</strong></td><td class="a-capo">Il file che rende adattivo un brano: dice dove cadono le battute e dove cominciano le sezioni. Un brano senza scheda si ascolta solo in Plain.</td></tr>
+        <tr><td><strong>Sezione</strong></td><td class="a-capo">Un tratto del brano con un nome, per esempio ESPLORAZIONE o BATTAGLIA.</td></tr>
+        <tr><td><strong>Battuta</strong></td><td class="a-capo">L'unità di tempo della musica, di solito quattro battiti. I cambi di sezione aspettano l'inizio di una battuta, così restano a tempo.</td></tr>
+        <tr><td><strong>Giro</strong></td><td class="a-capo">Quante battute un cambio aspetta, contate dall'inizio della sezione: di solito una, ma la scheda può chiederne di più.</td></tr>
+        <tr><td><strong>Dissolvenza</strong></td><td class="a-capo">Il passaggio morbido: un tratto sfuma mentre l'altro entra.</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>Le due modalità</h3>
+  <p>In <strong>Plain</strong> il brano suona dritto dall'inizio alla fine, come in qualunque lettore: sezioni e loop non contano. In <strong>Adaptive</strong> valgono le sezioni della scheda: una sezione si ripete finché non ne scegli un'altra, oppure prosegue da sola nella successiva, secondo la scheda. Puoi passare da una modalità all'altra mentre il brano suona, senza interromperlo.</p>
+
+  <h3>Il drago si sveglia, passo per passo</h3>
+  <ol class="passi">
+    <li><strong>Fai partire il brano</strong> con un doppio clic nella pagina Brani.</li>
+    <li><strong>Premi Adaptive</strong>, nella barra del lettore. Sopra compare la <strong>striscia delle sezioni</strong>: un pulsante per sezione, largo quanto la sezione dura. Quella accesa in ciano è la sezione che suona.</li>
+    <li><strong>Clicca la sezione che vuoi</strong>, qui BATTAGLIA. Il pulsante diventa ambra, in attesa, e sotto la striscia leggi fra quanto arriva il cambio, per esempio «BATTAGLIA tra 0,4 s, alla prossima battuta».</li>
+    <li><strong>Alla battuta successiva</strong> il brano salta in BATTAGLIA con la dissolvenza, e BATTAGLIA si ripete finché non scegli altro.
+      <figure>
+        <div class="clip-cornice">
+          <video muted loop playsinline controls preload="none" poster="video/adaptive-salto.jpg" aria-label="Video: il brano suona in Plain, si preme Adaptive, compare la striscia delle sezioni con ESPLORAZIONE accesa; un clic su BATTAGLIA la rende ambra in attesa, poi la musica salta in BATTAGLIA."><source src="video/adaptive-salto.mp4" type="video/mp4"></video>
+          <img class="solo-stampa" src="video/adaptive-salto.jpg" alt="">
+        </div>
+        <figcaption>Adaptive, poi un clic su BATTAGLIA: il pulsante resta ambra fino alla battuta, poi si accende in ciano e la testina riparte da lì. Video senza audio, 11 secondi.</figcaption>
+      </figure>
+    </li>
+  </ol>
+  <p>Cambi idea prima del salto? Clicca un'altra sezione: la nuova scelta sostituisce la precedente. Anche trascinare la barra di posizione sceglie una sezione: il brano riparte da quel punto e poi si ripete nella sezione in cui sei caduto.</p>
+
+  <h3>Con la tastiera: due tempi per cambiare</h3>
+  <div class="tabella">
+    <table>
+      <thead><tr><th scope="col">Tasti</th><th scope="col">Quando avviene il cambio</th></tr></thead>
+      <tbody>
+        <tr><td><kbd>→</kbd> <kbd>←</kbd></td><td class="a-capo">sezione dopo o prima, <strong>alla fine del giro di loop</strong> della sezione in cui sei</td></tr>
+        <tr><td><kbd>Maiuscolo</kbd> + <kbd>→</kbd> <kbd>←</kbd></td><td class="a-capo">sezione dopo o prima, <strong>al prossimo giro di battute</strong>, come con un clic</td></tr>
+        <tr><td><kbd>S</kbd></td><td class="a-capo">sezione successiva</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>Passare a un altro brano, da una sezione precisa</h3>
+  <p>Nella pagina Brani, sotto i brani con scheda, ci sono i riquadri con i nomi delle loro sezioni. Un clic sulla sezione di un altro brano lo mette in attesa: alla battuta successiva il brano in corso sfuma e il nuovo parte da quella sezione. Così passi dalla tana del drago all'agguato nel bosco senza fermare la musica.</p>
+  <figure>
+    <div class="clip-cornice">
+      <video muted loop playsinline controls preload="none" poster="video/altro-brano.jpg" aria-label="Video: mentre Il drago si sveglia suona in ESPLORAZIONE, un clic sul riquadro STEALTH di Agguato nel bosco lo rende ambra; alla battuta parte Agguato nel bosco dalla sezione STEALTH."><source src="video/altro-brano.mp4" type="video/mp4"></video>
+      <img class="solo-stampa" src="video/altro-brano.jpg" alt="">
+    </div>
+    <figcaption>Un clic su STEALTH di Agguato nel bosco: il riquadro resta ambra fino alla battuta, poi il nuovo brano parte da STEALTH. Video senza audio, 9 secondi.</figcaption>
+  </figure>
+
+  <h3 id="netto-dissolvenza">Netto o sfumato, deciso al volo</h3>
+  <p>Ogni scheda dice come suonano i suoi cambi. Il pulsante a sinistra di Plain/Adaptive ti lascia cambiarlo per tutti i brani, senza toccare le schede:</p>
+  <div class="tabella">
+    <table>
+      <thead><tr><th scope="col">Scelta</th><th scope="col">Come suonano i cambi di sezione e i passaggi tra brani</th></tr></thead>
+      <tbody>
+        <tr><td><strong>Come le schede</strong></td><td class="a-capo">come dice la scheda di ogni brano</td></tr>
+        <tr><td><strong>Netto</strong></td><td class="a-capo">secchi, sulla battuta</td></tr>
+        <tr><td><strong>Dissolvenza</strong></td><td class="a-capo">sfumati</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="se-non-va">
+    <h3>Se non va</h3>
+    <dl>
+      <dt>Il pulsante Adaptive non si accende</dt>
+      <dd>Il brano non ha una scheda: senza scheda si ascolta solo in Plain. Preparala con il <a href="#editor">prossimo capitolo</a>.</dd>
+      <dt>Il cambio non arriva subito</dt>
+      <dd>È voluto: il brano aspetta l'inizio della battuta, o del giro, perché il cambio resti a tempo. Sotto la striscia leggi quanto manca.</dd>
+      <dt>Il cambio arriva subito, fuori tempo</dt>
+      <dd>Il brano non ha una griglia delle battute (succede con i brani senza tempo regolare): i cambi avvengono subito, con la dissolvenza.</dd>
+    </dl>
+  </div>
+</section>
+
+<!-- 6 ------------------------------------------------------------------------------ -->
+<section class="capitolo" id="editor" aria-labelledby="t-editor">
+  <span class="numero-cap">Capitolo 6</span>
+  <h2 id="t-editor">Preparare un brano adattivo</h2>
+  <p class="esito">Alla fine di questo capitolo <em>Le cripte di Valnera</em> ha una scheda: INTRO <strong>prosegue</strong> da sola in ESPLORAZIONE, che <strong>si ripete</strong> finché il gruppo resta nelle cripte. Ci vogliono pochi minuti per brano.</p>
+  <p>Una scheda contiene tre cose: la <strong>griglia</strong>, cioè dove cadono le battute, ricavata dal tempo (BPM, i battiti al minuto) e dalla posizione del primo battito forte; le <strong>sezioni</strong>, con nome e inizio; le <strong>dissolvenze</strong>, cioè quanto durano i passaggi morbidi. L'editor le scrive per te.</p>
+
+  <h3>Le cripte di Valnera, passo per passo</h3>
+  <ol class="passi">
+    <li><strong>Apri l'editor</strong>: dal menu ⋯ del brano scegli <strong>Crea scheda adaptive</strong>. Una scheda nuova ha una sola sezione, INTRO, che parte da 0:00, e la fine (END) in fondo al brano.</li>
+    <li><strong>Premi Analizza</strong> e aspetta qualche secondo: l'analisi propone griglia e sezioni a partire dall'audio. È una bozza. Se il tempo proposto è doppio o la metà del vero, come nel video, correggilo con <strong>÷2</strong> o <strong>×2</strong>.
+      <figure>
+        <div class="clip-cornice">
+          <video muted loop playsinline controls preload="none" poster="video/editor-analizza.jpg" aria-label="Video: dal menu di Le cripte di Valnera, Crea scheda adaptive; poi Analizza propone griglia e sezioni a 168 BPM; un clic su ÷2 porta il tempo a 84 BPM."><source src="video/editor-analizza.mp4" type="video/mp4"></video>
+          <img class="solo-stampa" src="video/editor-analizza.jpg" alt="">
+        </div>
+        <figcaption>Crea scheda adaptive, poi Analizza: compaiono la griglia, i segnaposti delle sezioni e l'avviso «Bozza dell'analisi pronta». L'analisi ha preso il battito al doppio (168 BPM); ÷2 lo porta a 84. Video senza audio, 11 secondi.</figcaption>
+      </figure>
+    </li>
+    <li><strong>Controlla la griglia a orecchio.</strong> Accendi il metronomo (l'icona a destra della griglia), clicca sulla forma d'onda e premi <strong>Ascolta dal cursore</strong>. Il clic del metronomo deve cadere sui colpi della musica.</li>
+    <li><strong>Metti le sezioni dove cambia la musica.</strong> Clicca sulla forma d'onda nel punto in cui la musica cambia: lì va il cursore. Premi <kbd>N</kbd> per una nuova sezione al cursore (si chiama NUOVA), poi <kbd>Invio</kbd>, scrivi il nome, ESPLORAZIONE, e di nuovo <kbd>Invio</kbd>. Per spostare una sezione già messa, trascina il suo segnaposto.</li>
+    <li><strong>Decidi cosa fa ogni sezione alla fine</strong>, nella colonna «A fine sezione» della tabella: <strong>si ripete</strong> oppure <strong>prosegue</strong> nella successiva. Qui INTRO prosegue ed ESPLORAZIONE si ripete.</li>
+    <li><strong>Premi Salva</strong>, o <kbd>Cmd</kbd> + <kbd>S</kbd> (su Windows <kbd>Ctrl</kbd> + <kbd>S</kbd>). Compare «Scheda salvata» e il brano si può suonare in Adaptive.
+      <figure>
+        <div class="clip-cornice">
+          <video muted loop playsinline controls preload="none" poster="video/editor-sezione.jpg" aria-label="Video: clic sulla forma d'onda dove la musica cambia, tasto N crea la sezione NUOVA, tasto Invio e il nome ESPLORAZIONE; poi prosegue per INTRO e Salva."><source src="video/editor-sezione.mp4" type="video/mp4"></video>
+          <img class="solo-stampa" src="video/editor-sezione.jpg" alt="">
+        </div>
+        <figcaption>Clic sulla forma d'onda, <kbd>N</kbd>, <kbd>Invio</kbd>, il nome ESPLORAZIONE; INTRO su «prosegue»; Salva. Il riquadro ambra in alto a destra mostra il tasto premuto: nell'app non c'è. Video senza audio, 13 secondi.</figcaption>
+      </figure>
+    </li>
+  </ol>
+  <div class="riquadro">
+    <p><strong>L'ultima parola spetta al tuo orecchio.</strong> Prima di portare un brano al tavolo, ascolta ogni cambio: dalla tabella, il pulsante di ascolto di una sezione la fa partire da dove ci si entra.</p>
+  </div>
+
+  <h3>L'editor, parte per parte</h3>
+  <figure class="largo">
+    <img src="immagini/editor-scheda.webp" width="1600" height="1222" loading="lazy" alt="L'editor della scheda di Il drago si sveglia: in alto Analizza, Annulla modifiche e Salva; sotto i comandi della griglia e delle dissolvenze; al centro la forma d'onda divisa nelle sezioni INTRO, ESPLORAZIONE e BATTAGLIA, con la pre-sezione tratteggiata; in basso la tabella delle sezioni.">
+    <figcaption>L'editor di <em>Il drago si sveglia</em>. Dall'alto: i comandi della scheda, la griglia, il tempo e le dissolvenze, la forma d'onda con i segnaposti e la tabella delle sezioni. Il tratto a righe prima di BATTAGLIA è una pre-sezione.</figcaption>
+  </figure>
+
+  <h4>Forma d'onda, cursore e segnaposti</h4>
+  <ul>
+    <li><strong>Forma d'onda</strong>: il volume del brano nel tempo; ti aiuta a vedere dove cambia la musica. <strong>Avvicina</strong> e <strong>Allontana</strong> cambiano lo zoom.</li>
+    <li><strong>Cursore</strong>: un clic sulla forma d'onda lo sposta; <strong>Ascolta dal cursore</strong> fa partire il brano da lì. Con un doppio clic, se il brano suona o è in pausa, salta lì anche la musica.</li>
+    <li><strong>Segnaposto</strong>: la linea con un nome che segna dove comincia una sezione. Una sezione va da un segnaposto al successivo.</li>
+    <li><strong>Spostare</strong>: trascina il segnaposto. Con l'aggancio attivo (l'icona della calamita) si aggancia alla battuta più vicina; tieni premuto <kbd>Maiuscolo</kbd> per sospenderlo.</li>
+    <li><strong>Aggiungere</strong>: il pulsante <strong>Nuova sezione al cursore</strong>, oppure <kbd>N</kbd>. <strong>Rinominare</strong>: <kbd>Invio</kbd> o doppio clic sul nome, oppure scrivi nella tabella. <strong>Eliminare</strong>: <kbd>Canc</kbd>, oppure il cestino nella tabella; il tratto passa alla sezione precedente.</li>
+  </ul>
+
+  <h4>La tabella delle sezioni</h4>
+  <div class="tabella">
+    <table>
+      <thead><tr><th scope="col">Colonna</th><th scope="col">Cosa contiene</th></tr></thead>
+      <tbody>
+        <tr><td>Sezione</td><td class="a-capo">il nome</td></tr>
+        <tr><td>Inizio</td><td class="a-capo">in secondi e in battute</td></tr>
+        <tr><td>Pre-sezione</td><td class="a-capo">l'interruttore e l'inizio della pre-sezione (vedi <a href="#regole">Le regole delle sezioni</a>)</td></tr>
+        <tr><td>A fine sezione</td><td class="a-capo"><strong>si ripete</strong> oppure <strong>prosegue</strong></td></tr>
+        <tr><td>Azioni</td><td class="a-capo">avanzate (transizione e giro di quella sezione), ascolta da dove si entra, elimina</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h4>La griglia</h4>
+  <ul>
+    <li><strong>Griglia</strong>: l'interruttore che la accende. Una scheda appena creata parte senza griglia; Analizza la accende. Un brano senza tempo regolare può farne a meno: i cambi avvengono subito, con la dissolvenza.</li>
+    <li><strong>s al primo uno</strong>: dove cade il primo battito forte del brano.</li>
+    <li><strong>Frecce della griglia</strong>: spostano tutta la griglia di un movimento (un battito) o di una battuta. Servono per i brani che partono in levare, con qualche nota prima del primo battito forte.</li>
+    <li><strong>L'uno è qui</strong>: il battito più vicino alla testina (o al cursore, da fermo) diventa il primo della battuta.</li>
+    <li><strong>×2 e ÷2</strong>: tempo doppio o metà, se l'analisi ha preso il battito alla velocità sbagliata.</li>
+    <li><strong>Linee di battuta</strong>: nella striscia dei numeri in fondo alla forma d'onda puoi trascinare una battuta; con <kbd>Alt</kbd> si sposta solo lei.</li>
+  </ul>
+
+  <h4>Quando il tempo cambia a metà brano</h4>
+  <p>Servono più <strong>marcatori di tempo</strong>: rombi sulla striscia delle battute, ognuno valido dalla sua battuta fino al marcatore dopo. Un clic su un rombo apre il pannello «Dalla battuta …» con BPM, battiti per battuta e l'interruttore <strong>graduale</strong>, che fa crescere o calare il tempo per gradi fino al marcatore dopo. <strong>+ Marcatore</strong> ne aggiunge uno sulla battuta del cursore; <strong>Togli</strong>, o un doppio clic sul rombo, lo toglie (il primo resta sempre).</p>
+  <p>Dopo l'analisi, dei segnetti sulla forma d'onda indicano i punti in cui l'analisi è incerta: <kbd>.</kbd> e <kbd>,</kbd> portano il cursore al punto dopo o prima. Per rifare l'analisi solo su un tratto, trascina su un punto vuoto della forma d'onda e premi <strong>Analizza questo tratto</strong>; <strong>BPM dal tratto</strong> calcola il tempo se inizio e fine del tratto sono due battiti forti.</p>
+
+  <h4>Dissolvenze e giro</h4>
+  <ul>
+    <li><strong>netto / dissolvenza</strong>, per tutto il brano: come si entra in un'altra sezione. Netto è un cambio secco sulla battuta; dissolvenza sfuma per i millisecondi scritti accanto (1000 di partenza).</li>
+    <li><strong>Dissolvenza del loop</strong>: la sfumatura nel punto in cui una sezione ricomincia (30 ms di partenza), perché la giunzione non si senta.</li>
+    <li><strong>giro ogni N battute</strong>: i cambi di sezione aspettano ogni N battute, contate dall'inizio della sezione che suona.</li>
+    <li><strong>Per una sola sezione</strong>: l'icona avanzate (due cursori) sulla sua riga apre <strong>Transizione</strong> («come il brano», «netta» o «dissolvenza» con una durata sua) e <strong>Giro</strong>. L'icona resta evidenziata quando la sezione ha valori suoi.</li>
+  </ul>
+
+  <h4>Salvare e annullare</h4>
+  <ul>
+    <li><strong>Salva</strong>, o <kbd>Cmd</kbd> + <kbd>S</kbd>. Sotto il titolo, «Nuova scheda, non ancora salvata» indica una scheda mai salvata; «non salvata», accanto a «Scheda adaptive», indica modifiche in sospeso.</li>
+    <li><kbd>Cmd</kbd> + <kbd>Z</kbd> annulla, <kbd>Cmd</kbd> + <kbd>Maiuscolo</kbd> + <kbd>Z</kbd> ripete. L'icona dell'orologio apre il registro delle modifiche: un clic su una riga torna a quel punto.</li>
+    <li><strong>Annulla modifiche</strong> torna alla scheda salvata. Se chiudi la finestra o cambi pagina con modifiche non salvate, Bardloop chiede conferma.</li>
+  </ul>
+
+  <h3 id="tasti-editor">Tasti dell'editor</h3>
+  <p>Su Windows, al posto di <kbd>Cmd</kbd> usa <kbd>Ctrl</kbd>; per ripetere va bene anche <kbd>Ctrl</kbd> + <kbd>Y</kbd>. Il tasto <kbd>?</kbd> (o il pulsante «?») mostra l'elenco anche dentro l'editor.</p>
+  <div class="tabella">
+    <table>
+      <thead><tr><th scope="col">Tasto</th><th scope="col">Cosa fa</th></tr></thead>
+      <tbody>
+        <tr><td><kbd>N</kbd></td><td class="a-capo">nuova sezione al cursore</td></tr>
+        <tr><td><kbd>Invio</kbd></td><td class="a-capo">rinomina la sezione selezionata</td></tr>
+        <tr><td><kbd>Canc</kbd></td><td class="a-capo">elimina la sezione selezionata</td></tr>
+        <tr><td><kbd>Alt</kbd> + <kbd>↑</kbd> <kbd>↓</kbd></td><td class="a-capo">seleziona la sezione prima o dopo</td></tr>
+        <tr><td><kbd>Alt</kbd> + <kbd>←</kbd> <kbd>→</kbd></td><td class="a-capo">cursore alla battuta prima o dopo; con <kbd>Maiuscolo</kbd>, al battito</td></tr>
+        <tr><td><kbd>Maiuscolo</kbd>, trascinando</td><td class="a-capo">sospende l'aggancio alla battuta</td></tr>
+        <tr><td><kbd>Alt</kbd>, trascinando una linea di battuta</td><td class="a-capo">sposta solo quella battuta</td></tr>
+        <tr><td><kbd>.</kbd> <kbd>,</kbd></td><td class="a-capo">punto incerto dopo o prima</td></tr>
+        <tr><td><kbd>Cmd</kbd> + <kbd>S</kbd></td><td class="a-capo">salva</td></tr>
+        <tr><td><kbd>Cmd</kbd> + <kbd>Z</kbd></td><td class="a-capo">annulla; con <kbd>Maiuscolo</kbd>, ripete</td></tr>
+        <tr><td><kbd>?</kbd></td><td class="a-capo">mostra o nasconde le scorciatoie dell'editor</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3 id="regole">Le regole delle sezioni</h3>
+  <p>Queste regole decidono cosa succede in Adaptive. Tornano utili quando un cambio non suona come ti aspetti.</p>
+  <ul>
+    <li><strong>Fine di una sezione</strong>: una sezione finisce dove comincia la successiva, oppure dove comincia la pre-sezione della successiva.</li>
+    <li><strong>A fine sezione</strong>: una sezione che <strong>si ripete</strong> torna al suo inizio; una che <strong>prosegue</strong> passa nella successiva.</li>
+    <li><strong>Pre-sezione</strong>: un tratto facoltativo prima di una sezione, per esempio un crescendo di qualche secondo. Si sente solo quando <strong>entri</strong> nella sezione da un'altra; il loop della sezione non la ripete, e il loop della sezione prima non la suona mai. In <em>Il drago si sveglia</em>, BATTAGLIA ha una pre-sezione: il tratto a righe nella striscia.</li>
+    <li><strong>Entrare in una sezione</strong>: alla battuta (o al giro) successiva il brano salta all'inizio della pre-sezione, se c'è, altrimenti all'inizio della sezione, con la dissolvenza.</li>
+    <li><strong>Richiesta in attesa</strong>: dal clic al salto il pulsante resta in attesa; una scelta nuova sostituisce la precedente.</li>
+    <li><strong>Dissolvenze a potenza costante</strong>: durante una dissolvenza il volume percepito non cala a metà.</li>
+  </ul>
+
+  <div class="se-non-va">
+    <h3>Se non va</h3>
+    <dl>
+      <dt>«Qui non può iniziare una sezione: sposta il cursore»</dt>
+      <dd>Il cursore è su un punto dove una sezione c'è già, per esempio all'inizio del brano. Clicca più avanti sulla forma d'onda e riprova.</dd>
+      <dt>Il metronomo non cade sui colpi</dt>
+      <dd>Se va al doppio o a metà, usa <strong>÷2</strong> o <strong>×2</strong>. Se è sfasato, sposta la griglia con le frecce o usa <strong>L'uno è qui</strong> sul primo battito forte.</dd>
+      <dt>Una sezione segnata «corpo vuoto»</dt>
+      <dd>La pre-sezione della sezione dopo copre tutta questa sezione, che non ha più niente da ripetere e non va in loop. Accorcia la pre-sezione o sposta i segnaposti.</dd>
+    </dl>
+  </div>
+</section>
+
+<!-- 7 ------------------------------------------------------------------------------ -->
+<section class="capitolo" id="soundboard" aria-labelledby="t-soundboard">
+  <span class="numero-cap">Capitolo 7</span>
+  <h2 id="t-soundboard">Soundboard: ambienti ed effetti sopra la musica</h2>
+  <p class="esito">Alla fine di questo capitolo, nella Taverna del Drago, la pioggia batte sulla finestra mentre la musica suona, e una porta sbatte quando premi un tasto.</p>
+  <p>La soundboard suona ambienti ed effetti sopra la musica, con un volume suo. Continua anche quando cambi brano.</p>
+
+  <h3>Crea una soundboard</h3>
+  <ol class="passi">
+    <li>Apri la pagina <strong>Soundboard</strong> e premi <strong>Nuova soundboard</strong>.</li>
+    <li>Trascina i file audio sulla pagina, oppure premi <strong>Oppure scegli i file…</strong>.</li>
+  </ol>
+  <p>Ogni suono diventa un riquadro, di uno di tre tipi. Bardloop sceglie il tipo dalla durata: un suono più corto di 10 secondi diventa un colpo, uno più lungo un loop. La soglia si cambia in Impostazioni, Soundboard, Colpo o loop; il tipo di un singolo suono si cambia in Modifica.</p>
+  <div class="tabella">
+    <table>
+      <thead><tr><th scope="col">Tipo</th><th scope="col">Come suona</th><th scope="col">Per esempio</th></tr></thead>
+      <tbody>
+        <tr><td><strong>Loop</strong></td><td class="a-capo">di continuo</td><td class="a-capo">pioggia, brusio di locanda</td></tr>
+        <tr><td><strong>Colpo</strong></td><td class="a-capo">una volta a ogni pressione</td><td class="a-capo">una porta che sbatte</td></tr>
+        <tr><td><strong>Sparso</strong></td><td class="a-capo">torna da solo a intervalli casuali</td><td class="a-capo">un lupo che ulula lontano</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>Suona</h3>
+  <ol class="passi">
+    <li><strong>Accendi un ambiente</strong>: clic sul riquadro, oppure il tasto scritto sul riquadro (<kbd>1</kbd> … <kbd>0</kbd>, poi <kbd>Q</kbd> <kbd>W</kbd> <kbd>E</kbd> …, nell'ordine della griglia). Un loop acceso si colora; un altro clic lo spegne.</li>
+    <li><strong>Fai partire un colpo</strong> quando serve, con un clic o con il suo tasto.</li>
+    <li><strong>Sfuma tutto</strong>, nella striscia della soundboard sopra la barra del lettore, oppure <kbd>Esc</kbd>: tutti i suoni sfumano in 2 secondi. <kbd>Maiuscolo</kbd> + <kbd>Esc</kbd> li ferma subito.
+      <figure>
+        <div class="clip-cornice">
+          <video muted loop playsinline controls preload="none" poster="video/soundboard.jpg" aria-label="Video: nella soundboard Taverna del Drago si accendono Brusio di locanda e Pioggia sulla finestra, si suona il colpo Porta che sbatte, poi Sfuma tutto spegne ogni suono."><source src="video/soundboard.mp4" type="video/mp4"></video>
+          <img class="solo-stampa" src="video/soundboard.jpg" alt="">
+        </div>
+        <figcaption>Due loop accesi (Brusio di locanda, Pioggia sulla finestra), un colpo (Porta che sbatte), poi Sfuma tutto: la striscia in basso passa a «Niente acceso». Video senza audio, 12 secondi.</figcaption>
+      </figure>
+    </li>
+  </ol>
+
+  <h3>Scene, modifiche e volume</h3>
+  <ul>
+    <li><strong>Scene</strong>: un gruppo di suoni accesi insieme, come «Tempesta». In <strong>Modifica</strong> accendi i suoni che vuoi e premi <strong>Salva i suoni accesi come scena</strong>; poi un clic sulla scena li accende.</li>
+    <li><strong>Modifica</strong>: nomi, gruppi, ambientazione. Un clic su un riquadro apre tipo, varianti, volume e dissolvenza di quel suono.</li>
+    <li><strong>Abbassa la musica sotto i colpi</strong>: mentre suona un colpo la musica scende e poi risale da sola. Quanto scende si regola in Impostazioni, Ascolto, Musica sotto i colpi.</li>
+    <li><strong>Striscia della soundboard</strong>, sopra la barra del lettore: dice cosa suona, ha il cursore <strong>Volume soundboard</strong> e il pulsante <strong>Sfuma tutto</strong>.</li>
+  </ul>
+
+  <h3>Cercare suoni su Freesound</h3>
+  <p><strong>Cerca suoni</strong> trova e scarica suoni da Freesound, un archivio di suoni online, dentro la soundboard. Servono le chiavi del tuo account Freesound: le chiedi una volta su <a href="https://freesound.org/apiv2/apply">freesound.org/apiv2/apply</a> e le inserisci in Impostazioni, Soundboard.</p>
+
+  <figure class="largo">
+    <img src="immagini/soundboard.webp" width="1600" height="1111" loading="lazy" alt="La soundboard Taverna del Drago: in alto le scene Calma, Tempesta e Notte fuori; sotto i gruppi Ambienti, Colpi e Fuori, con riquadri numerati; in basso la striscia della soundboard con Sfuma tutto e Volume soundboard.">
+    <figcaption>Una soundboard con tre scene e tre gruppi di suoni. Ogni riquadro mostra il suo tasto (in alto a sinistra) e il tipo (in alto a destra); i loop accesi sono colorati.</figcaption>
+  </figure>
+</section>
+
+<!-- 8 ------------------------------------------------------------------------------ -->
+<section class="capitolo" id="impostazioni" aria-labelledby="t-impostazioni">
+  <span class="numero-cap">Capitolo 8</span>
+  <h2 id="t-impostazioni">Impostazioni</h2>
+  <p class="esito">Le impostazioni si aprono dalla voce <strong>Impostazioni</strong>, in fondo alla barra a sinistra. L'indice a sinistra della pagina porta alle cinque sezioni.</p>
+  <figure class="largo">
+    <img src="immagini/impostazioni.webp" width="1600" height="1000" loading="lazy" alt="La pagina Impostazioni: a sinistra l'indice con Ascolto, Libreria, Soundboard, Scorciatoie e Avanzate; a destra la sezione Libreria con le cartelle Musica e Schede e playlist, la dissolvenza dei salti nelle schede nuove e il registro.">
+    <figcaption>La sezione Libreria. Le cartelle di questa immagine sono quelle della libreria dimostrativa.</figcaption>
+  </figure>
+  <div class="tabella">
+    <table>
+      <thead><tr><th scope="col">Sezione</th><th scope="col">Cosa regoli</th></tr></thead>
+      <tbody>
+        <tr><td><strong>Ascolto</strong></td><td class="a-capo">la <strong>Dissolvenza tra brani</strong>, in secondi, e la <strong>Musica sotto i colpi</strong>, in percentuale. L'uscita audio è quella scelta nel sistema. Sul Mac, se la cambi con l'app aperta, il brano riprende da dov'era sulla nuova uscita; su Windows, se dopo il cambio non senti più niente, premi <strong>Riavvia motore</strong> in Avanzate.</td></tr>
+        <tr><td><strong>Libreria</strong></td><td class="a-capo">la cartella <strong>Musica</strong>, la cartella <strong>Schede e playlist</strong> (con <strong>Scegli…</strong>), il <strong>Salto nelle schede nuove</strong>, cioè la dissolvenza tra sezioni di una scheda appena creata, e il <strong>Registro</strong> delle schede salvate, con <strong>Mostra il registro</strong></td></tr>
+        <tr><td><strong>Soundboard</strong></td><td class="a-capo">la soglia <strong>Colpo o loop</strong>, il <strong>Volume all'avvio</strong> e le chiavi di Freesound</td></tr>
+        <tr><td><strong>Scorciatoie</strong></td><td class="a-capo">l'elenco dei tasti, del lettore e dell'editor</td></tr>
+        <tr><td><strong>Avanzate</strong></td><td class="a-capo">lo stato del <strong>Motore audio</strong> e il pulsante <strong>Riavvia motore</strong>, da usare solo se qualcosa non suona</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>Una cartella nuova vale dalla prossima apertura di Bardloop: dopo averla scelta, chiudi e riapri l'app.</p>
+</section>
+
+<!-- 9 ------------------------------------------------------------------------------ -->
+<section class="capitolo" id="aggiornare" aria-labelledby="t-aggiornare">
+  <span class="numero-cap">Capitolo 9</span>
+  <h2 id="t-aggiornare">Aggiornare</h2>
+  <p class="esito">Quando esce una versione nuova, Bardloop te lo dice all'avvio e si aggiorna con un clic. Non perdi niente: musica, schede, playlist e impostazioni stanno fuori dall'app, e sostituirla non le tocca.</p>
+
+  <h3>Aggiorna dall'app</h3>
+  <p>Vale su Windows e sui Mac Apple Silicon, dalla versione 0.1.1 in poi. La 0.1.0 non ha l'avviso: per uscirne, aggiorna una volta a mano, come spiegato più sotto.</p>
+  <ol class="passi">
+    <li><strong>Apri Bardloop</strong> con la connessione a internet attiva. Se c'è una versione nuova, in alto compare l'avviso «Bardloop X.Y.Z è disponibile».
+      <figure>
+        <img src="immagini/aggiornamento-avviso.webp" width="1040" height="290" loading="lazy" alt="L'avviso «Bardloop 0.1.1 è disponibile» in cima alla pagina, con i pulsanti Aggiorna e Più tardi.">
+        <figcaption>L'avviso in cima alla finestra, qui per la versione 0.1.1.</figcaption>
+      </figure>
+    </li>
+    <li><strong>Premi Aggiorna.</strong> Se stai modificando una scheda, Bardloop ti chiede prima di salvarla.</li>
+    <li><strong>Aspetta</strong>: la barra mostra lo scaricamento, poi Bardloop controlla che il file sia integro e lo installa. Quando parte l'installazione la musica si ferma.
+      <figure>
+        <img src="immagini/aggiornamento-scarica.webp" width="1040" height="340" loading="lazy" alt="La finestra «Aggiorno Bardloop alla 0.1.1»: Scarico l'aggiornamento…, barra a 12 MB di 28 MB, e la nota Non chiudere Bardloop: finito, si riapre da sola.">
+        <figcaption>Durante lo scaricamento non chiudere Bardloop: quando ha finito si riapre da sola.</figcaption>
+      </figure>
+    </li>
+    <li><strong>Bardloop si chiude e si riapre da sola</strong> con la versione nuova, in pochi secondi.</li>
+  </ol>
+  <p>Con <strong>Più tardi</strong> l'avviso sparisce e torna al prossimo avvio.</p>
+
+  <h3>Aggiorna a mano</h3>
+  <p>Il link di download porta sempre all'ultima versione; la nuova si installa sopra la vecchia.</p>
+  <h4>Windows</h4>
+  <ol class="passi">
+    <li><strong>Chiudi Bardloop</strong>, se è aperta.</li>
+    <li><strong>Scarica</strong> <a href="https://github.com/DanieleAngioni97/bardloop/releases/latest/download/Bardloop-windows-setup.exe">Bardloop-windows-setup.exe</a>, aprilo e segui la procedura guidata come la prima volta. Se Windows mostra di nuovo gli avvisi, procedi come in <a href="#windows">Su Windows</a>.</li>
+  </ol>
+  <h4>Mac</h4>
+  <ol class="passi">
+    <li><strong>Chiudi Bardloop</strong> con <kbd>Cmd</kbd> + <kbd>Q</kbd>, se è aperta.</li>
+    <li><strong>Scarica</strong> <a href="https://github.com/DanieleAngioni97/bardloop/releases/latest/download/Bardloop-mac-arm64.dmg">Bardloop-mac-arm64.dmg</a>, aprilo e trascina Bardloop sulla cartella Applicazioni.</li>
+    <li>macOS avvisa che in Applicazioni c'è già un'app con lo stesso nome: premi <strong>Sostituisci</strong>. Se all'apertura macOS blocca di nuovo l'app, ripeti i passi 3 e 4 di <a href="#mac">Su Mac</a>.</li>
+  </ol>
+
+  <div class="se-non-va">
+    <h3>Se non va</h3>
+    <dl>
+      <dt>L'avviso dice che Bardloop non può aggiornarsi da sola</dt>
+      <dd>L'avviso spiega il perché e ti porta alla pagina della versione nuova. Succede, per esempio, se su Mac apri Bardloop direttamente dal file <code>.dmg</code> invece che dalla cartella Applicazioni. Aggiorna a mano.</dd>
+      <dt>Lo scaricamento o il controllo non riescono</dt>
+      <dd>Bardloop te lo dice e la versione che avevi resta com'era. Riprova al prossimo avvio o aggiorna a mano.</dd>
+      <dt>Dopo l'aggiornamento Bardloop non si riapre</dt>
+      <dd>Aprila tu. Su Mac, se l'installazione non è andata a buon fine, ritrovi la versione di prima.</dd>
+    </dl>
+  </div>
+</section>
+
+<!-- 10 ----------------------------------------------------------------------------- -->
+<section class="capitolo" id="problemi" aria-labelledby="t-problemi">
+  <span class="numero-cap">Capitolo 10</span>
+  <h2 id="t-problemi">Se qualcosa non va, e dove stanno i dati</h2>
+  <p class="esito">Qui trovi i problemi noti con la loro soluzione, le cartelle in cui Bardloop tiene i tuoi dati e il file da allegare quando segnali un problema.</p>
+
+  <h3 id="problemi-windows">Su Windows</h3>
+  <h4>Non vedi «Esegui comunque»</h4>
+  <p>È acceso <strong>Smart App Control</strong>, una protezione di Windows 11 presente soprattutto sui PC nuovi. Blocca ogni app senza certificato a pagamento, Bardloop compresa, e non offre un pulsante per proseguire. Per usare Bardloop devi spegnerlo:</p>
+  <ol class="passi">
+    <li>Apri <strong>Sicurezza di Windows</strong> dal menu Start.</li>
+    <li>Scegli <strong>Controllo app e browser</strong>.</li>
+    <li>Apri <strong>Impostazioni di Smart App Control</strong> e scegli <strong>Disattivato</strong>.</li>
+    <li>Ripeti l'installazione dal passo 2 di <a href="#windows">Su Windows</a>.</li>
+  </ol>
+  <div class="riquadro">
+    <p><strong>Spegnere Smart App Control riduce una protezione di Windows per tutte le app</strong>, non solo per Bardloop. La scelta è tua: se preferisci tenerlo acceso, Bardloop su quel PC non si può usare.</p>
+  </div>
+  <h4>L'antivirus blocca Bardloop</h4>
+  <p>Un antivirus può segnalare Bardloop per errore. È un <strong>falso positivo</strong>, frequente con le app scritte in Python come questa: l'antivirus riconosce il modo in cui l'app è impacchettata, non un virus. Il codice di Bardloop è pubblico, su GitHub. Se ti fidi, nell'antivirus scegli di ripristinare il file o di consentire l'app, poi ripeti l'installazione. Se non ti fidi, non installarla.</p>
+
+  <h3>Su Mac</h3>
+  <dl class="se-non-va-lista">
+    <dt><strong>Manca «Apri comunque»</strong> in Privacy e sicurezza</dt>
+    <dd>Il pulsante compare solo dopo un tentativo di apertura e resta circa un'ora. Riapri Bardloop da Applicazioni, premi Fine e torna in Privacy e sicurezza.</dd>
+    <dt><strong>L'app non si apre affatto</strong></dt>
+    <dd>Controlla di avere un Mac Apple Silicon: vedi <a href="#mac">Su Mac</a>.</dd>
+    <dt><strong>La libreria è vuota</strong></dt>
+    <dd>Bardloop non ha il permesso di leggere la cartella Musica: vedi <a href="#primo-brano">Il primo brano</a>, «Se non va».</dd>
+  </dl>
+
+  <h3>Qualcosa non suona</h3>
+  <p>Apri Impostazioni, Avanzate. La riga <strong>Motore audio</strong> dice se il motore che suona l'audio è attivo; se qualcosa non suona, premi <strong>Riavvia motore</strong>.</p>
+
+  <h3 id="dati">Dove stanno i tuoi dati</h3>
+  <p>Schede, playlist, preferiti, soundboard e impostazioni stanno nelle cartelle dei dati, che portano il vecchio nome dell'app, «Lettore Adattivo». La musica resta nella cartella che hai scelto: Bardloop la legge e basta. Per questo aggiornare o reinstallare l'app non cancella niente.</p>
+  <div class="tabella">
+    <table>
+      <thead><tr><th scope="col">Sistema</th><th scope="col">Cartella dei dati</th><th scope="col">Le schede</th></tr></thead>
+      <tbody>
+        <tr><td>Windows</td><td class="a-capo"><code>C:\Users\&lt;nome&gt;\AppData\Local\Lettore Adattivo</code></td><td class="a-capo">nella sottocartella <code>schede</code></td></tr>
+        <tr><td>Mac</td><td class="a-capo"><code>~/Library/Application Support/Lettore Adattivo</code></td><td class="a-capo">nella sottocartella <code>schede</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p><code>&lt;nome&gt;</code> è il tuo utente di Windows; su Mac <code>~</code> è la tua cartella Inizio. La cartella di schede e playlist si cambia in Impostazioni, Libreria, Schede e playlist. Una scheda prende il nome dal percorso del brano: <code>Album/01 - Notte al porto.mp3</code> diventa <code>album-01-notte-al-porto.json</code>. Se sposti o rinomini un file audio, alla scansione successiva Bardloop riconosce il brano da dimensione, durata e titolo, e la scheda lo segue.</p>
+
+  <h3 id="registro">Segnalare un problema</h3>
+  <p>Il <strong>file di registro</strong> è un diario in cui Bardloop scrive cosa succede. Se l'app non parte o si comporta in modo strano, apri una segnalazione nella pagina <a href="https://github.com/DanieleAngioni97/bardloop/issues">Issues</a> e allega il file.</p>
+  <div class="tabella">
+    <table>
+      <thead><tr><th scope="col">Sistema</th><th scope="col">Dove trovi <code>lettore.log</code></th></tr></thead>
+      <tbody>
+        <tr><td>Windows</td><td class="a-capo">premi <kbd>Windows</kbd> + <kbd>R</kbd>, scrivi <code>%LOCALAPPDATA%\Lettore Adattivo\Logs</code> e premi <kbd>Invio</kbd></td></tr>
+        <tr><td>Mac</td><td class="a-capo"><code>~/Library/Logs/Lettore Adattivo/lettore.log</code>; si apre anche con l'app Console</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<footer class="piede">
+  <p>Bardloop è di Daniele Angioni, con licenza Apache-2.0. Codice, guide per chi sviluppa e tutte le versioni sono <a href="https://github.com/DanieleAngioni97/bardloop">su GitHub</a>. I brani, gli album e i suoni nelle immagini e nei video di questo manuale sono inventati.</p>
+</footer>
+</main>
+
+<script>
+(function () {
+  'use strict';
+  var calmo = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+  /* --- indice: capitolo corrente e menu su schermo stretto -------------------- */
+  var voci = Array.prototype.slice.call(document.querySelectorAll('.indice ol a'));
+  var capitoli = voci.map(function (a) { return document.querySelector(a.getAttribute('href')); });
+  function segna(id) {
+    voci.forEach(function (a) { a.setAttribute('aria-current', a.getAttribute('href') === '#' + id ? 'true' : 'false'); });
+  }
+  function aggiornaCorrente() {
+    var soglia = window.innerHeight * 0.3;
+    var corrente = capitoli[0];
+    capitoli.forEach(function (c) { if (c.getBoundingClientRect().top <= soglia) corrente = c; });
+    if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4) corrente = capitoli[capitoli.length - 1];
+    segna(corrente.id);
+  }
+  var inAttesa = false;
+  window.addEventListener('scroll', function () {
+    if (inAttesa) return;
+    inAttesa = true;
+    requestAnimationFrame(function () { inAttesa = false; aggiornaCorrente(); });
+  }, { passive: true });
+  aggiornaCorrente();
+
+  var apri = document.querySelector('.apri-indice');
+  var indice = document.getElementById('indice');
+  function chiudiIndice() { document.body.classList.remove('indice-aperto'); apri.setAttribute('aria-expanded', 'false'); }
+  apri.addEventListener('click', function () {
+    var aperto = document.body.classList.toggle('indice-aperto');
+    apri.setAttribute('aria-expanded', aperto ? 'true' : 'false');
+    if (aperto) { var c = indice.querySelector('[aria-current="true"]') || indice.querySelector('a'); c.focus(); }
+  });
+  indice.addEventListener('click', function (e) { if (e.target.closest('a')) chiudiIndice(); });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && document.body.classList.contains('indice-aperto')) { chiudiIndice(); apri.focus(); }
+  });
+  document.addEventListener('click', function (e) {
+    if (document.body.classList.contains('indice-aperto') && !e.target.closest('.indice, .apri-indice')) chiudiIndice();
+  });
+
+  /* --- video: partono quando sono in vista, con un comando per fermarli -------- */
+  var ICONA_PAUSA = '<svg viewBox="0 0 10 10" aria-hidden="true"><rect x="1.5" y="1" width="2.4" height="8"/><rect x="6.1" y="1" width="2.4" height="8"/></svg>';
+  var ICONA_PLAY = '<svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2 1 L9 5 L2 9 Z"/></svg>';
+  var clip = Array.prototype.slice.call(document.querySelectorAll('.clip-cornice video'));
+  clip.forEach(function (v) {
+    v.removeAttribute('controls');
+    v.fermatoDaTe = calmo.matches;
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'clip-comando';
+    v.parentNode.appendChild(b);
+    function mostra() {
+      var suona = !v.paused;
+      b.innerHTML = (suona ? ICONA_PAUSA + 'Pausa' : ICONA_PLAY + 'Riproduci');
+      b.setAttribute('aria-label', (suona ? 'Metti in pausa: ' : 'Riproduci: ') + v.getAttribute('aria-label').replace(/^Video: /, ''));
+    }
+    function alterna() {
+      if (v.paused) { v.fermatoDaTe = false; var p = v.play(); if (p) p.catch(function () {}); }
+      else { v.fermatoDaTe = true; v.pause(); }
+    }
+    b.addEventListener('click', alterna);
+    v.addEventListener('click', alterna);
+    v.addEventListener('play', mostra);
+    v.addEventListener('pause', mostra);
+    mostra();
+  });
+  if ('IntersectionObserver' in window) {
+    var osserva = new IntersectionObserver(function (voci) {
+      voci.forEach(function (x) {
+        var v = x.target;
+        if (x.isIntersecting && x.intersectionRatio >= 0.5) {
+          if (!v.fermatoDaTe && v.paused) { var p = v.play(); if (p) p.catch(function () {}); }
+        } else if (!v.paused) { v.pause(); }
+      });
+    }, { threshold: [0, 0.5] });
+    clip.forEach(function (v) { osserva.observe(v); });
+  }
+
+  /* --- la prova: striscia delle sezioni ---------------------------------------- */
+  var BATTUTA = 2; // secondi per battuta, come un brano a 120 BPM in quattro; le sezioni sono più corte del brano vero
+  var SEZIONI = [
+    { nome: 'INTRO', pre: 0, battute: 2, fine: 'prosegue' },
+    { nome: 'ESPLORAZIONE', pre: 0, battute: 4, fine: 'si ripete' },
+    { nome: 'BATTAGLIA', pre: 1, battute: 4, fine: 'si ripete' },
+    { nome: 'CODA', pre: 0, battute: 3, fine: 'prosegue' }
+  ];
+  var inizio = 0;
+  SEZIONI.forEach(function (s) { s.da = inizio; s.corpo = inizio + s.pre; s.a = s.corpo + s.battute; inizio = s.a; });
+  var TOTALE = inizio;
+
+  var striscia = document.getElementById('striscia');
+  var gruppo = striscia.querySelector('.striscia-sezioni');
+  var testina = striscia.querySelector('.testina');
+  var tacche = striscia.querySelector('.battute');
+  var stato = document.getElementById('prova-stato');
+  var avvia = document.getElementById('prova-avvia');
+  var ricomincia = document.getElementById('prova-ricomincia');
+
+  var pulsanti = SEZIONI.map(function (s, i) {
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.style.flexGrow = String(s.pre + s.battute);
+    if (s.pre) { b.classList.add('con-pre'); b.style.setProperty('--pre', (100 * s.pre / (s.pre + s.battute)) + '%'); }
+    b.innerHTML = '<span class="nome">' + s.nome + '</span><span class="tipo">' + s.fine + '</span>';
+    b.setAttribute('aria-label', s.nome + ', ' + s.fine);
+    b.addEventListener('click', function () { scegli(i); });
+    gruppo.appendChild(b);
+    return b;
+  });
+  for (var t = 0; t <= TOTALE; t++) { tacche.appendChild(document.createElement('i')); }
+
+  var pos = 0, corrente = 0, attesa = null, suona = false, finito = false, ultimo = null, annuncio = '';
+
+  function sezioneDi(p) {
+    for (var i = 0; i < SEZIONI.length; i++) if (p < SEZIONI[i].a) return i;
+    return SEZIONI.length - 1;
+  }
+  function x(p) {
+    // posizione in pixel dentro la striscia: ogni sezione è un pulsante largo quanto le sue battute
+    var i = sezioneDi(p), s = SEZIONI[i], b = pulsanti[i];
+    return b.offsetLeft + (p - s.da) / (s.a - s.da) * b.offsetWidth;
+  }
+  function disegnaTacche() {
+    var figli = tacche.children;
+    for (var j = 0; j < figli.length; j++) {
+      var p = Math.min(j, TOTALE - 1e-6);
+      figli[j].style.left = (j === TOTALE ? x(p) - 1 : x(p)) + 'px';
+    }
+  }
+  function scriviStato(testo, classe) {
+    stato.className = 'prova-stato' + (classe ? ' ' + classe : '');
+    if (testo !== annuncio) { stato.textContent = testo; annuncio = testo; }
+  }
+  var scorre = striscia.parentNode;
+  function disegna() {
+    var px = Math.round(x(Math.min(pos, TOTALE - 1e-6)));
+    testina.style.transform = 'translateX(' + px + 'px)';
+    // su schermo stretto la striscia scorre: tieni in vista la testina
+    if (scorre.scrollWidth > scorre.clientWidth && (px < scorre.scrollLeft + 16 || px > scorre.scrollLeft + scorre.clientWidth - 16)) {
+      scorre.scrollLeft = Math.max(0, px - scorre.clientWidth / 3);
+    }
+    pulsanti.forEach(function (b, i) {
+      b.classList.toggle('corrente', i === corrente && !finito);
+      b.classList.toggle('attesa', i === attesa);
+      b.setAttribute('aria-pressed', i === corrente && !finito ? 'true' : 'false');
+    });
+    if (finito) scriviStato('Fine del brano. Premi Ricomincia per riascoltarlo.');
+    else if (attesa !== null) {
+      var mancano = (Math.floor(pos) + 1 - pos) * BATTUTA;
+      scriviStato(SEZIONI[attesa].nome + ' tra ' + mancano.toFixed(1).replace('.', ',') + ' s, alla prossima battuta', 'attesa');
+    } else {
+      var s = SEZIONI[corrente];
+      scriviStato('Suona ' + s.nome + (s.fine === 'si ripete' ? ': si ripete finché non scegli un\u2019altra sezione.' : ': alla fine prosegue da sola.'));
+    }
+  }
+  function avanza(battute) {
+    var prima = pos;
+    pos += battute;
+    // il salto richiesto avviene all'inizio della battuta successiva
+    if (attesa !== null && Math.floor(pos) > Math.floor(prima)) {
+      var resto = pos - Math.floor(pos);
+      corrente = attesa; attesa = null;
+      pos = SEZIONI[corrente].da + resto;
+      return;
+    }
+    var s = SEZIONI[corrente];
+    var fineSezione = corrente + 1 < SEZIONI.length ? SEZIONI[corrente + 1].da : s.a;
+    if (pos >= fineSezione) {
+      if (s.fine === 'si ripete') pos = s.corpo + (pos - fineSezione);
+      else if (corrente + 1 < SEZIONI.length) corrente += 1;
+      else { pos = TOTALE; finito = true; ferma(); }
+    }
+  }
+  function ciclo(ora) {
+    if (!suona) return;
+    if (ultimo === null) ultimo = ora;
+    var dt = Math.min(0.1, (ora - ultimo) / 1000);
+    ultimo = ora;
+    avanza(dt / BATTUTA);
+    disegna();
+    if (suona) requestAnimationFrame(ciclo);
+  }
+  var passo = null; // movimento ridotto: la testina avanza a scatti, una battuta alla volta
+  function parti() {
+    if (finito) return;
+    suona = true; ultimo = null;
+    avvia.textContent = 'Ferma la prova';
+    if (calmo.matches) {
+      passo = setInterval(function () { avanza(1); disegna(); }, BATTUTA * 1000);
+    } else requestAnimationFrame(ciclo);
+  }
+  function ferma() {
+    suona = false;
+    if (passo) { clearInterval(passo); passo = null; }
+    avvia.textContent = 'Avvia la prova';
+  }
+  function scegli(i) {
+    if (finito) return;
+    if (i === corrente && attesa === null) return;
+    attesa = i === corrente ? null : i;
+    if (!suona) parti();
+    disegna();
+  }
+  avvia.addEventListener('click', function () { if (suona) ferma(); else parti(); });
+  ricomincia.addEventListener('click', function () {
+    ferma(); pos = 0; corrente = 0; attesa = null; finito = false; disegna(); parti();
+  });
+  window.addEventListener('resize', function () { disegnaTacche(); disegna(); });
+  disegnaTacche();
+  disegna();
+
+  // la prova parte da sola quando è in vista, se il sistema non chiede movimento ridotto
+  if (!calmo.matches && 'IntersectionObserver' in window) {
+    var avviata = false;
+    new IntersectionObserver(function (v) {
+      if (v[0].isIntersecting && !avviata) { avviata = true; parti(); }
+    }, { threshold: 0.6 }).observe(striscia);
+  } else {
+    avvia.textContent = 'Avvia la prova';
+  }
+})();
+</script>
+</body>
+</html>

@@ -378,3 +378,14 @@ class UpdateView(BaseModel):
     versione: str
     url_pagina: str
     asset: list[UpdateAssetView]
+    installabile: bool = False  # l'app può scaricare e installare da sola
+    motivo: str = ""  # se non può, perché (in italiano); vuoto se può
+
+
+class UpdateStatusView(BaseModel):
+    """Dove sta l'installazione dell'aggiornamento (byte, non percentuali)."""
+
+    fase: str  # fermo, scarica, verifica, installa, riavvio, errore
+    scaricati: int
+    totale: int
+    messaggio: str  # in italiano, pieno solo con `errore`

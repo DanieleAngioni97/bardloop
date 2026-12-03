@@ -262,6 +262,7 @@ def test_check_for_update_slow_server_times_out_silently(github: FakeGitHub) -> 
 def test_check_for_update_default_url_is_the_github_release_api(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    monkeypatch.delenv("LETTORE_AGGIORNAMENTI_URL", raising=False)
     seen: list[tuple[str, float]] = []
 
     def fake_urlopen(request: Any, timeout: float) -> Any:
@@ -275,3 +276,23 @@ def test_check_for_update_default_url_is_the_github_release_api(
     url, timeout = seen[0]
     assert url == "https://api.github.com/repos/DanieleAngioni97/bardloop/releases/latest"
     assert timeout <= 5
+
+
+def test_check_for_update_env_url_replaces_the_github_one(
+    github: FakeGitHub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("LETTORE_AGGIORNAMENTI_URL", github.url)
+
+    info = check_for_update("1.3.9")
+
+    assert info.available
+    assert info.version == "1.4.0"
+    assert len(github.requests) == 1
+
+
+def test_check_for_update_explicit_url_wins_over_the_env_one(
+    github: FakeGitHub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("LETTORE_AGGIORNAMENTI_URL", unused_url())
+
+    assert check_for_update("1.3.9", url=github.url).available

@@ -150,3 +150,10 @@ describe('comandoEditor', async () => {
     expect(editor).toContain('Elimina la sezione selezionata')
   })
 })
+
+describe('ELENCO_SCORCIATOIE della soundboard', () => {
+  it('elenca i tasti dei riquadri ed Esc, che la soundboard gestisce da sé', () => {
+    const soundboard = ELENCO_SCORCIATOIE.filter((s) => s.dove.startsWith('Soundboard')).map((s) => s.comando)
+    expect(soundboard).toEqual(['Tasto sul riquadro', 'Esc', 'Maiuscolo + Esc'])
+  })
+})

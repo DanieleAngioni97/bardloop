@@ -91,9 +91,12 @@ type Props = {
   onChiudi: () => void
   /** I tasti dell'editor, letti dall'App prima delle scorciatoie del lettore */
   tasti: Ref<TastiEditor>
+  /** Il salvataggio, per chi deve salvare la scheda prima di riavviare l'app; vero se non c'è più niente da salvare */
+  salvataggio?: Ref<SalvaScheda>
 }
 
 export type TastiEditor = (e: KeyboardEvent) => boolean
+export type SalvaScheda = () => Promise<boolean>
 
 const ZOOM = [2, 5, 10, 20, 40, 80]
 // come MIN_TAIL_S nel backend: una coda più corta non diventa la sezione END
@@ -101,7 +104,7 @@ const CODA_MINIMA_S = 0.1
 
 const secondi = (t: number) => t.toFixed(3)
 
-export function SheetEditor({ branoId, stato, azione, avviso, onSporco, onChiudi, tasti }: Props) {
+export function SheetEditor({ branoId, stato, azione, avviso, onSporco, onChiudi, tasti, salvataggio }: Props) {
   const [originale, setOriginale] = useState<Scheda | null>(null)
   const [nuova, setNuova] = useState(false)
   // ogni modifica della bozza passa dalla cronologia: annulla, ripeti e registro (Q11, Q22)
@@ -172,12 +175,13 @@ export function SheetEditor({ branoId, stato, azione, avviso, onSporco, onChiudi
   useEffect(() => onSporco(sporco), [sporco, onSporco])
 
   // dal pulsante e da Cmd/Ctrl+S; con errori nella scheda li dice e non salva
-  const salva = useCallback(async () => {
-    if (!bozza || !sporco || lavoro !== null) return
+  const salva = useCallback(async (): Promise<boolean> => {
+    if (!bozza || !sporco) return true
+    if (lavoro !== null) return false
     const problemi = errori(bozza)
     if (problemi.length) {
       avviso(`Non salvata: ${problemi.join(' ')}`)
-      return
+      return false
     }
     setLavoro('Salvo…')
     try {
@@ -187,12 +191,15 @@ export function SheetEditor({ branoId, stato, azione, avviso, onSporco, onChiudi
       setCronologia((c) => (c && JSON.stringify(corrente(c)) !== JSON.stringify(salvata) ? fai(c, salvata, 'Scheda salvata') : c))
       setNuova(false)
       avviso('Scheda salvata')
+      return true
     } catch (e) {
       avviso(`Non salvata: ${(e as Error).message}`)
+      return false
     } finally {
       setLavoro(null)
     }
   }, [bozza, sporco, lavoro, branoId, avviso])
+  useImperativeHandle(salvataggio, () => salva, [salva])
 
   const vaiAlSospetto = useCallback(
     (x: Sospetto) => {

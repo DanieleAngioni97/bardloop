@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type Ref } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type Ref, type RefObject } from 'react'
 import { api, type StatoLettore } from './api'
 import { ComandiContesto, useComandi, type Comandi } from './comandi'
 import { BarraAlta } from './components/BarraAlta'
@@ -15,7 +15,8 @@ import {
 import { PlayerBar } from './components/PlayerBar'
 import { QueueView } from './components/QueueView'
 import { SettingsView } from './components/SettingsView'
-import { SheetEditor, type TastiEditor } from './components/SheetEditor'
+import { AvvisoAggiornamento } from './components/AvvisoAggiornamento'
+import { SheetEditor, type SalvaScheda, type TastiEditor } from './components/SheetEditor'
 import { PaginaSoundboard } from './components/soundboard/PaginaSoundboard'
 import { PaginaSoundboardTutte } from './components/soundboard/PaginaSoundboardTutte'
 import { Sidebar } from './components/Sidebar'
@@ -42,6 +43,7 @@ function App() {
   const statoRef = useRef(stato)
   const tastiSoundboard = useRef<TastiSoundboard>(() => false)
   const tastiEditor = useRef<TastiEditor>(null)
+  const salvaEditor = useRef<SalvaScheda>(null)
   useEffect(() => {
     statoRef.current = stato
   }, [stato])
@@ -175,8 +177,10 @@ function App() {
             setRicerca={setRicerca}
             editor={editor}
             lasciaEditor={lasciaEditor}
+            sporco={sporco}
             setSporco={setSporco}
             tastiEditor={tastiEditor}
+            salvaEditor={salvaEditor}
           />
           <div className="avviso" role="status" aria-live="polite">
             {avviso ?? stato.errore ?? ''}
@@ -197,8 +201,10 @@ type CorpoProps = {
   setRicerca: (testo: string) => void
   editor: string | null
   lasciaEditor: () => boolean
+  sporco: boolean
   setSporco: (sporco: boolean) => void
   tastiEditor: Ref<TastiEditor>
+  salvaEditor: RefObject<SalvaScheda | null>
 }
 
 function Pagina({ pagina, ricerca, stato }: { pagina: Pagina; ricerca: string; stato: StatoLettore }) {
@@ -230,7 +236,7 @@ function Pagina({ pagina, ricerca, stato }: { pagina: Pagina; ricerca: string; s
   }
 }
 
-function Corpo({ stato, collegato, esci, navigazione, sposta, ricerca, setRicerca, editor, lasciaEditor, setSporco, tastiEditor }: CorpoProps) {
+function Corpo({ stato, collegato, esci, navigazione, sposta, ricerca, setRicerca, editor, lasciaEditor, sporco, setSporco, tastiEditor, salvaEditor }: CorpoProps) {
   const { aggiorna } = useLibreria()
   const { azione, avviso } = useComandi()
   const pagina = navigazione.pagine[navigazione.indice]
@@ -264,6 +270,7 @@ function Corpo({ stato, collegato, esci, navigazione, sposta, ricerca, setRicerc
             sposta((n) => vai(n, { tipo: 'cerca' }))
           }}
         />
+        <AvvisoAggiornamento sporco={sporco} salva={() => salvaEditor.current?.() ?? Promise.resolve(true)} />
         {stato.motore.stato === 'errore' && (
           <p className="banner errore">
             Il motore audio non funziona: {stato.motore.messaggio}. Libreria e schede restano usabili; prova
@@ -279,6 +286,7 @@ function Corpo({ stato, collegato, esci, navigazione, sposta, ricerca, setRicerc
             avviso={avviso}
             onSporco={setSporco}
             tasti={tastiEditor}
+            salvataggio={salvaEditor}
             onChiudi={chiudiEditor}
           />
         ) : (

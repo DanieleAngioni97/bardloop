@@ -75,6 +75,9 @@ Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"
 [Run]
 Filename: "{tmp}\MicrosoftEdgeWebview2Setup.exe"; Parameters: "/silent /install"; StatusMsg: "{code:WebView2Message}"; Flags: waituntilterminated; Check: NeedsWebView2
 Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent
+; l'aggiornamento automatico lancia Setup in silenzio con /RELAUNCH: l'app riparte da sola.
+; Niente skipifsilent, che farebbe saltare la voce in silenzio; niente postinstall (non è una scelta)
+Filename: "{app}\{#AppExe}"; Flags: nowait; Check: ShouldRelaunch
 
 [Code]
 const
@@ -102,4 +105,21 @@ begin
     Result := 'Installo il componente WebView2 di Microsoft, necessario alla finestra di Bardloop...'
   else
     Result := 'Installing Microsoft WebView2, needed for the Bardloop window...';
+end;
+
+// Vero solo per l'aggiornamento automatico: Setup in silenzio e /RELAUNCH sulla riga di comando.
+// Un'installazione silenziosa a mano (/VERYSILENT da sola) non apre l'app.
+function ShouldRelaunch: Boolean;
+var
+  I: Integer;
+begin
+  Result := False;
+  if not WizardSilent then
+    Exit;
+  for I := 1 to ParamCount do
+    if CompareText(ParamStr(I), '/RELAUNCH') = 0 then
+    begin
+      Result := True;
+      Exit;
+    end;
 end;

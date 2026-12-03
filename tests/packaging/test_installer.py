@@ -78,3 +78,41 @@ def test_installer_sections_are_closed_and_every_begin_has_an_end() -> None:
 @pytest.mark.parametrize("section", ["Setup", "Languages", "Files", "Icons", "Run", "Code"])
 def test_installer_has_the_section(section: str) -> None:
     assert f"[{section}]" in ISS
+
+
+def run_entries() -> list[str]:
+    section = ISS.split("[Run]", 1)[1].split("[Code]", 1)[0]
+    return [line for line in section.splitlines() if line.startswith("Filename:")]
+
+
+def test_installer_relaunches_the_app_after_a_silent_update() -> None:
+    relaunch = [e for e in run_entries() if "ShouldRelaunch" in e]
+
+    assert len(relaunch) == 1
+    assert "{app}\\{#AppExe}" in relaunch[0]
+    assert "nowait" in relaunch[0]
+    # [Run] ha skipifsilent sulla voce postinstall: il rilancio non deve averlo, o non partirebbe
+    assert "skipifsilent" not in relaunch[0]
+    assert "postinstall" not in relaunch[0]
+
+
+def test_installer_keeps_the_postinstall_entry_for_manual_installs() -> None:
+    manual = [e for e in run_entries() if "postinstall" in e]
+
+    assert len(manual) == 1
+    assert "skipifsilent" in manual[0]
+    assert "ShouldRelaunch" not in manual[0]
+
+
+def test_installer_relaunch_needs_a_silent_setup_and_the_relaunch_switch_ignoring_case() -> None:
+    body = ISS.split("function ShouldRelaunch", 1)[1].split("\nend;", 1)[0]
+
+    assert "WizardSilent" in body
+    assert "'/RELAUNCH'" in body
+    assert "CompareText" in body  # senza distinguere maiuscole e minuscole
+
+
+def test_installer_relaunch_switch_is_the_one_the_updater_passes() -> None:
+    from lettore import self_update
+
+    assert f"'{self_update.RELAUNCH_ARG}'" in ISS

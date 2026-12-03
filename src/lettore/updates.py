@@ -8,6 +8,7 @@ from __future__ import annotations
 import http.client
 import json
 import logging
+import os
 import re
 from dataclasses import dataclass
 from typing import Any
@@ -20,6 +21,7 @@ logger = logging.getLogger(__name__)
 
 REPO = "DanieleAngioni97/bardloop"
 LATEST_RELEASE_URL = f"https://api.github.com/repos/{REPO}/releases/latest"
+URL_ENV = "LETTORE_AGGIORNAMENTI_URL"  # sostituisce l'URL di GitHub: prove con un server locale
 TIMEOUT_S = 3.0  # breve: il controllo non deve mai far aspettare l'app
 MAX_BODY_BYTES = 1_000_000  # una release vera pesa pochi KB
 
@@ -96,12 +98,12 @@ def _fetch_release(url: str, timeout_s: float) -> dict[str, Any] | None:
 
 
 def check_for_update(
-    current: str = VERSION, *, url: str = LATEST_RELEASE_URL, timeout_s: float = TIMEOUT_S
+    current: str = VERSION, *, url: str | None = None, timeout_s: float = TIMEOUT_S
 ) -> UpdateInfo:
     """Chiede a GitHub l'ultima release. Sincrona e bloccante (al massimo `timeout_s`): chi la
     chiama dall'app la lancia in un thread. Non solleva mai: ogni problema vale «nessun
-    aggiornamento»."""
-    release = _fetch_release(url, timeout_s)
+    aggiornamento». Senza `url` vale LETTORE_AGGIORNAMENTI_URL, se c'è, altrimenti GitHub."""
+    release = _fetch_release(url or os.environ.get(URL_ENV) or LATEST_RELEASE_URL, timeout_s)
     if release is None:
         return NO_UPDATE
     tag, page_url = release.get("tag_name"), release.get("html_url")

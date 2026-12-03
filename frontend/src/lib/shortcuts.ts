@@ -48,6 +48,10 @@ export const ELENCO_SCORCIATOIE: VoceScorciatoia[] = [
   },
   { comando: 'Doppio clic', descrizione: 'Suona il brano', dove: 'Elenco dei brani' },
   { comando: 'Esc', descrizione: 'Chiude il menu del brano', dove: 'Elenco dei brani' },
+  // la soundboard gestisce questi tasti da sé (soundboard.tsx): qui solo per l'elenco
+  { comando: 'Tasto sul riquadro', descrizione: 'Suona il suono, o lo accende e spegne se è un loop', dove: 'Soundboard' },
+  { comando: 'Esc', descrizione: 'Sfuma e ferma i suoni della soundboard, da qualunque pagina', dove: 'Soundboard' },
+  { comando: 'Maiuscolo + Esc', descrizione: 'Ferma subito i suoni della soundboard, da qualunque pagina', dove: 'Soundboard' },
   { comando: 'Clic', descrizione: 'Sposta il cursore', dove: 'Editor della scheda' },
   {
     comando: 'Doppio clic',

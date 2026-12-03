@@ -1,4 +1,4 @@
-.PHONY: install start start-senza-audio finestra app installa prova-app release pubblica dev-api dev-web test test-rapido lint format check
+.PHONY: install start start-senza-audio finestra app installa prova-app release pubblica rilascia rilascia-pacchetti prova-aggiornamento dev-api dev-web test test-rapido lint format check
 
 INTERFACCIA := frontend/dist/index.html
 SORGENTI_INTERFACCIA := $(shell find frontend/src frontend/public -type f) \
@@ -70,6 +70,18 @@ release: app
 # contiene nomi di brani; il push resta a mano. Solo controllo: make pubblica ARGS=--solo-controllo
 pubblica:
 	uv run python scripts/pubblica.py $(ARGS)
+
+# rilascio in due fasi (scripts/rilascia.py); push e gh release create restano comandi a parte,
+# stampati alla fine di ogni fase. Uso: make rilascia VERSIONE=x.y.z, poi make rilascia-pacchetti
+rilascia:
+	uv run python scripts/rilascia.py prepara $(VERSIONE)
+
+rilascia-pacchetti:
+	uv run python scripts/rilascia.py pacchetti $(VERSIONE)
+
+# aggiornamento automatico vero sul Mac, con una release finta in locale (dopo make release)
+prova-aggiornamento:
+	uv run python scripts/prova_aggiornamento.py
 
 dev-api:
 	uv run uvicorn --factory lettore.api.app:create_app --host 127.0.0.1 --port 8766 --reload

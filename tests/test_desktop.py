@@ -323,3 +323,48 @@ def test_server_thread_writes_its_port_where_the_package_check_asks(
         assert port_file.read_text() == str(port)
     finally:
         server.stop()
+
+
+def test_the_updater_quit_callback_closes_the_window() -> None:
+    """Dopo aver lanciato l'installer l'updater chiama `quit_app`: deve chiudere la finestra."""
+    from lettore.self_update import Environment, Updater
+
+    events: list[str] = []
+    app = recording_app(events)
+    app.state.updater = Updater(Environment("Windows", "AMD64", True, Path("Bardloop.exe"), 1))
+    assert app.state.updater.quit_app is None
+
+    def window_with_an_update(url: str, api: DesktopApi, on_closing: Callable[[], None]) -> None:
+        api._close_window = lambda: events.append("finestra chiusa")  # lo fa `show_window`
+        app.state.updater.quit_app()
+        events.append("fine")
+
+    run_desktop(show=window_with_an_update, app_factory=lambda: app, checks=lambda: ALL_OK)
+
+    assert events == ["avvio", "finestra chiusa", "fine", "chiusura"]
+
+
+def test_run_desktop_without_an_updater_still_works() -> None:
+    events: list[str] = []
+
+    def window(url: str, api: DesktopApi, on_closing: Callable[[], None]) -> None:
+        events.append("finestra")
+
+    run_desktop(show=window, app_factory=lambda: recording_app(events), checks=lambda: ALL_OK)
+
+    assert events == ["avvio", "finestra", "chiusura"]
+
+
+def test_window_closer_stops_the_server_and_pd_before_destroying_the_window() -> None:
+    order: list[str] = []
+
+    closer = desktop.window_closer(
+        lambda: order.append("server e Pd"), lambda: order.append("finestra")
+    )
+    closer()
+
+    assert order == ["server e Pd", "finestra"]
+
+
+def test_quit_before_the_window_exists_does_nothing_and_does_not_raise() -> None:
+    DesktopApi()._quit()

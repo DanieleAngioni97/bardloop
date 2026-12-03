@@ -756,6 +756,147 @@ button.tempo:hover {
   padding: 0.6rem 0.9rem;
 }
 
+/* --- avviso di aggiornamento: una riga in cima al contenuto, la finestra solo mentre installa --- */
+
+.aggiornamento {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem 1.5rem;
+  margin: 0 0 1.25rem;
+  padding: 0.6rem 0.9rem;
+  background: var(--asfalto);
+  border: 1px solid var(--linea);
+  border-left: 3px solid var(--ciano);
+  border-radius: var(--raggio);
+}
+
+.aggiornamento.fallito {
+  border-left-color: var(--errore);
+}
+
+.aggiornamento p {
+  margin: 0;
+}
+
+.agg-testo {
+  display: grid;
+  gap: 0.15rem;
+  min-width: 0;
+  max-width: 62ch;
+}
+
+.agg-dettaglio {
+  color: var(--tenue);
+  font-size: 0.9em;
+}
+
+.aggiornamento .agg-errore {
+  color: var(--errore);
+}
+
+.aggiornamento a,
+.agg-dialogo a {
+  color: var(--ciano);
+  text-decoration: underline;
+}
+
+.agg-azioni {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.agg-velo {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: grid;
+  place-items: center;
+  background: rgb(10 11 20 / 0.62);
+  animation: agg-velo 0.18s ease-out;
+}
+
+@keyframes agg-velo {
+  from {
+    opacity: 0;
+  }
+}
+
+.agg-dialogo {
+  display: grid;
+  gap: 0.6rem;
+  width: min(26rem, calc(100vw - 2rem));
+  padding: 1.25rem 1.5rem;
+  background: var(--asfalto-alto);
+  border: 1px solid var(--linea-forte);
+  border-radius: calc(var(--raggio) * 1.5);
+  box-shadow: 0 0.75rem 2rem rgb(0 0 0 / 0.5);
+}
+
+.agg-dialogo:focus-visible {
+  outline: none;
+}
+
+.agg-dialogo p {
+  margin: 0;
+}
+
+.agg-dialogo .agg-peso {
+  color: var(--tenue);
+  font-variant-numeric: tabular-nums;
+}
+
+.agg-dialogo .agg-nota {
+  color: var(--tenue);
+  font-size: 0.9em;
+}
+
+.agg-barra {
+  height: 0.4rem;
+  overflow: hidden;
+  border-radius: var(--raggio);
+  background: var(--linea);
+}
+
+.agg-barra span {
+  display: block;
+  height: 100%;
+  background: var(--ciano);
+  transition: width 0.3s linear;
+}
+
+/* senza una misura (verifica, installazione, riavvio) la barra scorre: l'app non è ferma */
+.agg-barra.senza-misura span {
+  width: 35%;
+  animation: agg-scorre 1.4s ease-in-out infinite;
+}
+
+@keyframes agg-scorre {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(300%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .agg-velo {
+    animation: none;
+  }
+
+  .agg-barra span {
+    transition: none;
+  }
+
+  .agg-barra.senza-misura span {
+    animation: none;
+    width: 100%;
+    opacity: 0.45;
+  }
+}
+
 /* --- libreria come le app di streaming --------------------------------------------- */
 
 .raccolte {

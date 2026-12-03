@@ -18,6 +18,7 @@ from lettore.config import Paths
 from lettore.engine.process import EngineNotFound, EngineUnavailable
 from lettore.engine.protocol import Command, Event
 from lettore.freesound import Freesound, Response
+from lettore.self_update import Updater
 from lettore.updates import UpdateInfo
 
 SHEET = {
@@ -144,6 +145,7 @@ def make_harness(
     output_probe: Callable[[], str | None] | None = None,
     update_check: Callable[[], UpdateInfo] | None = None,
     browser_session: BrowserSession | None = None,
+    updater: Updater | None = None,
 ) -> Iterator[Harness]:
     engines: list[FakeEngine] = []
 
@@ -166,6 +168,7 @@ def make_harness(
         # mai GitHub: il controllo degli aggiornamenti è spento salvo uno finto del test
         update_check=update_check,
         browser_session=browser_session,
+        updater=updater,
     )
     with TestClient(app) as client:
         harness = Harness(client, engines)

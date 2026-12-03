@@ -62,6 +62,7 @@ from lettore.library.albums import Album
 from lettore.library.covers import read_cover
 from lettore.library.decode import ConversionError, supported_extensions
 from lettore.library.ids import track_id
+from lettore.self_update import Updater, UpdateRefused
 from lettore.storage.json_repositories import JsonPreferences
 from lettore.storage.repositories import Playlist
 from lettore.updates import UpdateInfo, check_for_update
@@ -127,6 +128,7 @@ def create_app(
     output_poll_s: float = 1.5,
     update_check: Callable[[], UpdateInfo] | None | object = _AUTO,
     browser_session: BrowserSession | None = None,
+    updater: Updater | None = None,
 ) -> FastAPI:
     if output_probe is _AUTO:
         # senza audio (prove, screenshot) non c'è un'uscita da seguire
@@ -147,15 +149,22 @@ def create_app(
 
     # ultimo esito del controllo aggiornamenti: None finché non è finito (o se è spento)
     latest_update: s.UpdateView | None = None
+    latest_info: UpdateInfo | None = None  # lo stesso esito, com'è per chi installa
+    # l'installazione dell'aggiornamento; `desktop.py` le collega la chiusura della finestra
+    updates = updater or Updater()
 
     async def run_update_check(check: Callable[[], UpdateInfo]) -> None:
-        nonlocal latest_update
+        nonlocal latest_update, latest_info
         try:
             info = await asyncio.to_thread(check)  # rete lenta: mai sul ciclo degli eventi
         except Exception:
             logger.exception("controllo aggiornamenti fallito")
             return
+        latest_info = info
+        reason = updates.installability(info.assets)
         latest_update = s.UpdateView(
+            installabile=not reason,
+            motivo=reason,
             disponibile=info.available,
             versione=info.version,
             url_pagina=info.page_url,
@@ -182,6 +191,7 @@ def create_app(
 
     app = FastAPI(title="Bardloop", lifespan=lifespan)
     app.state.service = service
+    app.state.updater = updates
 
     @app.exception_handler(EngineDown)
     async def engine_down(_: Request, exc: EngineDown) -> JSONResponse:
@@ -257,6 +267,29 @@ def create_app(
         if latest_update is None:
             return {"controllato": False}
         return latest_update.model_dump()
+
+    def update_status() -> s.UpdateStatusView:
+        status = updates.status()
+        return s.UpdateStatusView(
+            fase=status.phase,
+            scaricati=status.downloaded,
+            totale=status.total,
+            messaggio=status.message,
+        )
+
+    @app.post("/api/aggiornamento/installa")
+    def installa_aggiornamento() -> s.UpdateStatusView:
+        if latest_info is None or not latest_info.available:
+            raise HTTPException(409, "Non c'è nessun aggiornamento da installare.")
+        try:
+            updates.start(latest_info)
+        except UpdateRefused as refusal:
+            raise HTTPException(409, str(refusal)) from refusal
+        return update_status()
+
+    @app.get("/api/aggiornamento/stato")
+    def stato_aggiornamento() -> s.UpdateStatusView:
+        return update_status()
 
     # --- libreria ----------------------------------------------------------------------
 

@@ -111,10 +111,21 @@ Dopo la firma, `make app` la verifica con `codesign --verify --deep --strict`: u
 
 ### Pacchetti per tutti i sistemi (GitHub Actions)
 
-`.github/workflows/build.yml` costruisce i quattro pacchetti: `Bardloop-mac-arm64.dmg`, `Bardloop-mac-intel.dmg`, `Bardloop-windows-setup.exe` (Inno Setup, `packaging/bardloop.iss`) e `Bardloop-linux-x86_64.AppImage` (`packaging/build_appimage.py`), più un `.sha256` per ciascuno. I nomi stanno in `packaging/pacchetti.py`.
+`.github/workflows/build.yml` costruisce `Bardloop-windows-setup.exe` (Inno Setup, `packaging/bardloop.iss`) e il suo `.sha256`. I job per `Bardloop-mac-intel.dmg` e `Bardloop-linux-x86_64.AppImage` (`packaging/build_appimage.py`) sono sospesi; il dmg Apple Silicon si costruisce sul Mac con `make release`. I nomi stanno in `packaging/pacchetti.py`.
 
-- **A mano** (Actions > Build > Run workflow): costruisce, prova e carica i pacchetti come artifact. Non pubblica.
-- **Con un tag `v*`** (uguale alla versione di `pyproject.toml`): in più crea la release in bozza con tutti gli allegati, da pubblicare a mano.
+- **Parte solo a mano** (Actions > Build > Run workflow, o `gh workflow run build.yml`): costruisce, prova e carica i pacchetti come artifact. Non pubblica: niente build da push o da tag, niente release.
+
+### Rilascio (`make rilascia`)
+
+Una release ha `Bardloop-windows-setup.exe` (dalla CI) e `Bardloop-mac-arm64.dmg` (da questo Mac), entrambi provati, con le impronte. `scripts/rilascia.py` la prepara in due fasi; i due passi pubblici restano comandi a parte, stampati dallo script, così chiedono conferma ogni volta.
+
+1. Aggiorna `version` in `pyproject.toml` e committa.
+2. `make rilascia VERSIONE=x.y.z`: controlla versione, albero pulito, `.pubblico` su `main`, release non ancora esistente; poi `make pubblica`.
+3. `git -C .pubblico push origin main`.
+4. `make rilascia-pacchetti VERSIONE=x.y.z`: lancia `build.yml` sulla CI del repo pubblico e la aspetta, scarica l'exe, costruisce il dmg con `make release` e lo prova come lo apre l'utente (monta, copia, `codesign --verify`, `prova_pacchetto.py`), controlla le impronte. Tutto in `dist/rilascio-x.y.z/`. Bardloop installata dev'essere chiusa.
+5. Il comando `gh release create vx.y.z … --latest` stampato alla fine.
+
+**Prova dell'aggiornamento automatico** (Mac, dopo `make release`): `make prova-aggiornamento` copia l'app in `dist/prova-aggiornamento/`, serve in locale una release finta `v9.9.9` con il dmg, avvia l'app senza audio con `LETTORE_AGGIORNAMENTI_URL` verso quel server, chiede l'aggiornamento all'API e controlla sostituzione del bundle, firma e riapertura; poi chiude l'app riaperta. Bardloop installata dev'essere chiusa.
 - **Pd** viene da `BARDLOOP_PD_DIR`, una cartella con `bin/pd` (o `bin/pd.exe`) e `LICENSE.txt`: `packaging/prepara_pd.py {windows,macos,linux} CARTELLA` la prepara (Pd 0.56-5, impronte fissate; su Linux lo compila senza JACK). In locale su Mac basta Pd in `/Applications`.
 - **Prova di avvio**: `uv run python scripts/prova_pacchetto.py dist/Bardloop.app` (o l'`.exe`, o l'AppImage) avvia il pacchetto senza audio, con libreria e dati temporanei, e controlla server, motore, Pd del pacchetto, interfaccia e versione.
 - **Icone**: `packaging/Bardloop.ico` e `Bardloop.png` si rigenerano con `uv run --with playwright python scripts/crea_icone_portabili.py`.

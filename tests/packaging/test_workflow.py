@@ -20,13 +20,6 @@ def test_workflow_names_the_windows_package_and_writes_the_checksums() -> None:
     assert "pacchetti.py checksum" in text or "make release" in text
 
 
-def test_release_job_checks_the_downloaded_files_against_the_expected_list() -> None:
-    text = WORKFLOW.read_text()
-
-    assert "release_files" in text
-    assert "sha256sum --check" in text
-
-
 def test_public_rules_carry_the_workflow_to_the_public_repo() -> None:
     rules = (PROJECT_DIR / "packaging" / "pubblico.txt").read_text().splitlines()
     rules = [r for r in rules if r.strip() and not r.startswith("#")]
@@ -36,12 +29,12 @@ def test_public_rules_carry_the_workflow_to_the_public_repo() -> None:
     assert chosen == [".github/workflows/build.yml"]
 
 
-def test_workflow_file_is_valid_yaml_with_the_expected_triggers() -> None:
+def test_workflow_starts_only_by_hand() -> None:
+    # lo lancia make rilascia con gh workflow run: niente build da push o da tag
     workflow = yaml.safe_load(WORKFLOW.read_text())
     triggers = workflow[True]  # YAML legge «on» come booleano
 
-    assert "workflow_dispatch" in triggers
-    assert triggers["push"]["tags"] == ["v*"]
+    assert set(triggers) == {"workflow_dispatch"}
 
 
 def test_workflow_matrix_builds_only_windows_for_now() -> None:
@@ -66,12 +59,10 @@ def test_workflow_pins_every_action_to_a_commit() -> None:
     assert [u for u in uses if not re.fullmatch(r"[\w./-]+@[0-9a-f]{40}", u)] == []
 
 
-def test_workflow_publishes_a_draft_release_only_from_tags_with_write_permission() -> None:
+def test_workflow_only_builds_and_never_writes_to_the_repo() -> None:
+    # la release la crea make rilascia dal Mac, con exe e dmg già provati
     workflow = yaml.safe_load(WORKFLOW.read_text())
-    release = workflow["jobs"]["release"]
 
-    assert release["permissions"] == {"contents": "write"}
-    assert "startsWith(github.ref, 'refs/tags/v')" in release["if"]
-    assert "--draft" in WORKFLOW.read_text()
-    # le build non scrivono mai sul repo
+    assert list(workflow["jobs"]) == ["build"]
     assert workflow["permissions"] == {"contents": "read"}
+    assert "refs/tags" not in WORKFLOW.read_text()
