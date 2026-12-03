@@ -18,11 +18,14 @@ import os
 import re
 import struct
 import subprocess
+import sys
 import wave
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PurePath
 
 import pytest
+
+from lettore.engine import winproc
 
 PROJECT_DIR = Path(__file__).resolve().parents[2]
 # LETTORE_ENGINE_DIR punta i test a una copia del motore (prove di mutazione)
@@ -49,6 +52,18 @@ def require_pd() -> str:
     if pd is None:
         pytest.skip("Pd vanilla non installato (brew install --cask pd)")
     return pd
+
+
+def process_is_gone(pid: int) -> bool:
+    """Il processo non esiste più. Mai `os.kill(pid, 0)` su Windows: con un PID che non c'è dà
+    `OSError` (WinError 87), non `ProcessLookupError`, e con uno che c'è lo termina."""
+    if sys.platform == "win32":
+        return winproc.process_info(pid) is None
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return True
+    return False
 
 
 def write_position_wav(path: Path, frames: int, rate: int) -> None:
@@ -175,6 +190,15 @@ def parse_events(stderr: str) -> list[Event]:
     return events
 
 
+def _pd_path(value: object) -> str:
+    """Percorso (o comando che ne contiene) nella forma di Pd: «/» anche su Windows.
+
+    In una patch `\\` è un escape e Pd lo toglie: «C:\\Users\\x» arriva come «C:Usersx».
+    """
+    text = value.as_posix() if isinstance(value, PurePath) else str(value)
+    return text.replace("\\", "/")
+
+
 def harness(commands: list[tuple[float, str]], stop_ms: int, out_wav: Path, rate: int) -> str:
     """Patch di prova: ogni comando (testo FUDI senza `;`) parte al suo tempo in ms.
 
@@ -183,7 +207,7 @@ def harness(commands: list[tuple[float, str]], stop_ms: int, out_wav: Path, rate
     size = stop_ms * rate // 1000
     lines = [
         "#N canvas 0 0 700 500 12;",
-        f"#X declare -path {ENGINE_DIR};",
+        f"#X declare -path {_pd_path(ENGINE_DIR)};",
         "#X obj 10 10 motore;",  # 0
         "#X obj 10 60 tabwrite~ rec-L;",  # 1
         "#X obj 150 60 tabwrite~ rec-R;",  # 2
@@ -222,11 +246,11 @@ def harness(commands: list[tuple[float, str]], stop_ms: int, out_wav: Path, rate
         n = len(lines) - 2  # le righe canvas e declare non sono oggetti
         lines.append(f"#X obj 500 {100 + n * 10} delay {delay_ms};")
         if command:
-            lines.append(f"#X msg 500 {120 + n * 10} \\; motore-comando {command};")
+            lines.append(f"#X msg 500 {120 + n * 10} \\; motore-comando {_pd_path(command)};")
         else:
             lines.append(
-                f"#X msg 500 {120 + n * 10} write -bytes 4 -rate {rate} {out_wav} rec-L rec-R"
-                " \\; pd quit;"
+                f"#X msg 500 {120 + n * 10} write -bytes 4 -rate {rate} "
+                f"{_pd_path(out_wav)} rec-L rec-R \\; pd quit;"
             )
             conns.append((n + 1, 0, 5, 0))
         conns += [(7, 0, n, 0), (n, 0, n + 1, 0)]
@@ -245,7 +269,7 @@ def render(
     pd = require_pd()
     out_wav = tmp_path / "out.wav"
     patch = tmp_path / "harness.pd"
-    patch.write_text(harness(commands, stop_ms, out_wav, rate))
+    patch.write_text(harness(commands, stop_ms, out_wav, rate), newline="\n")
     result = subprocess.run(
         [pd, "-nogui", "-noaudio", "-batch", "-stderr", "-r", str(rate), str(patch)],
         capture_output=True,

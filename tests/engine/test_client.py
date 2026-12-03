@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import os
 import socket
 import sys
 from collections.abc import Awaitable, Callable
@@ -20,7 +19,7 @@ from lettore.engine.process import (
     output_index,
 )
 from lettore.engine.protocol import Event, Load, Loaded, Ping, Play, Pong, Position
-from tests.engine.pdharness import require_pd
+from tests.engine.pdharness import process_is_gone, require_pd
 from tests.engine.test_motore_tempo_reale import free_port
 
 
@@ -57,8 +56,7 @@ def test_engine_start_ping_and_stop_leaves_no_process() -> None:
             await engine.stop()
         assert engine.pid is None
         assert pid is not None
-        with pytest.raises(ProcessLookupError):
-            os.kill(pid, 0)
+        assert process_is_gone(pid)
 
     run(scenario)
 
@@ -230,6 +228,8 @@ def test_list_devices_asks_the_real_pd() -> None:
     require_pd()
     listing = list_devices(EngineConfig().resolve_pd())
 
+    if "no audio output devices found" in listing:
+        pytest.skip("la macchina non ha schede audio (runner di CI): Pd non elenca uscite")
     assert "audio output devices:" in listing
 
 

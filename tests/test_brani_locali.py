@@ -9,9 +9,10 @@ from tests.brani_locali import read_local_tracks
 
 def test_local_tracks_resolve_relative_to_the_library_and_keep_names(tmp_path: Path) -> None:
     config = tmp_path / "brani-locali.toml"
+    elsewhere = tmp_path / "altrove" / "due.mp3"  # assoluto anche su Windows («/x» non lo è)
     config.write_text(
         '[a]\npercorso = "Album/01 - Uno.mp3"\ntitolo = "Uno"\nartista = "Qualcuno"\n'
-        '[b]\npercorso = "/altrove/due.mp3"\n'
+        f'[b]\npercorso = "{elsewhere.as_posix()}"\n'
     )
 
     tracks = read_local_tracks(config, tmp_path / "audio")
@@ -19,7 +20,7 @@ def test_local_tracks_resolve_relative_to_the_library_and_keep_names(tmp_path: P
     assert tracks["a"].path == tmp_path / "audio" / "Album/01 - Uno.mp3"
     assert tracks["a"].relative == "Album/01 - Uno.mp3"
     assert (tracks["a"].title, tracks["a"].artist) == ("Uno", "Qualcuno")
-    assert tracks["b"].path == Path("/altrove/due.mp3")
+    assert tracks["b"].path == elsewhere
     assert (tracks["b"].title, tracks["b"].artist) == ("", "")
 
 

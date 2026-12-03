@@ -200,7 +200,16 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
 
-server = HTTPServer(("127.0.0.1", 0), Handler)
+class Server(HTTPServer):
+    def server_bind(self):
+        # come HTTPServer, ma senza socket.getfqdn(): sul Mac di GitHub la ricerca DNS
+        # inversa di 127.0.0.1 blocca l'avvio per più di 20 s
+        import socketserver
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = "127.0.0.1", self.server_address[1]
+
+
+server = Server(("127.0.0.1", 0), Handler)
 if port_file := os.environ.get("BARDLOOP_PORT_FILE"):
     Path(port_file).write_text(str(server.server_port))
 server.serve_forever()

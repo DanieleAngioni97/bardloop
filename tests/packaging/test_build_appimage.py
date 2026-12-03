@@ -3,6 +3,7 @@ from __future__ import annotations
 import os
 import re
 import stat
+import sys
 from pathlib import Path
 
 import build_appimage
@@ -38,6 +39,10 @@ def test_desktop_entry_is_a_valid_launcher() -> None:
     assert "Categories=AudioVideo;Audio;Player;" in entry
 
 
+@pytest.mark.skipif(
+    sys.platform == "win32",
+    reason="l'AppImage è solo Linux e su Windows non ci sono i bit di esecuzione",
+)
 def test_build_appdir_has_apprun_desktop_icon_and_the_app(tmp_path: Path) -> None:
     icon = tmp_path / "icona.png"
     icon.write_bytes(b"\x89PNG")

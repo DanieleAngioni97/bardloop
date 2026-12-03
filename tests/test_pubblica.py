@@ -96,7 +96,7 @@ def test_public_gitignore_drops_none_of_the_published_files(tmp_path: Path) -> N
     `soundboard/`, che prendeva anche frontend/src/components/soundboard)."""
     import subprocess
 
-    from scripts.pubblica import RULES, ROOT, committed_files, read_rules
+    from scripts.pubblica import ROOT, RULES, committed_files, read_rules
 
     published = sorted(committed_files(read_rules(RULES)))
     subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)

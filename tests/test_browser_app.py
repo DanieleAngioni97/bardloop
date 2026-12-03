@@ -212,6 +212,7 @@ def test_instance_file_exists_while_running_and_is_removed_at_exit(instance_file
     assert not instance_file.exists()
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="su Windows i permessi 0o600 non esistono")
 def test_instance_file_is_private_to_the_user(instance_file: Path) -> None:
     modes: list[int] = []
 
@@ -396,6 +397,8 @@ def test_problems_are_shown_through_a_local_http_page_not_a_file(
 
 def pretend_platform(monkeypatch: pytest.MonkeyPatch, platform: str) -> None:
     """Finge un sistema; su «Windows» il lock usa un `msvcrt` finto che concede sempre."""
+    if platform != "win32" and sys.platform == "win32":
+        pytest.skip("il lock di Linux e macOS usa fcntl, che su Windows non c'è")
     monkeypatch.setattr(sys, "platform", platform)
     if platform == "win32":
         fake = types.SimpleNamespace(LK_NBLCK=2, LK_UNLCK=0, locking=lambda fd, mode, n: None)

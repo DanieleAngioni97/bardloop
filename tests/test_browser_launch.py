@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import os
 import subprocess
 import urllib.request
 from typing import Any
@@ -61,18 +62,19 @@ def test_appimage_variables_are_removed() -> None:
 
 
 def test_appimage_entries_are_taken_out_of_the_search_paths_but_the_rest_stays() -> None:
+    sep = os.pathsep  # «:» su Linux e macOS, «;» su Windows
     env = {
         "APPDIR": APPDIR,
-        "LD_LIBRARY_PATH": f"{APPDIR}/usr/lib:/mie/lib",
-        "PATH": f"{APPDIR}/usr/bin:/usr/bin:/bin",
-        "XDG_DATA_DIRS": f"{APPDIR}/usr/share:/usr/share",
+        "LD_LIBRARY_PATH": f"{APPDIR}/usr/lib{sep}/mie/lib",
+        "PATH": f"{APPDIR}/usr/bin{sep}/usr/bin{sep}/bin",
+        "XDG_DATA_DIRS": f"{APPDIR}/usr/share{sep}/usr/share",
     }
 
     cleaned = clean_env(env, frozen=False)
 
     assert cleaned == {
         "LD_LIBRARY_PATH": "/mie/lib",
-        "PATH": "/usr/bin:/bin",
+        "PATH": f"/usr/bin{sep}/bin",
         "XDG_DATA_DIRS": "/usr/share",
     }
 

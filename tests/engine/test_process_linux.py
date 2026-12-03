@@ -409,6 +409,8 @@ def start_with_audio(
 
     monkeypatch.setattr(asyncio, "create_subprocess_exec", spawn)
     monkeypatch.setattr(process_module, "list_devices", fake_listing)
+    # il prctl vero non c'entra con la riga di comando, e `ctypes.CDLL(None)` su Windows non esiste
+    monkeypatch.setattr(process_module, "die_with_parent", lambda: {})
     pd = tmp_path / "pd"
     pd.write_text("")
     engine = EngineProcess(EngineConfig(pd_path=pd))

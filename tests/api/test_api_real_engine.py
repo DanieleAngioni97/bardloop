@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import os
 import time
 from collections.abc import Callable
 from dataclasses import replace
@@ -15,7 +14,7 @@ from fastapi.testclient import TestClient
 from lettore.api.app import create_app
 from lettore.config import Paths
 from tests.api.conftest import write_wav
-from tests.engine.pdharness import require_pd
+from tests.engine.pdharness import process_is_gone, require_pd
 from tests.engine.test_motore_tempo_reale import free_port
 
 
@@ -41,8 +40,7 @@ def test_app_plays_a_track_with_real_engine_and_stops_pd(
         pid = app.state.service.engine.pid
         assert pid is not None
 
-    with pytest.raises(ProcessLookupError):
-        os.kill(pid, 0)
+    assert process_is_gone(pid)
 
 
 @pytest.mark.parametrize("cache_name", ["cache", "Lettore Adattivo, è; $1"])
