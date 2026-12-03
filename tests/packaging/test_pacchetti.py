@@ -59,7 +59,8 @@ def test_write_checksum_uses_the_sha256sum_format_with_the_bare_name(tmp_path: P
 
     assert written == tmp_path / "Bardloop-mac-arm64.dmg.sha256"
     digest = hashlib.sha256(b"bardloop").hexdigest()
-    assert written.read_text() == f"{digest}  Bardloop-mac-arm64.dmg\n"
+    # in byte: su Windows read_text nasconderebbe un «\r\n», che sha256sum --check rifiuta
+    assert written.read_bytes() == f"{digest}  Bardloop-mac-arm64.dmg\n".encode()
 
 
 def test_makefile_release_builds_the_architecture_named_dmg() -> None:

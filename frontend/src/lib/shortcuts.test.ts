@@ -25,7 +25,7 @@ describe('shortcutFor', () => {
   })
 
   it('le frecce del lettore compaiono in Impostazioni', () => {
-    const comandi = ELENCO_SCORCIATOIE.filter((s) => s.dove === 'Lettore, brano adaptive').map((s) => s.comando)
+    const comandi = ELENCO_SCORCIATOIE.filter((s) => s.dove === 'Lettore ed editor, brano adaptive').map((s) => s.comando)
     expect(comandi).toEqual(['Freccia destra / sinistra', 'Maiuscolo + freccia destra / sinistra'])
   })
 
@@ -110,12 +110,20 @@ describe('comandoEditor', async () => {
     expect(tasto('N', { shift: true })).toBeNull()
     expect(tasto('ArrowUp', { alt: true })).toBe('sezione-prima')
     expect(tasto('ArrowDown', { alt: true })).toBe('sezione-dopo')
-    expect(tasto('ArrowLeft')).toBe('cursore-indietro')
-    expect(tasto('ArrowRight')).toBe('cursore-avanti')
-    expect(tasto('ArrowLeft', { shift: true })).toBe('battito-indietro')
-    expect(tasto('ArrowRight', { shift: true })).toBe('battito-avanti')
-    for (const k of ['Delete', 'Backspace', 'Enter', 'n', 'ArrowLeft']) expect(tasto(k, { scrivendo: true })).toBeNull()
+    expect(tasto('ArrowLeft', { alt: true })).toBe('cursore-indietro')
+    expect(tasto('ArrowRight', { alt: true })).toBe('cursore-avanti')
+    expect(tasto('ArrowLeft', { alt: true, shift: true })).toBe('battito-indietro')
+    expect(tasto('ArrowRight', { alt: true, shift: true })).toBe('battito-avanti')
+    for (const k of ['Delete', 'Backspace', 'Enter', 'n']) expect(tasto(k, { scrivendo: true })).toBeNull()
     expect(tasto('ArrowUp', { alt: true, scrivendo: true })).toBeNull()
+    expect(tasto('ArrowLeft', { alt: true, scrivendo: true })).toBeNull()
+  })
+
+  it('frecce di lato senza Alt restano il cambio di sezione del lettore', () => {
+    expect(tasto('ArrowLeft')).toBeNull()
+    expect(tasto('ArrowRight')).toBeNull()
+    expect(tasto('ArrowLeft', { shift: true })).toBeNull()
+    expect(tasto('ArrowRight', { shift: true })).toBeNull()
   })
 
   it('? apre e chiude il pannello delle scorciatoie', () => {

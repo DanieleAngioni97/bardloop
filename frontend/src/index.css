@@ -1185,38 +1185,73 @@ button.icona.tonda {
   text-overflow: ellipsis;
 }
 
-/* La mappa del brano in miniatura: box uguali, conta l'ordine delle sezioni, non la durata. */
+/* Un brano con scheda ha una seconda riga, i box delle sezioni: la cella del titolo occupa le due
+   righe (subgrid) e le altre celle restano centrate su titolo e artista, come nei brani senza scheda. */
+.elenco-brani .riga.con-sezioni {
+  grid-template-rows: auto auto;
+  row-gap: 0.4rem;
+  padding-bottom: 0.55rem;
+}
+
+.elenco-brani .riga.con-sezioni > [role='cell'] {
+  grid-row: 1;
+}
+
+.elenco-brani .riga.con-sezioni > .titolo-cella {
+  grid-row: 1 / span 2;
+  display: grid;
+  grid-template-rows: subgrid;
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: 0.4rem;
+}
+
+.elenco-brani.con-album .riga.con-sezioni > .titolo-cella {
+  grid-template-columns: auto minmax(0, 1fr);
+}
+
+/* La mappa del brano in miniatura: box uguali, conta l'ordine delle sezioni, non la durata.
+   Allineati al titolo, vanno a capo quando non ci stanno: tutti cliccabili, mai oltre la colonna. */
 .anteprima-sezioni {
-  display: flex;
-  flex-shrink: 0;
-  gap: 2px;
+  grid-row: 2;
+  grid-column: -2;
+  display: grid;
+  /* box più grandi dove c'è spazio, mai sotto 3,25rem: si colpiscono al volo */
+  grid-template-columns: repeat(auto-fill, minmax(clamp(3.25rem, 9%, 5rem), 1fr));
+  gap: 4px;
 }
 
 .anteprima-sezioni .box {
-  width: 4.1rem;
-  padding: 0 0.25rem;
-  border: 1px solid var(--linea-forte);
-  border-radius: 2px;
-  background: var(--notte);
+  min-width: 0;
+  height: 1.6rem;
+  padding: 0 0.45rem;
+  border: 1px solid var(--linea);
+  border-radius: var(--raggio);
+  background: var(--asfalto);
   color: var(--tenue);
   font-family: var(--insegna);
-  font-size: 0.68rem;
+  font-size: 0.75rem;
   font-weight: 600;
-  line-height: 1.1rem;
+  text-align: left;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
+/* la riga sotto il mouse prende il colore dei box: questi salgono di un tono per restare tasti */
 .riga:hover .anteprima-sezioni .box:not(.corrente, .in-attesa) {
-  border-color: var(--ciano-scuro);
+  border-color: var(--linea-forte);
+  background: var(--asfalto-alto);
   color: var(--testo);
+}
+
+.riga .anteprima-sezioni .box:not(.corrente, .in-attesa):hover {
+  border-color: var(--tenue);
 }
 
 .anteprima-sezioni .box.corrente {
   border-color: var(--ciano);
   color: var(--ciano);
-  background: color-mix(in srgb, var(--ciano) 14%, var(--notte));
+  background: var(--ciano-scuro);
 }
 
 .anteprima-sezioni .box.in-attesa {

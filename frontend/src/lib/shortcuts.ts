@@ -39,12 +39,12 @@ export const ELENCO_SCORCIATOIE: VoceScorciatoia[] = [
   {
     comando: 'Freccia destra / sinistra',
     descrizione: 'Sezione dopo o prima, alla fine del giro di loop',
-    dove: 'Lettore, brano adaptive',
+    dove: 'Lettore ed editor, brano adaptive',
   },
   {
     comando: 'Maiuscolo + freccia destra / sinistra',
     descrizione: 'Sezione dopo o prima, al prossimo giro di battute',
-    dove: 'Lettore, brano adaptive',
+    dove: 'Lettore ed editor, brano adaptive',
   },
   { comando: 'Doppio clic', descrizione: 'Suona il brano', dove: 'Elenco dei brani' },
   { comando: 'Esc', descrizione: 'Chiude il menu del brano', dove: 'Elenco dei brani' },
@@ -63,8 +63,8 @@ export const ELENCO_SCORCIATOIE: VoceScorciatoia[] = [
   { comando: 'Canc', descrizione: 'Elimina la sezione selezionata', dove: 'Editor della scheda' },
   { comando: 'Invio o doppio clic sul nome', descrizione: 'Rinomina la sezione selezionata sull\'onda', dove: 'Editor della scheda' },
   { comando: 'Alt + freccia su / giù', descrizione: 'Seleziona la sezione prima o dopo', dove: 'Editor della scheda' },
-  { comando: 'Freccia sinistra / destra', descrizione: 'Cursore alla battuta prima o dopo', dove: 'Editor della scheda' },
-  { comando: 'Maiuscolo + freccia sinistra / destra', descrizione: 'Cursore al battito prima o dopo', dove: 'Editor della scheda' },
+  { comando: 'Alt + freccia sinistra / destra', descrizione: 'Cursore alla battuta prima o dopo', dove: 'Editor della scheda' },
+  { comando: 'Alt + Maiuscolo + freccia sinistra / destra', descrizione: 'Cursore al battito prima o dopo', dove: 'Editor della scheda' },
   { comando: 'Punto / virgola', descrizione: 'Cursore al punto sospetto dopo o prima', dove: 'Editor della scheda' },
   { comando: 'Trascina su un punto vuoto', descrizione: 'Seleziona un tratto, da analizzare da solo', dove: 'Editor della scheda' },
   { comando: '?', descrizione: 'Mostra o nasconde le scorciatoie dell\'editor', dove: 'Editor della scheda' },
@@ -119,14 +119,15 @@ export function comandoEditor(tasto: Tasto & { shift: boolean }): ComandoEditor 
     return null
   }
   if (tasto.scrivendo || tasto.ctrl || tasto.meta) return null
+  // con Alt: le frecce di lato muovono il cursore; senza, cambiano sezione come nel lettore
   if (tasto.alt) {
     if (tasto.key === 'ArrowUp') return 'sezione-prima'
     if (tasto.key === 'ArrowDown') return 'sezione-dopo'
+    if (tasto.key === 'ArrowLeft') return tasto.shift ? 'battito-indietro' : 'cursore-indietro'
+    if (tasto.key === 'ArrowRight') return tasto.shift ? 'battito-avanti' : 'cursore-avanti'
     return null
   }
   if (tasto.key === '?') return 'aiuto'
-  if (tasto.key === 'ArrowLeft') return tasto.shift ? 'battito-indietro' : 'cursore-indietro'
-  if (tasto.key === 'ArrowRight') return tasto.shift ? 'battito-avanti' : 'cursore-avanti'
   if (tasto.shift) return null
   if (tasto.key === 'Delete' || tasto.key === 'Backspace') return 'elimina-sezione'
   if (tasto.key === 'Enter') return 'rinomina-sezione'

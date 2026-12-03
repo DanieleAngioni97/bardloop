@@ -8,6 +8,7 @@ verifica che anche Pd si sia chiuso. Uso: `make prova-app` (screenshot in /tmp/p
 
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import os
@@ -122,17 +123,24 @@ def prova_scheda(pagina: Page, cartella: Path, adaptive: list[str]) -> Esito:
 
 
 def prova_anteprima(pagina: Page, cartella: Path, brani: list[dict]) -> Esito:
-    """Nella pagina Brani ogni brano con scheda mostra i box delle sezioni, larghi uguali."""
+    """Nella pagina Brani ogni brano con scheda mostra i box delle sezioni, larghi uguali e tutti
+    dentro la colonna Titolo, senza coprire l'album."""
     pagina.get_by_role("button", name="Brani", exact=True).click()
     pagina.locator(".elenco-brani .riga:not(.testa)").first.wait_for(timeout=ATTESA_S * 1000)
     pagina.screenshot(path=cartella / "anteprima.png")
     righe = pagina.evaluate(
-        """[...document.querySelectorAll('.elenco-brani .riga:not(.testa)')].map(r => ({
-            titolo: r.querySelector('.titolo-testo .titolo')?.firstChild?.textContent ?? '',
-            nomi: [...r.querySelectorAll('.anteprima-sezioni .box')].map(b => b.title),
-            larghezze: [...r.querySelectorAll('.anteprima-sezioni .box')].map(
-                b => Math.round(b.getBoundingClientRect().width)),
-        }))"""
+        """[...document.querySelectorAll('.elenco-brani .riga:not(.testa)')].map(r => {
+            const box = [...r.querySelectorAll('.anteprima-sezioni .box')]
+            const cella = r.querySelector('.titolo-cella').getBoundingClientRect()
+            const album = r.children[2].getBoundingClientRect()
+            return {
+                titolo: r.querySelector('.titolo-testo .titolo')?.firstChild?.textContent ?? '',
+                nomi: box.map(b => b.title),
+                larghezze: box.map(b => b.getBoundingClientRect().width),
+                destra: Math.max(0, ...box.map(b => b.getBoundingClientRect().right)),
+                limite: album.width > 0 ? Math.min(cella.right, album.left) : cella.right,
+            }
+        })"""
     )
     # due brani possono avere lo stesso titolo (un doppione nella libreria Musica): basta che una
     # delle righe con quel titolo abbia le sezioni attese
@@ -148,8 +156,13 @@ def prova_anteprima(pagina: Page, cartella: Path, brani: list[dict]) -> Esito:
         elif riga is None:
             trovate = [r["nomi"] for r in omonime]
             errori.append(f"{b['titolo']}: {trovate} invece di {b['sezioni']}")
-        elif len(set(riga["larghezze"])) > 1:
+        elif riga["larghezze"] and max(riga["larghezze"]) - min(riga["larghezze"]) > 1:
             errori.append(f"{b['titolo']}: larghezze diverse {riga['larghezze']}")
+        elif riga["destra"] > riga["limite"] + 0.5:
+            errori.append(
+                f"{b['titolo']}: box fino a {riga['destra']:.0f} px, oltre la colonna Titolo "
+                f"({riga['limite']:.0f} px)"
+            )
     con_box = sum(1 for r in righe if r["nomi"])
     attesi = sum(1 for b in brani if b["sezioni"])
     if con_box != attesi:
@@ -789,7 +802,7 @@ def prova_salva(pagina: Page, cartella: Path, titolo: str) -> Esito:
 
 def prova_sezioni_onda(pagina: Page, cartella: Path, base: str, brano: dict) -> Esito:
     """Dalla tastiera sull'onda: N crea una sezione al cursore, Invio la rinomina sul posto,
-    Canc la elimina, la freccia destra sposta il cursore di una battuta; la prova non salva."""
+    Canc la elimina, Alt+freccia destra sposta il cursore di una battuta; la prova non salva."""
     titolo = brano["titolo"]
     scheda = leggi(f"{base}/api/schede/{brano['id']}")
     inizi = [s["inizio_s"] for s in scheda["sezioni"]] + [scheda["fine_s"]]  # type: ignore[index]
@@ -808,9 +821,9 @@ def prova_sezioni_onda(pagina: Page, cartella: Path, base: str, brano: dict) -> 
         pagina.mouse.click(x, piano["y"] + piano["height"] / 3)
         cursore = pagina.locator(".lettura-cursore")
         lettura = cursore.inner_text()
-        pagina.keyboard.press("ArrowRight")
+        pagina.keyboard.press("Alt+ArrowRight")
         dopo_freccia = cursore.inner_text()
-        pagina.keyboard.press("ArrowLeft")
+        pagina.keyboard.press("Alt+ArrowLeft")
         pagina.keyboard.press("n")
         nomi.nth(prima).wait_for(timeout=ATTESA_S * 1000)
         pagina.keyboard.press("Enter")
@@ -828,6 +841,7 @@ def prova_sezioni_onda(pagina: Page, cartella: Path, base: str, brano: dict) -> 
         pagina.wait_for_timeout(500)
         muto_cambiato = leggi(f"{base}/api/lettore")["muto"]  # type: ignore[index]
         pagina.keyboard.press("m")
+        frecce = _frecce_nell_editor(pagina, brano)
     except (PlaywrightTimeout, AssertionError) as exc:
         pagina.screenshot(path=cartella / "sezioni-onda.png")
         return ("sezioni sull'onda", False, f"{titolo}: {exc}")
@@ -840,8 +854,10 @@ def prova_sezioni_onda(pagina: Page, cartella: Path, base: str, brano: dict) -> 
         return (
             "sezioni sull'onda",
             False,
-            f"{titolo}: la freccia non sposta il cursore ({lettura})",
+            f"{titolo}: Alt+freccia non sposta il cursore ({lettura})",
         )
+    if frecce:
+        return ("sezioni sull'onda", False, f"{titolo}: {frecce}")
     if "PROVA" not in nomi_dopo or len(nomi_dopo) != prima + 1 or rimaste != prima:
         return (
             "sezioni sull'onda",
@@ -849,6 +865,37 @@ def prova_sezioni_onda(pagina: Page, cartella: Path, base: str, brano: dict) -> 
             f"{titolo}: {prima} sezioni, poi {nomi_dopo}, dopo Canc {rimaste}",
         )
     return ("sezioni sull'onda", True, f"{titolo}: N, Invio, Canc e frecce sull'onda")
+
+
+def _frecce_nell_editor(pagina: Page, brano: dict) -> str | None:
+    """Con l'editor aperto e il brano che suona in adaptive, Maiuscolo+freccia cambia sezione
+    come nel lettore. Rimette la modalità di prima: le prove dopo la danno per scontata.
+    Restituisce il problema, o None."""
+    imposta_modalita = (
+        "m => fetch('/api/lettore/modalita', {method: 'POST', headers: "
+        "{'Content-Type': 'application/json'}, body: JSON.stringify({modalita: m})})"
+    )
+    prima = pagina.evaluate("fetch('/api/lettore').then(r => r.json()).then(s => s.modalita)")
+    pagina.evaluate(imposta_modalita, "adaptive")
+    pagina.evaluate(
+        "id => fetch('/api/lettore/suona-brano', {method: 'POST', headers: "
+        "{'Content-Type': 'application/json'}, body: JSON.stringify({id})})",
+        brano["id"],
+    )
+    suona = aspetta_stato(pagina, "s.trasporto === 'suona' && s.sezione !== null")
+    if not suona:
+        return "il brano non arriva a «suona» con l'editor aperto"
+    da, quante = suona["sezione"], len(suona["sezioni"])
+    tasto = "Shift+ArrowRight" if da + 1 < quante else "Shift+ArrowLeft"
+    pagina.evaluate("document.activeElement?.blur()")
+    pagina.keyboard.press(tasto)
+    cambia = aspetta_stato(pagina, f"s.in_attesa != null || s.sezione !== {da}")
+    pagina.get_by_role("button", name="Pausa").click()
+    pagina.evaluate(imposta_modalita, prima)
+    aspetta_stato(pagina, f"s.modalita === {prima!r}")
+    if not cambia:
+        return f"{tasto} nell'editor non cambia sezione (da {da})"
+    return None
 
 
 def prova_aiuto(pagina: Page, cartella: Path, titolo: str) -> Esito:
@@ -941,10 +988,24 @@ def prova_evidenziazioni(pagina: Page, cartella: Path, base: str, brani: list[di
         if esito is None and not aspetta_stato(pagina, "s.trasporto === 'suona'"):
             esito = ("evidenziazioni", False, f"{brano['titolo']} non arriva a «suona»")
         azione("posizione", {"secondi": t})
-        righe_suona.first.wait_for(timeout=ATTESA_S * 1000)
+        # prima il lettore deve arrivare alla sezione: la riga di INTRO c'è già da prima del salto
+        arrivato = aspetta_stato(pagina, "s.sezione === 1")
+        atteso = sezioni[1]["nome"]
+        with contextlib.suppress(PlaywrightTimeout):
+            pagina.wait_for_function(
+                "n => document.querySelector("
+                "'.sezioni-editor tr.suona [aria-label=\"Nome della sezione\"]')?.value === n",
+                arg=atteso,
+                timeout=ATTESA_S * 1000,
+            )
         nome = righe_suona.get_by_label("Nome della sezione").input_value()
-        if esito is None and nome != sezioni[1]["nome"]:
-            esito = ("evidenziazioni", False, f"a {t:.1f} s suona {nome}, non {sezioni[1]['nome']}")
+        if esito is None and nome != atteso:
+            stato = arrivato or leggi(f"{base}/api/lettore")
+            esito = (
+                "evidenziazioni",
+                False,
+                f"a {t:.1f} s suona {nome}, non {atteso}; {riassunto(stato)}",
+            )
         pagina.locator(".sezioni-editor tbody tr").first.click(position={"x": 5, "y": 5})
         scelta = pagina.locator(".sezioni-editor tr.scelta")
         if esito is None and (scelta.count() != 1 or righe_suona.count() != 1):

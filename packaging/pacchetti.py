@@ -53,7 +53,8 @@ def write_checksum(path: Path) -> Path:
         while chunk := file.read(1 << 20):
             digest.update(chunk)
     written = path.with_name(checksum_name(path.name))
-    written.write_text(f"{digest.hexdigest()}  {path.name}\n")
+    # «\n» anche su Windows: con «\r\n» sha256sum --check non trova il file
+    written.write_text(f"{digest.hexdigest()}  {path.name}\n", newline="\n")
     return written
 
 

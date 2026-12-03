@@ -40,11 +40,12 @@ export function ElencoBrani({ brani, conAlbum = false, playlist }: Props) {
       </div>
       {brani.map((b, i) => {
         const corrente = b.id === branoCorrente
+        const conSezioni = b.sezioni.length > 0
         return (
           <div
             key={`${b.id}-${i}`}
             role="row"
-            className={`riga ${corrente ? 'corrente' : ''}`}
+            className={`riga ${corrente ? 'corrente' : ''} ${conSezioni ? 'con-sezioni' : ''}`}
             onDoubleClick={() => suonaDa(i)}
             onContextMenu={(e) => {
               e.preventDefault()
@@ -64,7 +65,6 @@ export function ElencoBrani({ brani, conAlbum = false, playlist }: Props) {
               <span className="titolo-testo">
                 <span className="titolo">
                   <span className="titolo-nome">{b.titolo}</span>
-                  {b.sezioni.length > 0 && <AnteprimaSezioni brano={b} />}
                 </span>
                 {b.artista && (
                   <button className="link artista" onClick={() => vai({ tipo: 'artista', nome: b.artista })}>
@@ -72,6 +72,7 @@ export function ElencoBrani({ brani, conAlbum = false, playlist }: Props) {
                   </button>
                 )}
               </span>
+              {conSezioni && <AnteprimaSezioni brano={b} />}
             </span>
             {conAlbum && (
               <span role="cell">
@@ -113,7 +114,8 @@ export function ElencoBrani({ brani, conAlbum = false, playlist }: Props) {
   )
 }
 
-/** Cosa offre il brano in adaptive: un box per sezione, tutti larghi uguali, nell'ordine della scheda.
+/** Cosa offre il brano in adaptive: un box per sezione, tutti larghi uguali, nell'ordine della scheda,
+ *  su una riga propria sotto titolo e artista che va a capo: restano tutti nella colonna Titolo.
  *  Un clic passa a quella sezione: alla battuta, con dissolvenza dal brano che suona. */
 function AnteprimaSezioni({ brano }: { brano: Brano }) {
   const { azione, ascolto } = useComandi()
