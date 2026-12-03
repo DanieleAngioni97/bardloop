@@ -1,0 +1,30 @@
+# Modello di tests/brani-locali.toml (ignorato da git): i brani veri su cui alcuni test
+# misurano analisi, motore e libreria. Copialo, scrivi i percorsi dei tuoi file e i loro tag.
+# Percorso relativo = dentro audio/; assoluto o con ~ = dove vuoi.
+# Senza un brano, i suoi test si saltano. Valori attesi dei test: docs/brani.md.
+
+[a]  # 108 BPM, prima battuta a 2,095 s, tre stati che cambiano sulle battute
+percorso = "Album/cd2/04 - Brano A.mp3"
+titolo = "Brano A"
+artista = "Autore"
+
+[b]  # 140 BPM, prima battuta a 0,013 s
+percorso = "Album/cd1/08 - Brano B.mp3"
+titolo = "Brano B"
+artista = "Autore"
+
+[c]  # nessuna griglia, confini non tondi
+percorso = "Album/cd1/17 - Brano C.mp3"
+titolo = "Brano C"
+
+[d]
+percorso = "Album/cd1/14 - Brano D.mp3"
+titolo = "Brano D"
+
+[e]  # cambio di tempo da 180 a 188 BPM verso 45 s, coda con tempo incerto
+percorso = "~/Music/Brano E.mp3"
+titolo = "Brano E"
+
+[f]  # cambio di tempo da 110 a 116 BPM verso 78 s
+percorso = "~/Music/Brano F.mp3"
+titolo = "Brano F"

@@ -1,0 +1,22 @@
+# Percorsi copiati nel repo pubblico da scripts/pubblica.py (solo file committati).
+# Una cartella finisce con «/»; «!» davanti esclude. Tutto il resto resta privato:
+# filo ariadne, CLAUDE.md, note di lavoro in docs/, schede, playlist, registro, prototipi.
+.python-version
+Brewfile
+LICENSE
+Makefile
+NOTICE
+README.md
+pyproject.toml
+uv.lock
+docs/guida/
+docs/sviluppo.md
+engine/
+frontend/
+packaging/
+scripts/
+src/
+tests/
+# strumenti dell'harness di Claude, non dell'app
+!scripts/promemoria_skill.py
+!tests/test_promemoria_skill.py

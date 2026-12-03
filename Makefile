@@ -1,0 +1,73 @@
+.PHONY: install start start-senza-audio finestra app installa prova-app pubblica dev-api dev-web test lint format check
+
+INTERFACCIA := frontend/dist/index.html
+SORGENTI_INTERFACCIA := $(shell find frontend/src frontend/public -type f) \
+	frontend/index.html frontend/package.json frontend/vite.config.ts $(wildcard frontend/tsconfig*.json)
+
+install:
+	brew bundle
+	uv sync
+	npm install --prefix frontend
+
+# l'interfaccia si ricompila solo se un suo file è cambiato
+$(INTERFACCIA): $(SORGENTI_INTERFACCIA)
+	npm run build --prefix frontend
+
+# avvia backend (e motore) su http://127.0.0.1:8766, da aprire nel browser
+start: $(INTERFACCIA)
+	uv run lettore
+
+# come start, ma il motore gira con -noaudio: per prove e screenshot, niente suoni
+start-senza-audio: $(INTERFACCIA)
+	LETTORE_MOTORE_SENZA_AUDIO=1 uv run lettore
+
+# il lettore nella sua finestra, dai sorgenti
+finestra: $(INTERFACCIA)
+	uv run lettore app
+
+# certificato personale (scripts/crea_certificato_firma.sh): firma uguale a ogni build,
+# così macOS ricorda i permessi; senza certificato resta la firma ad hoc di PyInstaller.
+# Vale anche il certificato col nome di prima: cambiarlo farebbe richiedere i permessi
+FIRMA ?= $(if $(shell security find-identity -p codesigning 2>/dev/null | grep '"Bardloop Firma"'),Bardloop Firma,Undertone Firma)
+
+# l'app per macOS in dist/Bardloop.app (da copiare in Applicazioni)
+app: $(INTERFACCIA)
+	uv run pyinstaller --noconfirm --distpath dist --workpath build packaging/lettore.spec
+	@if security find-identity -p codesigning | grep -q '"$(FIRMA)"'; then \
+		codesign --force --deep --sign "$(FIRMA)" dist/Bardloop.app; \
+	else \
+		echo "Certificato «$(FIRMA)» assente: firma ad hoc, macOS chiederà di nuovo i permessi"; \
+	fi
+
+# chiude l'app aperta, la ricostruisce e la sostituisce in Applicazioni (la vecchia nel Cestino)
+installa:
+	uv run python scripts/installa_app.py
+
+# apre l'app installata senza audio, controlla libreria, play, schede, doppio clic, sezioni e playlist, la richiude (screenshot in /tmp/prova-app)
+prova-app:
+	uv run --with playwright python scripts/prova_app_installata.py /tmp/prova-app
+
+# copia la parte pubblica in .pubblico/ (clone del repo pubblico) e la committa lì, se non
+# contiene nomi di brani; il push resta a mano. Solo controllo: make pubblica ARGS=--solo-controllo
+pubblica:
+	uv run python scripts/pubblica.py $(ARGS)
+
+dev-api:
+	uv run uvicorn --factory lettore.api.app:create_app --host 127.0.0.1 --port 8766 --reload
+
+dev-web:
+	npm run dev --prefix frontend
+
+test:
+	uv run pytest
+	npm test --prefix frontend
+
+lint:
+	uv run ruff format --check .
+	uv run ruff check .
+	npm run lint --prefix frontend
+
+format:
+	uv run ruff format .
+
+check: lint test

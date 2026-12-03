@@ -1,0 +1,283 @@
+import { useCallback, useEffect, useMemo, useRef, useState, type Ref } from 'react'
+import { api, type StatoLettore } from './api'
+import { ComandiContesto, useComandi, type Comandi } from './comandi'
+import { BarraAlta } from './components/BarraAlta'
+import {
+  PaginaAlbum,
+  PaginaAlbumTutti,
+  PaginaArtista,
+  PaginaArtisti,
+  PaginaBrani,
+  PaginaCerca,
+  PaginaPlaylist,
+  PaginaPreferiti,
+} from './components/libreria/Pagine'
+import { PlayerBar } from './components/PlayerBar'
+import { QueueView } from './components/QueueView'
+import { SettingsView } from './components/SettingsView'
+import { SheetEditor, type TastiEditor } from './components/SheetEditor'
+import { PaginaSoundboard } from './components/soundboard/PaginaSoundboard'
+import { PaginaSoundboardTutte } from './components/soundboard/PaginaSoundboardTutte'
+import { Sidebar } from './components/Sidebar'
+import { LibreriaProvider } from './libreria'
+import { useLibreria } from './libreria-contesto'
+import { avanti, indietro, inizio, vai, type Navigazione, type Pagina } from './lib/navigazione'
+import { segnaModifiche } from './lib/desktop'
+import { shortcutFor, staScrivendo } from './lib/shortcuts'
+import { SoundboardProvider, type TastiSoundboard } from './soundboard'
+import { usePlayer } from './usePlayer'
+
+const PASSO_VOLUME = 0.05
+const DURATA_AVVISO_MS = 4000
+
+function App() {
+  const { stato, collegato } = usePlayer()
+  const [navigazione, setNavigazione] = useState<Navigazione>(() => inizio({ tipo: 'album' }))
+  const [ricerca, setRicerca] = useState('')
+  const [editor, setEditor] = useState<string | null>(null)
+  const [sporco, setSporco] = useState(false)
+  const [avviso, setAvviso] = useState<string | null>(null)
+  const timer = useRef<number | undefined>(undefined)
+  const statoRef = useRef(stato)
+  const tastiSoundboard = useRef<TastiSoundboard>(() => false)
+  const tastiEditor = useRef<TastiEditor>(null)
+  useEffect(() => {
+    statoRef.current = stato
+  }, [stato])
+
+  const mostraAvviso = useCallback((testo: string) => {
+    window.clearTimeout(timer.current)
+    setAvviso(testo)
+    timer.current = window.setTimeout(() => setAvviso(null), DURATA_AVVISO_MS)
+  }, [])
+
+  // anche chiudendo la finestra dell'app desktop
+  useEffect(() => segnaModifiche(sporco), [sporco])
+
+  // R5.5: uscire dall'editor con modifiche non salvate chiede conferma
+  const lasciaEditor = useCallback(() => {
+    if (sporco && !window.confirm('La scheda ha modifiche non salvate. Uscire senza salvarle?')) return false
+    setEditor(null)
+    setSporco(false)
+    return true
+  }, [sporco])
+
+  const sposta = useCallback(
+    (cambia: (n: Navigazione) => Navigazione) => {
+      if (editor && !lasciaEditor()) return
+      setNavigazione(cambia)
+    },
+    [editor, lasciaEditor],
+  )
+
+  const azione = useCallback(
+    (nome: string, corpo: unknown = {}) => {
+      api.azione(nome, corpo).catch((e: Error) => mostraAvviso(e.message))
+    },
+    [mostraAvviso],
+  )
+
+  useEffect(() => {
+    const scrivendo = (e: KeyboardEvent) => {
+      const bersaglio = e.target as HTMLElement
+      return staScrivendo({
+        tag: bersaglio.tagName,
+        type: (bersaglio as HTMLInputElement).type ?? '',
+        editable: bersaglio.isContentEditable,
+      })
+    }
+    const premi = (e: KeyboardEvent) => {
+      // sulla pagina della soundboard i tasti dei riquadri vengono prima di quelli del lettore
+      // nell'editor della scheda i suoi tasti (annulla, salva…) vengono prima di quelli del lettore
+      if (tastiEditor.current?.(e) || tastiSoundboard.current(e)) {
+        e.preventDefault()
+        return
+      }
+      const scorciatoia = shortcutFor({
+        key: e.key,
+        scrivendo: scrivendo(e),
+        ctrl: e.ctrlKey,
+        meta: e.metaKey,
+        alt: e.altKey,
+        shift: e.shiftKey,
+      })
+      const s = statoRef.current
+      if (!scorciatoia || !s) return
+      e.preventDefault()
+      if (scorciatoia === 'play-pausa') azione(s.trasporto === 'suona' ? 'pausa' : 'play')
+      if (scorciatoia === 'muto') azione('muto', { muto: !s.muto })
+      if (scorciatoia === 'volume-su') azione('volume', { volume: Math.min(1, s.volume + PASSO_VOLUME) })
+      if (scorciatoia === 'volume-giu') azione('volume', { volume: Math.max(0, s.volume - PASSO_VOLUME) })
+      if (scorciatoia === 'sezione-successiva') azione('sezione-successiva')
+      if (scorciatoia === 'sezione-precedente') azione('sezione-precedente')
+      if (scorciatoia === 'sezione-successiva-fine') azione('sezione-successiva', { quando: 'fine' })
+      if (scorciatoia === 'sezione-precedente-fine') azione('sezione-precedente', { quando: 'fine' })
+      if (scorciatoia === 'brano-successivo') azione('successivo')
+    }
+    // lo spazio non deve "cliccare" il pulsante o la casella selezionati: il browser lo fa al rilascio
+    const rilascia = (e: KeyboardEvent) => {
+      if (e.key === ' ' && !scrivendo(e)) e.preventDefault()
+    }
+    window.addEventListener('keydown', premi, true)
+    window.addEventListener('keyup', rilascia, true)
+    return () => {
+      window.removeEventListener('keydown', premi, true)
+      window.removeEventListener('keyup', rilascia, true)
+    }
+  }, [azione])
+
+  if (!stato) {
+    return <main className="avvio">{collegato ? 'Carico il lettore…' : 'Mi collego al server…'}</main>
+  }
+
+  const comandi: Comandi = {
+    azione,
+    vai: (pagina: Pagina) => sposta((n) => vai(n, pagina)),
+    apriScheda: setEditor,
+    avviso: mostraAvviso,
+    branoCorrente: stato.brano?.id ?? null,
+    suona: stato.trasporto === 'suona',
+    ascolto: {
+      brano: stato.brano?.id ?? null,
+      sezione: stato.adaptive_attivo ? stato.sezione : null,
+      inAttesa: stato.in_attesa?.sezione ?? null,
+      passaggio: stato.passaggio,
+    },
+  }
+
+  const corrente = navigazione.pagine[navigazione.indice]
+  const paginaSoundboard = !editor && corrente.tipo === 'soundboard' ? corrente.id : null
+
+  return (
+    <LibreriaProvider avviso={mostraAvviso} pronta={stato.libreria_pronta}>
+      <ComandiContesto.Provider value={comandi}>
+        <SoundboardProvider
+          pagina={paginaSoundboard}
+          tasti={tastiSoundboard}
+          vista={stato.soundboard}
+          avviso={mostraAvviso}
+        >
+          <Corpo
+            stato={stato}
+            collegato={collegato}
+            navigazione={navigazione}
+            sposta={sposta}
+            ricerca={ricerca}
+            setRicerca={setRicerca}
+            editor={editor}
+            lasciaEditor={lasciaEditor}
+            setSporco={setSporco}
+            tastiEditor={tastiEditor}
+          />
+          <div className="avviso" role="status" aria-live="polite">
+            {avviso ?? stato.errore ?? ''}
+          </div>
+        </SoundboardProvider>
+      </ComandiContesto.Provider>
+    </LibreriaProvider>
+  )
+}
+
+type CorpoProps = {
+  stato: StatoLettore
+  collegato: boolean
+  navigazione: Navigazione
+  sposta: (cambia: (n: Navigazione) => Navigazione) => void
+  ricerca: string
+  setRicerca: (testo: string) => void
+  editor: string | null
+  lasciaEditor: () => boolean
+  setSporco: (sporco: boolean) => void
+  tastiEditor: Ref<TastiEditor>
+}
+
+function Pagina({ pagina, ricerca, stato }: { pagina: Pagina; ricerca: string; stato: StatoLettore }) {
+  switch (pagina.tipo) {
+    case 'album':
+      return <PaginaAlbumTutti />
+    case 'album-dettaglio':
+      return <PaginaAlbum id={pagina.id} />
+    case 'artisti':
+      return <PaginaArtisti />
+    case 'artista':
+      return <PaginaArtista nome={pagina.nome} />
+    case 'brani':
+      return <PaginaBrani />
+    case 'cerca':
+      return <PaginaCerca testo={ricerca} />
+    case 'preferiti':
+      return <PaginaPreferiti />
+    case 'playlist':
+      return <PaginaPlaylist id={pagina.id} />
+    case 'soundboard-tutte':
+      return <PaginaSoundboardTutte />
+    case 'soundboard':
+      return <PaginaSoundboard key={pagina.id} id={pagina.id} nuova={pagina.nuova} />
+    case 'coda':
+      return <QueueView stato={stato} />
+    case 'impostazioni':
+      return <SettingsView stato={stato} />
+  }
+}
+
+function Corpo({ stato, collegato, navigazione, sposta, ricerca, setRicerca, editor, lasciaEditor, setSporco, tastiEditor }: CorpoProps) {
+  const { aggiorna } = useLibreria()
+  const { azione, avviso } = useComandi()
+  const pagina = navigazione.pagine[navigazione.indice]
+  const contenuto = useRef<HTMLElement>(null)
+
+  // una pagina nuova parte dall'alto, come in un browser
+  useEffect(() => {
+    contenuto.current?.scrollTo(0, 0)
+  }, [pagina])
+
+  // dopo il salvataggio di una scheda il brano diventa "Adaptive" negli elenchi
+  const chiudiEditor = useMemo(
+    () => () => {
+      const chiuso = lasciaEditor()
+      if (chiuso) aggiorna()
+      return chiuso
+    },
+    [lasciaEditor, aggiorna],
+  )
+
+  return (
+    <div className="app">
+      <Sidebar pagina={editor ? null : pagina} inCoda={stato.coda.length} collegato={collegato} />
+      <main className="contenuto" ref={contenuto}>
+        <BarraAlta
+          indietro={navigazione.indice > 0 ? () => sposta(indietro) : null}
+          avanti={navigazione.indice < navigazione.pagine.length - 1 ? () => sposta(avanti) : null}
+          ricerca={ricerca}
+          cerca={(testo) => {
+            setRicerca(testo)
+            sposta((n) => vai(n, { tipo: 'cerca' }))
+          }}
+        />
+        {stato.motore.stato === 'errore' && (
+          <p className="banner errore">
+            Il motore audio non funziona: {stato.motore.messaggio}. Libreria e schede restano usabili; prova
+            "Riavvia motore" nelle Impostazioni.
+          </p>
+        )}
+        {editor ? (
+          <SheetEditor
+            key={editor}
+            branoId={editor}
+            stato={stato}
+            azione={azione}
+            avviso={avviso}
+            onSporco={setSporco}
+            tasti={tastiEditor}
+            onChiudi={chiudiEditor}
+          />
+        ) : (
+          <Pagina pagina={pagina} ricerca={ricerca} stato={stato} />
+        )}
+      </main>
+      <PlayerBar stato={stato} />
+    </div>
+  )
+}
+
+export default App

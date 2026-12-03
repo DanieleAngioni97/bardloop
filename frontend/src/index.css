@@ -1,0 +1,3314 @@
+/* Notte di città piovosa: base indaco, due neon con un significato ciascuno.
+   ciano = adesso (brano e sezione correnti), ambra = in attesa della battuta. */
+:root {
+  --notte: #12131f;
+  --asfalto: #1b1d2e;
+  --asfalto-alto: #23263a;
+  --linea: #2c2f47;
+  --linea-forte: #44486a;
+  --onda: #6c7196;
+  --testo: #e4e6f0;
+  --tenue: #8d91ad;
+  --ciano: #4fe3d6;
+  --ciano-scuro: #133a3d;
+  --ambra: #f2b33d;
+  --ambra-scuro: #3d2f12;
+  --errore: #ff6b81;
+  --raggio: 4px;
+
+  --corpo: 'Avenir Next', 'Avenir', system-ui, sans-serif;
+  --insegna: 'Avenir Next Condensed', 'Avenir Next', system-ui, sans-serif;
+
+  color-scheme: dark;
+  font-family: var(--corpo);
+  font-size: 15px;
+  line-height: 1.45;
+  background: var(--notte);
+  color: var(--testo);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
+
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  background: var(--asfalto-alto);
+  border: 1px solid var(--linea);
+  border-radius: var(--raggio);
+  padding: 0.35rem 0.75rem;
+  cursor: pointer;
+}
+
+button:hover:not(:disabled) {
+  border-color: var(--tenue);
+}
+
+button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+:focus-visible {
+  outline: 2px solid var(--ciano);
+  outline-offset: 2px;
+}
+
+input[type='search'],
+input[type='password'],
+input:not([type]),
+select {
+  background: var(--notte);
+  border: 1px solid var(--linea);
+  border-radius: var(--raggio);
+  padding: 0.35rem 0.6rem;
+}
+
+input[type='range'] {
+  accent-color: var(--ciano);
+}
+
+h1,
+h2 {
+  font-family: var(--insegna);
+  font-weight: 600;
+  margin: 0;
+}
+
+h1 {
+  font-size: 1.9rem;
+  letter-spacing: 0.01em;
+}
+
+h2 {
+  font-size: 1.25rem;
+}
+
+.num,
+.tempo {
+  font-variant-numeric: tabular-nums;
+}
+
+/* --- impaginazione ------------------------------------------------------------------- */
+
+.app {
+  display: grid;
+  grid-template-columns: 16rem 1fr;
+  grid-template-rows: 1fr auto;
+  grid-template-areas:
+    'sidebar contenuto'
+    'player player';
+  height: 100vh;
+}
+
+.avvio {
+  display: grid;
+  place-items: center;
+  height: 100vh;
+  color: var(--tenue);
+}
+
+.sidebar {
+  grid-area: sidebar;
+  background: var(--asfalto);
+  border-right: 1px solid var(--linea);
+  padding: 1.25rem 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  overflow-y: auto;
+}
+
+.sidebar ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.voce {
+  width: 100%;
+  text-align: left;
+  background: none;
+  border: none;
+  border-left: 3px solid transparent;
+  border-radius: 0;
+  padding: 0.5rem 0.75rem;
+  color: var(--tenue);
+  display: flex;
+  justify-content: space-between;
+}
+
+.voce:hover:not(:disabled) {
+  color: var(--testo);
+}
+
+.voce.attiva {
+  color: var(--testo);
+  border-left-color: var(--ciano);
+}
+
+.conta {
+  color: var(--tenue);
+  font-variant-numeric: tabular-nums;
+}
+
+.scollegato {
+  color: var(--errore);
+  font-size: 0.85rem;
+  padding: 0 0.5rem;
+}
+
+.contenuto {
+  grid-area: contenuto;
+  overflow-y: auto;
+  padding: 1.5rem 2rem 2rem;
+}
+
+.vista-testa {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 1.25rem;
+  flex-wrap: wrap;
+}
+
+.vista-testa h1,
+.vista-testa h2 {
+  margin-right: auto;
+}
+
+.vista-testa form {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.vuoto,
+.artista,
+.spiega,
+.messaggio {
+  color: var(--tenue);
+}
+
+.spiega {
+  max-width: 62ch;
+}
+
+.banner {
+  border: 1px solid var(--linea);
+  border-left: 3px solid var(--errore);
+  background: var(--asfalto);
+  padding: 0.6rem 0.9rem;
+  border-radius: var(--raggio);
+  margin: 0 0 1.25rem;
+}
+
+/* --- elenchi ------------------------------------------------------------------------- */
+
+
+
+
+
+.brani-playlist li.corrente .link {
+  color: var(--ciano);
+}
+
+
+
+.num {
+  text-align: right;
+}
+
+.link {
+  background: none;
+  border: none;
+  padding: 0;
+  text-align: left;
+}
+
+.link:hover:not(:disabled) {
+  text-decoration: underline;
+}
+
+.link.attiva {
+  color: var(--ciano);
+}
+
+
+
+
+
+.brani-playlist {
+  margin: 0;
+  padding-left: 1.5rem;
+}
+
+.brani-playlist li {
+  display: grid;
+  grid-template-columns: 1fr 12rem 4rem auto;
+  gap: 0.75rem;
+  align-items: center;
+  padding: 0.35rem 0;
+  border-bottom: 1px solid var(--asfalto-alto);
+}
+
+.pericolo:hover:not(:disabled) {
+  border-color: var(--errore);
+  color: var(--errore);
+}
+
+/* --- impostazioni: indice a sinistra, sezioni a destra, una griglia etichetta | valore | azione */
+
+.impostazioni {
+  display: grid;
+  grid-template-columns: 9rem minmax(0, 56rem);
+  gap: 2.5rem;
+  align-items: start;
+}
+
+.imp-indice {
+  position: sticky;
+  /* sotto la barra in alto, che resta ferma sopra la pagina (come .ispettore) */
+  top: 4.6rem;
+}
+
+.imp-indice ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.imp-indice a {
+  display: block;
+  padding: 0.35rem 0.6rem;
+  border-left: 2px solid var(--linea);
+  color: var(--tenue);
+  text-decoration: none;
+}
+
+.imp-indice a:hover,
+.imp-indice a:focus-visible {
+  border-left-color: var(--ciano);
+  color: var(--testo);
+}
+
+.imp-sezioni {
+  display: flex;
+  flex-direction: column;
+  gap: 2.5rem;
+}
+
+.imp-sezione {
+  padding: 1.5rem 1.75rem 1.75rem;
+  background: var(--asfalto);
+  border: 1px solid var(--linea);
+  border-radius: calc(var(--raggio) * 2);
+  scroll-margin-top: 4.6rem;
+}
+
+.imp-sezione h2 {
+  margin: 0 0 1.25rem;
+  font-family: var(--insegna);
+  font-size: 1.35rem;
+}
+
+.imp-gruppo + .imp-gruppo,
+.imp-griglia + .imp-gruppo {
+  margin-top: 1.75rem;
+}
+
+.imp-gruppo h3 {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin: 0 0 0.75rem;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+/* le stesse tre colonne in ogni sezione: le etichette si allineano su tutta la pagina */
+.imp-griglia {
+  display: grid;
+  grid-template-columns: 12rem minmax(0, 1fr) auto;
+}
+
+.imp-riga {
+  display: contents;
+}
+
+.imp-riga > div {
+  padding: 0.7rem 0;
+  border-top: 1px solid var(--linea);
+}
+
+.imp-riga:first-child > div {
+  border-top: none;
+  padding-top: 0;
+}
+
+/* niente spazio tra le colonne, che spezzerebbe le linee tra le righe: lo fa il padding */
+.imp-riga > .imp-etichetta {
+  padding-right: 1.5rem;
+  color: var(--tenue);
+}
+
+.imp-riga > .imp-valore {
+  min-width: 0;
+  padding-right: 1.5rem;
+}
+
+/* il tasto sale di quanto è alto il suo bordo, così il testo sta sulla riga di etichetta e valore */
+.imp-riga > .imp-azione {
+  text-align: right;
+  padding-top: 0.4rem;
+}
+
+.imp-riga:first-child > .imp-azione {
+  margin-top: -0.3rem;
+}
+
+.imp-nota {
+  margin: 0.4rem 0 0;
+  max-width: 62ch;
+  color: var(--tenue);
+  font-size: 0.9em;
+}
+
+.imp-sezione > .imp-nota {
+  margin-top: 1rem;
+}
+
+/* finestra stretta: l'indice va sopra, in riga; etichetta più stretta, valore e azione sotto */
+@media (max-width: 1100px) {
+  .impostazioni {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.25rem;
+  }
+
+  .imp-indice {
+    position: static;
+  }
+
+  .imp-indice ul {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+  }
+
+  .imp-indice a {
+    border-left: none;
+    border-bottom: 2px solid var(--linea);
+  }
+
+  .imp-indice a:hover,
+  .imp-indice a:focus-visible {
+    border-bottom-color: var(--ciano);
+  }
+
+  .imp-griglia {
+    grid-template-columns: 9rem minmax(0, 1fr) auto;
+  }
+
+  .imp-sezione {
+    scroll-margin-top: 4.6rem;
+    padding: 1.25rem;
+  }
+}
+
+.etichetta-stato {
+  display: inline-block;
+  padding: 0.1rem 0.55rem;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.etichetta-stato.ok {
+  color: var(--ciano);
+}
+
+.etichetta-stato.attesa {
+  color: var(--ambra);
+}
+
+.etichetta-stato.errore {
+  color: var(--errore);
+}
+
+.percorso {
+  overflow-wrap: anywhere;
+}
+
+kbd {
+  font: inherit;
+  font-size: 0.85rem;
+  padding: 0.1rem 0.45rem;
+  border: 1px solid var(--linea-forte);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+}
+
+.registro {
+  list-style: none;
+  margin: 0.6rem 0 0;
+  padding: 0;
+  max-height: 18rem;
+  overflow-y: auto;
+}
+
+.registro li {
+  display: grid;
+  grid-template-columns: 11rem 1fr auto;
+  gap: 1rem;
+  padding: 0.3rem 0;
+}
+
+/* --- barra del lettore --------------------------------------------------------------- */
+
+.player-bar {
+  grid-area: player;
+  background: var(--asfalto);
+  border-top: 1px solid var(--linea);
+  padding: 0.75rem 1.25rem 0.9rem;
+}
+
+.player-riga {
+  display: grid;
+  grid-template-columns: minmax(12rem, 1fr) minmax(20rem, 2fr) minmax(10rem, 1fr);
+  gap: 1.5rem;
+  align-items: center;
+}
+
+.brano-corrente,
+.brano-corrente-testi {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.brano-corrente-testi {
+  gap: 0.5rem;
+}
+
+.copertina-scheda {
+  flex: none;
+  cursor: pointer;
+}
+
+/* nella barra in basso il menu del brano si apre verso l'alto */
+.player-bar .menu:not(.al-puntatore) {
+  top: auto;
+  bottom: 100%;
+  right: auto;
+  left: 0;
+}
+
+.brano-corrente .testi {
+  display: grid;
+  min-width: 0;
+}
+
+.brano-corrente .titolo {
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.brano-corrente .artista {
+  font-size: 0.85rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.volume .modalita {
+  margin-right: 0.75rem;
+}
+
+/* selettore a due opzioni: la modalità in cui sei è piena, l'altra è solo testo */
+.modalita {
+  display: flex;
+  padding: 2px;
+  border: 1px solid var(--linea);
+  border-radius: var(--raggio);
+  background: var(--notte);
+}
+
+.modalita button {
+  border: none;
+  background: none;
+  color: var(--tenue);
+  padding: 0.25rem 0.65rem;
+  font-size: 0.85rem;
+}
+
+.modalita button:hover:not(:disabled) {
+  color: var(--testo);
+}
+
+.modalita button.attiva {
+  background: var(--ciano-scuro);
+  color: var(--ciano);
+  cursor: default;
+}
+
+.volume .attiva {
+  border-color: var(--ciano);
+  color: var(--ciano);
+}
+
+.trasporto {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.pulsanti {
+  display: flex;
+  justify-content: center;
+  gap: 0.5rem;
+}
+
+.pulsanti .play {
+  width: 2.6rem;
+  height: 2.6rem;
+  border-radius: 50%;
+  background: var(--testo);
+  color: var(--notte);
+  border: none;
+  font-size: 0.95rem;
+}
+
+/* in caricamento il pulsante diventa la tessera del logo, con l'onda che scorre */
+.pulsanti .play.in-caricamento {
+  display: grid;
+  place-items: center;
+  background: var(--asfalto-alto);
+  opacity: 1;
+}
+
+.barra-posizione {
+  display: grid;
+  grid-template-columns: 4.5rem 1fr 4.5rem;
+  gap: 0.75rem;
+  align-items: center;
+}
+
+.barra-posizione .tempo {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--tenue);
+  text-align: center;
+}
+
+button.tempo:hover {
+  color: var(--testo);
+}
+
+.volume {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.volume input {
+  width: 8rem;
+}
+
+.volume .muto {
+  display: grid;
+  place-items: center;
+}
+
+.volume .muto.attiva {
+  color: var(--ambra);
+}
+
+/* La mappa del brano: l'elemento forte dell'interfaccia. Ogni sezione è larga quanto dura;
+   la pre-sezione è la parte tratteggiata a sinistra; la testina mostra dove siamo. */
+.sezioni {
+  margin-bottom: 0.75rem;
+}
+
+.striscia {
+  display: flex;
+  gap: 3px;
+  height: 3.1rem;
+}
+
+.sezione {
+  position: relative;
+  flex-basis: 0;
+  min-width: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.25rem;
+  padding: 0.35rem 0.5rem;
+  border-radius: 2px;
+  border: 1px solid var(--linea);
+  background:
+    repeating-linear-gradient(-45deg, var(--linea) 0 2px, transparent 2px 7px) left / var(--pre) 100%
+      no-repeat,
+    var(--notte);
+  color: var(--tenue);
+  overflow: hidden;
+}
+
+.sezione .nome {
+  font-family: var(--insegna);
+  font-weight: 600;
+  font-size: 1rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sezione .tipo {
+  font-size: 0.85rem;
+}
+
+.sezione.corrente {
+  border-color: var(--ciano);
+  color: var(--testo);
+  background:
+    repeating-linear-gradient(-45deg, var(--ciano-scuro) 0 2px, transparent 2px 7px) left / var(--pre)
+      100% no-repeat,
+    color-mix(in srgb, var(--ciano) 14%, var(--notte));
+  box-shadow: 0 0 12px color-mix(in srgb, var(--ciano) 35%, transparent);
+}
+
+.sezione.corrente .nome {
+  color: var(--ciano);
+}
+
+.sezione.in-attesa {
+  border-color: var(--ambra);
+  color: var(--ambra);
+  animation: attesa 1s ease-in-out infinite alternate;
+}
+
+.sezione.vuota {
+  border-style: dashed;
+}
+
+.testina {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--testo);
+  pointer-events: none;
+}
+
+.stato-attesa {
+  min-height: 1.3rem;
+  margin: 0.3rem 0 0;
+  color: var(--ambra);
+  font-size: 0.9rem;
+}
+
+@keyframes attesa {
+  from {
+    background-color: var(--notte);
+  }
+  to {
+    background-color: var(--ambra-scuro);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sezione.in-attesa {
+    animation: none;
+    background-color: var(--ambra-scuro);
+  }
+}
+
+.avviso {
+  position: fixed;
+  right: 1.25rem;
+  bottom: 9rem;
+  max-width: 28rem;
+  pointer-events: none;
+}
+
+.avviso:not(:empty) {
+  background: var(--asfalto-alto);
+  border: 1px solid var(--linea);
+  border-radius: var(--raggio);
+  padding: 0.6rem 0.9rem;
+}
+
+/* --- libreria come le app di streaming --------------------------------------------- */
+
+.raccolte {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  border-top: 1px solid var(--linea);
+  padding-top: 1rem;
+}
+
+.raccolte-testa {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 0.5rem 0.5rem;
+}
+
+.raccolte-testa h2 {
+  font-family: var(--corpo);
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--tenue);
+}
+
+.raccolta {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  text-align: left;
+  background: none;
+  border: none;
+  padding: 0.35rem 0.5rem;
+}
+
+.raccolta:hover:not(:disabled) {
+  background: var(--asfalto-alto);
+}
+
+.raccolta.attiva {
+  background: var(--asfalto-alto);
+}
+
+.raccolta.attiva .nome {
+  color: var(--ciano);
+}
+
+.raccolta > span:last-child,
+.scheda-album .apri {
+  display: grid;
+  min-width: 0;
+}
+
+.raccolta .nome,
+.scheda-album .nome {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.raccolta .sotto,
+.scheda-album .sotto {
+  font-size: 0.8rem;
+  color: var(--tenue);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* playlist della barra: "⋯" a destra, visibile al passaggio come nelle righe dei brani */
+.con-menu {
+  display: flex;
+  align-items: center;
+}
+
+.con-menu > .raccolta {
+  flex: 1;
+  min-width: 0;
+}
+
+/* lo sfondo copre anche il "⋯", e resta mentre la tendina è aperta */
+.con-menu:hover,
+.con-menu:has(> .raccolta.attiva),
+.con-menu:has([aria-expanded='true']) {
+  background: var(--asfalto-alto);
+}
+
+.con-menu > .raccolta:hover:not(:disabled),
+.con-menu > .raccolta.attiva {
+  background: none;
+}
+
+.con-menu .menu-azioni > .icona {
+  opacity: 0;
+  font-size: 1.1rem;
+}
+
+.con-menu:hover .menu-azioni > .icona,
+.con-menu .menu-azioni > .icona:focus-visible,
+.con-menu .menu-azioni > .icona[aria-expanded='true'] {
+  opacity: 1;
+}
+
+.nome-in-modifica {
+  flex: 1;
+  min-width: 0;
+}
+
+.nome-in-modifica input {
+  width: 100%;
+}
+
+.in-fondo {
+  border-top: 1px solid var(--linea);
+  padding-top: 0.75rem !important;
+}
+
+.barra-alta {
+  position: sticky;
+  top: -1.5rem;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: -1.5rem -2rem 1.25rem;
+  padding: 0.9rem 2rem;
+  background: color-mix(in srgb, var(--notte) 88%, transparent);
+  backdrop-filter: blur(8px);
+}
+
+.barra-alta .ricerca {
+  margin-left: 0.75rem;
+  width: min(24rem, 100%);
+  border-radius: 999px;
+  padding: 0.45rem 1rem;
+}
+
+button.icona {
+  background: none;
+  border: none;
+  padding: 0.25rem 0.45rem;
+  color: var(--tenue);
+  line-height: 1;
+}
+
+button.icona:hover:not(:disabled) {
+  color: var(--testo);
+}
+
+button.icona.tonda {
+  width: 2rem;
+  height: 2rem;
+  border-radius: 50%;
+  background: var(--asfalto);
+  font-size: 1.3rem;
+}
+
+/* copertine: quadrate e con angoli appena smussati; gli artisti sono tondi */
+.copertina {
+  display: block;
+  aspect-ratio: 1;
+  width: 100%;
+  object-fit: cover;
+  border-radius: var(--raggio);
+  background: var(--asfalto-alto);
+}
+
+.copertina.vuota {
+  display: grid;
+  place-items: center;
+  font-family: var(--insegna);
+  font-size: 2.5rem;
+  color: var(--onda);
+}
+
+.copertina.mini {
+  width: 2.5rem;
+  height: 2.5rem;
+  flex: none;
+  font-size: 1rem;
+}
+
+.copertina.piccola {
+  width: 3.5rem;
+  height: 3.5rem;
+  flex: none;
+  font-size: 1.3rem;
+}
+
+.copertina.grande {
+  width: 13rem;
+  height: 13rem;
+  flex: none;
+  box-shadow: 0 1rem 2.5rem rgb(0 0 0 / 0.45);
+  font-size: 5rem;
+}
+
+.copertina.tonda {
+  border-radius: 50%;
+}
+
+.copertina.mosaico {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  overflow: hidden;
+}
+
+.copertina.mosaico .copertina {
+  border-radius: 0;
+}
+
+.copertina.preferiti {
+  display: grid;
+  place-items: center;
+  background: linear-gradient(135deg, var(--ciano-scuro), #2a2f6b);
+  color: var(--ciano);
+}
+
+.griglia {
+  list-style: none;
+  margin: 0 0 2rem;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr));
+  gap: 1.25rem 1rem;
+}
+
+.scheda-album {
+  position: relative;
+}
+
+.scheda-album .apri {
+  width: 100%;
+  gap: 0.2rem;
+  text-align: left;
+  background: none;
+  border: none;
+  padding: 0.6rem;
+  border-radius: calc(var(--raggio) * 2);
+}
+
+.scheda-album .apri:hover {
+  background: var(--asfalto);
+}
+
+.scheda-album .copertina {
+  margin-bottom: 0.45rem;
+}
+
+.scheda-album.artista .apri {
+  text-align: center;
+}
+
+.play-grande {
+  width: 3.25rem;
+  height: 3.25rem;
+  border-radius: 50%;
+  border: none;
+  background: var(--ciano);
+  color: var(--notte);
+  font-size: 1.2rem;
+  padding: 0;
+}
+
+.play-grande:hover:not(:disabled) {
+  transform: scale(1.05);
+}
+
+.play-grande.sovrapposto {
+  position: absolute;
+  right: 1.1rem;
+  top: calc(100% - 7.25rem);
+  width: 2.75rem;
+  height: 2.75rem;
+  font-size: 1rem;
+  opacity: 0;
+  box-shadow: 0 0.5rem 1rem rgb(0 0 0 / 0.4);
+  transition: opacity 0.15s;
+}
+
+.scheda-album:hover .play-grande.sovrapposto,
+.play-grande.sovrapposto:focus-visible {
+  opacity: 1;
+}
+
+/* intestazione: il colore della copertina sfuma nella notte, come un'insegna sull'asfalto */
+.intestazione {
+  --tinta: var(--asfalto-alto);
+  margin: -1.25rem -2rem 1.5rem;
+  padding: 2.5rem 2rem 1.25rem;
+  background: linear-gradient(180deg, var(--tinta) 0%, color-mix(in srgb, var(--tinta) 35%, var(--notte)) 70%, var(--notte) 100%);
+  transition: background 0.4s;
+}
+
+.intestazione-corpo {
+  display: flex;
+  align-items: flex-end;
+  gap: 1.5rem;
+}
+
+.intestazione-testo {
+  min-width: 0;
+}
+
+.intestazione .tipo {
+  margin: 0 0 0.3rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.intestazione h1 {
+  font-size: clamp(2.5rem, 6vw, 4.75rem);
+  line-height: 1;
+  letter-spacing: -0.01em;
+  margin-bottom: 0.75rem;
+  overflow-wrap: anywhere;
+}
+
+.intestazione h1.lungo {
+  font-size: clamp(2rem, 4vw, 3rem);
+}
+
+.intestazione .dettagli {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.9rem;
+  color: color-mix(in srgb, var(--testo) 80%, transparent);
+  font-size: 0.9rem;
+}
+
+.link.forte {
+  font-weight: 600;
+  color: var(--testo);
+}
+
+.intestazione-azioni {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-top: 1.5rem;
+}
+
+.intestazione-azioni form {
+  display: flex;
+}
+
+.sezione-titolo {
+  margin: 1.75rem 0 0.75rem;
+}
+
+/* elenco dei brani: numero (play al passaggio), titolo e artista, album, cuore, durata, menu */
+.elenco-brani {
+  display: grid;
+}
+
+.elenco-brani .riga {
+  display: grid;
+  grid-template-columns: 2.5rem minmax(0, 1fr) 2.5rem 4rem 2.5rem;
+  gap: 0.75rem;
+  align-items: center;
+  padding: 0.35rem 0.5rem;
+  border-radius: var(--raggio);
+}
+
+.elenco-brani.con-album .riga {
+  grid-template-columns: 2.5rem minmax(0, 1.4fr) minmax(0, 1fr) 2.5rem 4rem 2.5rem;
+}
+
+.elenco-brani .riga.testa {
+  color: var(--tenue);
+  font-size: 0.85rem;
+  border-bottom: 1px solid var(--linea);
+  border-radius: 0;
+  margin-bottom: 0.4rem;
+}
+
+.elenco-brani .riga:not(.testa):hover,
+.elenco-brani .riga:focus-within {
+  background: var(--asfalto);
+}
+
+.elenco-brani .posizione {
+  position: relative;
+  text-align: center;
+  color: var(--tenue);
+}
+
+.suona-riga {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+}
+
+.riga:hover .suona-riga,
+.suona-riga:focus-visible {
+  opacity: 1;
+  color: var(--testo) !important;
+}
+
+.riga:hover .numero {
+  visibility: hidden;
+}
+
+.titolo-cella {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.titolo-testo {
+  display: grid;
+  min-width: 0;
+}
+
+.titolo-testo .titolo {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-width: 0;
+}
+
+.titolo-nome {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* La mappa del brano in miniatura: box uguali, conta l'ordine delle sezioni, non la durata. */
+.anteprima-sezioni {
+  display: flex;
+  flex-shrink: 0;
+  gap: 2px;
+}
+
+.anteprima-sezioni .box {
+  width: 4.1rem;
+  padding: 0 0.25rem;
+  border: 1px solid var(--linea-forte);
+  border-radius: 2px;
+  background: var(--notte);
+  color: var(--tenue);
+  font-family: var(--insegna);
+  font-size: 0.68rem;
+  font-weight: 600;
+  line-height: 1.1rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.riga:hover .anteprima-sezioni .box:not(.corrente, .in-attesa) {
+  border-color: var(--ciano-scuro);
+  color: var(--testo);
+}
+
+.anteprima-sezioni .box.corrente {
+  border-color: var(--ciano);
+  color: var(--ciano);
+  background: color-mix(in srgb, var(--ciano) 14%, var(--notte));
+}
+
+.anteprima-sezioni .box.in-attesa {
+  border-color: var(--ambra);
+  color: var(--ambra);
+  animation: attesa 1s ease-in-out infinite alternate;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .anteprima-sezioni .box.in-attesa {
+    animation: none;
+    background-color: var(--ambra-scuro);
+  }
+}
+
+.riga .link.artista {
+  font-size: 0.85rem;
+  justify-self: start;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.riga.corrente .titolo {
+  color: var(--ciano);
+}
+
+.cuore {
+  font-size: 1.05rem;
+}
+
+.riga .cuore:not(.attivo) {
+  opacity: 0;
+}
+
+.riga:hover .cuore,
+.riga .cuore:focus-visible {
+  opacity: 1;
+}
+
+button.icona.cuore.attivo {
+  color: var(--ciano);
+}
+
+/* tre barre che salgono e scendono: il brano che suona adesso */
+.equalizzatore {
+  display: inline-block;
+  width: 0.9rem;
+  height: 0.8rem;
+  background: linear-gradient(var(--ciano), var(--ciano)) 0 100% / 3px 60% no-repeat,
+    linear-gradient(var(--ciano), var(--ciano)) 50% 100% / 3px 100% no-repeat,
+    linear-gradient(var(--ciano), var(--ciano)) 100% 100% / 3px 40% no-repeat;
+  animation: equalizza 0.9s ease-in-out infinite alternate;
+}
+
+@keyframes equalizza {
+  to {
+    background-size: 3px 30%, 3px 50%, 3px 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .equalizzatore {
+    animation: none;
+  }
+}
+
+.menu-azioni {
+  position: relative;
+}
+
+.riga .menu-azioni > .icona {
+  opacity: 0;
+  font-size: 1.1rem;
+}
+
+.riga:hover .menu-azioni > .icona,
+.menu-azioni > .icona:focus-visible,
+.menu-azioni > .icona[aria-expanded='true'] {
+  opacity: 1;
+}
+
+.menu {
+  position: absolute;
+  right: 0;
+  top: 100%;
+  z-index: 20;
+  min-width: 15rem;
+  max-height: 60vh;
+  overflow-y: auto;
+  display: grid;
+  padding: 0.35rem;
+  background: var(--asfalto-alto);
+  border: 1px solid var(--linea-forte);
+  border-radius: calc(var(--raggio) * 1.5);
+  box-shadow: 0 0.75rem 2rem rgb(0 0 0 / 0.5);
+}
+
+/* dal tasto destro: si apre dove punta il mouse */
+.menu.al-puntatore {
+  position: fixed;
+  right: auto;
+}
+
+.menu button {
+  background: none;
+  border: none;
+  text-align: left;
+  padding: 0.45rem 0.65rem;
+}
+
+.menu button:hover:not(:disabled) {
+  background: var(--linea);
+}
+
+.menu hr {
+  width: 100%;
+  border: none;
+  border-top: 1px solid var(--linea);
+  margin: 0.3rem 0;
+}
+
+.menu-gruppo {
+  margin: 0.2rem 0.65rem;
+  font-size: 0.8rem;
+  color: var(--tenue);
+}
+
+@media (max-width: 760px) {
+  .app {
+    grid-template-columns: 1fr;
+    grid-template-areas:
+      'sidebar'
+      'contenuto'
+      'player';
+    grid-template-rows: auto 1fr auto;
+  }
+
+  .sidebar {
+    flex-direction: row;
+    align-items: center;
+    padding: 0.5rem;
+    border-right: none;
+    border-bottom: 1px solid var(--linea);
+  }
+
+  .sidebar ul {
+    display: flex;
+  }
+
+  .player-riga {
+    grid-template-columns: 1fr;
+  }
+
+  .contenuto {
+    padding: 1rem;
+  }
+
+  .raccolte {
+    display: none;
+  }
+
+  .intestazione-corpo {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .elenco-brani.con-album .riga {
+    grid-template-columns: 2.5rem minmax(0, 1fr) 2.5rem 4rem 2.5rem;
+  }
+
+  .elenco-brani.con-album .riga > :nth-child(3) {
+    display: none;
+  }
+}
+
+/* --- editor della scheda: la forma d'onda è il piano di lavoro ------------------------- */
+
+.editor-titolo {
+  margin-right: auto;
+}
+
+.editor-titolo p {
+  margin: 0.1rem 0 0;
+}
+
+.non-salvata {
+  color: var(--ambra);
+  margin-left: 0.6rem;
+}
+
+/* un punto, non una barra: il segnale resta visibile senza spostare l'editor (Q12) */
+.non-salvata::before {
+  content: '';
+  display: inline-block;
+  width: 0.45rem;
+  height: 0.45rem;
+  border-radius: 50%;
+  background: var(--ambra);
+  margin-right: 0.35rem;
+  vertical-align: 0.1em;
+}
+
+.errori-scheda {
+  color: var(--errore);
+  margin: -0.5rem 0 1rem;
+}
+
+button.primario {
+  background: var(--ciano);
+  border-color: var(--ciano);
+  color: var(--notte);
+  font-weight: 600;
+}
+
+.lavoro {
+  color: var(--tenue);
+}
+
+/* attesa: l'onda del logo scorre di una lunghezza d'onda per giro, senza salti */
+.onda-attesa {
+  display: inline-flex;
+}
+
+.onda-attesa svg {
+  width: 1.6rem;
+  height: auto;
+}
+
+.onda-attesa.grande svg {
+  width: 4.5rem;
+}
+
+.onda-attesa .cresta {
+  animation: onda-scorre 1.1s linear infinite;
+}
+
+@keyframes onda-scorre {
+  to {
+    transform: translateX(28px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .onda-attesa .cresta {
+    animation: none;
+  }
+}
+
+/* durante l'analisi il pulsante tiene la sua larghezza e mostra l'onda */
+button.in-analisi:disabled {
+  display: inline-grid;
+  place-items: center;
+  min-width: 5.5rem;
+  opacity: 1;
+}
+
+.attesa-centrata {
+  display: grid;
+  place-items: center;
+  min-height: 50vh;
+}
+
+/* comandi sopra l'onda: gruppi a pillola, un argomento ciascuno (griglia, dissolvenze, zoom) */
+.comandi-editor {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  margin-bottom: 0.4rem;
+}
+
+.gruppo {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.4rem;
+  padding: 0.2rem 0.45rem;
+  background: var(--asfalto);
+  border: 1px solid var(--linea);
+  border-radius: 999px;
+  color: var(--tenue);
+}
+
+.gruppo.zoom {
+  margin-left: auto;
+  gap: 0.15rem;
+}
+
+/* un numero con la sua unità accanto, senza le frecce native */
+.campo {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  color: var(--tenue);
+  font-size: 0.85rem;
+}
+
+.campo input[type='number'] {
+  width: 5.2rem;
+  background: var(--notte);
+  border: 1px solid var(--linea);
+  border-radius: var(--raggio);
+  padding: 0.25rem 0.45rem;
+  font-size: 0.95rem;
+  color: var(--testo);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  appearance: textfield;
+}
+
+.campo.stretto input[type='number'] {
+  width: 2.8rem;
+}
+
+.campo input[type='number']::-webkit-inner-spin-button,
+.campo input[type='number']::-webkit-outer-spin-button {
+  appearance: none;
+  margin: 0;
+}
+
+.campo input[type='number']:hover {
+  border-color: var(--linea-forte);
+}
+
+/* interruttore: la casella nativa ridisegnata come levetta; acceso = ciano */
+.interruttore {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: middle;
+  gap: 0.45rem;
+  color: var(--testo);
+  cursor: pointer;
+}
+
+.interruttore input {
+  appearance: none;
+  flex: none;
+  position: relative;
+  width: 2.1rem;
+  height: 1.2rem;
+  margin: 0;
+  border-radius: 999px;
+  background: var(--linea);
+  border: 1px solid var(--linea-forte);
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+}
+
+.interruttore input::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: calc(1.2rem - 6px);
+  height: calc(1.2rem - 6px);
+  border-radius: 50%;
+  background: var(--tenue);
+  transition: transform 0.15s, background 0.15s;
+}
+
+.interruttore input:checked {
+  background: var(--ciano-scuro);
+  border-color: var(--ciano);
+}
+
+.interruttore input:checked::after {
+  transform: translateX(0.9rem);
+  background: var(--ciano);
+}
+
+.interruttore input:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* pulsanti solo icona: tondi, il nome sta in aria-label e nel suggerimento */
+button.icona {
+  display: inline-grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  border-radius: 50%;
+  background: transparent;
+  border-color: transparent;
+  color: var(--tenue);
+}
+
+button.icona:hover:not(:disabled) {
+  background: var(--asfalto-alto);
+  border-color: var(--linea);
+  color: var(--testo);
+}
+
+button.icona[aria-pressed='true'] {
+  color: var(--ciano);
+  background: var(--ciano-scuro);
+}
+
+button.icona.pericolo:hover:not(:disabled) {
+  color: var(--errore);
+}
+
+button.con-icona {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.onda-scorri {
+  overflow-x: auto;
+  border: 1px solid var(--linea);
+  border-radius: var(--raggio);
+  background: var(--notte);
+  padding-top: 1.6rem;
+}
+
+.onda-piano {
+  position: relative;
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.onda-piano canvas {
+  display: block;
+}
+
+.fascia-pre {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: repeating-linear-gradient(
+    -45deg,
+    color-mix(in srgb, var(--ciano) 22%, transparent) 0 2px,
+    transparent 2px 8px
+  );
+  border-left: 1px dashed var(--ciano);
+}
+
+.maniglia-pre {
+  position: absolute;
+  left: -6px;
+  bottom: 0;
+  width: 12px;
+  height: 18px;
+  background: var(--ciano-scuro);
+  border: 1px solid var(--ciano);
+  border-radius: 2px;
+  cursor: ew-resize;
+}
+
+/* Quattro linee che non si confondono, come in Reaper: segnaposti grigi (ciano se scelti),
+   cursore di modifica ambra tratteggiato, testina bianca con la punta. */
+.segnaposto {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--tenue);
+  cursor: ew-resize;
+}
+
+.segnaposto::before {
+  content: '';
+  position: absolute;
+  inset: 0 -6px;
+}
+
+.segnaposto .bandierina {
+  position: absolute;
+  top: -1.5rem;
+  left: 0;
+  white-space: nowrap;
+  font-family: var(--insegna);
+  font-weight: 600;
+  font-size: 0.85rem;
+  background: var(--asfalto-alto);
+  border: 1px solid var(--linea);
+  border-radius: 2px;
+  padding: 0 0.35rem;
+}
+
+.segnaposto.scelto {
+  background: var(--ambra);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--ambra) 50%, transparent);
+}
+
+.segnaposto .campo-bandierina {
+  width: 9rem;
+  color: var(--testo);
+  border-color: var(--ambra);
+  outline: none;
+  line-height: inherit;
+}
+
+.segnaposto.scelto .bandierina {
+  border-color: var(--ambra);
+  background: var(--ambra-scuro);
+}
+
+.segnaposto.suona .bandierina {
+  color: var(--ciano);
+}
+
+/* un triangolo di riproduzione davanti al nome della sezione che suona */
+.segnaposto.suona span.bandierina::before {
+  content: '';
+  display: inline-block;
+  border-left: 0.4rem solid var(--ciano);
+  border-top: 0.25rem solid transparent;
+  border-bottom: 0.25rem solid transparent;
+  margin-right: 0.3rem;
+}
+
+.segnaposto.fine {
+  background: var(--tenue);
+}
+
+.segnaposto.fine .bandierina {
+  left: auto;
+  right: 0;
+}
+
+.cursore {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 0;
+  border-left: 1px dashed var(--ambra);
+  pointer-events: none;
+}
+
+.testina-onda {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--testo);
+  pointer-events: none;
+}
+
+.testina-onda::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: -5px;
+  border: 6px solid transparent;
+  border-top-color: var(--testo);
+}
+
+/* barra di scorrimento sempre visibile (macOS la nasconde finché non si scorre).
+   Chrome ignora ::-webkit-scrollbar se c'è scrollbar-color: questa vale solo per gli altri. */
+@supports not selector(::-webkit-scrollbar) {
+  .onda-scorri {
+    scrollbar-color: var(--linea-forte) var(--asfalto);
+  }
+}
+
+.onda-scorri::-webkit-scrollbar {
+  height: 12px;
+}
+
+.onda-scorri::-webkit-scrollbar-track {
+  background: var(--asfalto);
+}
+
+.onda-scorri::-webkit-scrollbar-thumb {
+  background: var(--linea-forte);
+  border-radius: 6px;
+  border: 2px solid var(--asfalto);
+}
+
+.suggerimento {
+  color: var(--tenue);
+  font-size: 0.85rem;
+  margin: 0 0 0.6rem 0.6rem;
+}
+
+/* una griglia proposta è in attesa del tuo orecchio: ambra, come tutto ciò che aspetta */
+.suggerimento.proposta {
+  color: var(--ambra);
+}
+
+.cursore-azioni {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  margin: 0.6rem 0 1.25rem;
+}
+
+.lettura-cursore {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.6rem;
+  margin-right: 0.4rem;
+  padding: 0.2rem 0.7rem;
+  border: 1px dashed var(--ambra);
+  border-radius: var(--raggio);
+}
+
+.lettura-cursore .tempo {
+  color: var(--ambra);
+  font-variant-numeric: tabular-nums;
+}
+
+.sezioni-editor {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.sezioni-editor th {
+  text-align: left;
+  font-weight: 500;
+  font-size: 0.85rem;
+  color: var(--tenue);
+  border-bottom: 1px solid var(--linea);
+  padding: 0.4rem 0.5rem;
+}
+
+.sezioni-editor td {
+  padding: 0.35rem 0.5rem;
+  border-bottom: 1px solid var(--asfalto-alto);
+  vertical-align: middle;
+}
+
+.sezioni-editor tbody tr:hover td {
+  background: var(--asfalto);
+}
+
+/* due evidenziazioni (Q14): ambra = la sezione su cui lavori, ciano = quella che suona,
+   come nella barra del lettore; se coincidono si vedono tutte e due */
+.sezioni-editor tr.scelta td {
+  background: var(--asfalto-alto);
+}
+
+.sezioni-editor tr.scelta td:first-child {
+  box-shadow: inset 3px 0 0 var(--ambra);
+}
+
+.sezioni-editor tr.suona td:first-child {
+  box-shadow: inset 3px 0 0 var(--ciano);
+}
+
+.sezioni-editor tr.scelta.suona td:first-child {
+  box-shadow:
+    inset 3px 0 0 var(--ambra),
+    inset 6px 0 0 var(--ciano);
+}
+
+.sezioni-editor tr.suona input.nome {
+  color: var(--ciano);
+}
+
+.in-riproduzione {
+  display: inline-flex;
+  color: var(--ciano);
+  margin-right: 0.25rem;
+  vertical-align: middle;
+}
+
+/* il nome si legge come testo e diventa un campo solo quando lo tocchi */
+.sezioni-editor input.nome {
+  width: 11rem;
+  background: transparent;
+  border: 1px solid transparent;
+  font-family: var(--insegna);
+  font-weight: 600;
+  font-size: 1.05rem;
+  letter-spacing: 0.02em;
+}
+
+.sezioni-editor input.nome:hover {
+  border-color: var(--linea);
+}
+
+.sezioni-editor input.nome:focus {
+  background: var(--notte);
+  border-color: var(--linea-forte);
+}
+
+.sezioni-editor .battuta {
+  margin-left: 0.5rem;
+  color: var(--tenue);
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.sezioni-editor .pre {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+/* si ripete / prosegue: due scelte che si vedono entrambe, quella attiva in ciano */
+.segmenti {
+  display: inline-flex;
+  padding: 2px;
+  background: var(--notte);
+  border: 1px solid var(--linea);
+  border-radius: 999px;
+}
+
+.segmenti button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.2rem 0.7rem;
+  background: transparent;
+  border: 0;
+  border-radius: 999px;
+  color: var(--tenue);
+  font-size: 0.85rem;
+}
+
+.segmenti button:hover {
+  color: var(--testo);
+}
+
+.segmenti button[aria-checked='true'] {
+  background: var(--ciano-scuro);
+  color: var(--ciano);
+}
+
+.sezioni-editor .azioni {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.sezioni-editor .azioni > * + * {
+  margin-left: 0.2rem;
+}
+
+.sezioni-editor tr.fine td {
+  border-bottom: 0;
+}
+
+/* pannello «avanzate» di una sezione: chiuso di default, sotto la sua riga (Q22, Q23).
+   Il pulsante resta ciano quando la sezione ha una transizione o un giro suoi. */
+.sezioni-editor .avanzate-apri[aria-expanded='true'],
+.sezioni-editor .avanzate-apri.con-valori {
+  color: var(--ciano);
+}
+
+.sezioni-editor tr.avanzate td {
+  padding-top: 0.15rem;
+  padding-bottom: 0.6rem;
+}
+
+.avanzate-corpo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem 2rem;
+  padding-left: 0.5rem;
+}
+
+.avanzate-gruppo {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.avanzate-nome {
+  color: var(--tenue);
+  font-size: 0.85rem;
+}
+
+.nome-fine {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding-left: 0.45rem;
+  font-family: var(--insegna);
+  font-weight: 600;
+  color: var(--tenue);
+}
+
+.avviso-vuota {
+  margin-left: 0.5rem;
+  color: var(--ambra);
+  font-size: 0.85rem;
+}
+
+/* maniglia sotto la forma d'onda: si trascina su o giù per cambiarne l'altezza */
+.maniglia-altezza {
+  height: 10px;
+  margin-top: 2px;
+  cursor: ns-resize;
+  touch-action: none;
+  display: grid;
+  place-items: center;
+  border-radius: var(--raggio);
+}
+
+.maniglia-altezza::before {
+  content: '';
+  width: 2.5rem;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--linea-forte);
+}
+
+.maniglia-altezza:hover::before,
+.maniglia-altezza:focus-visible::before {
+  background: var(--ciano);
+}
+
+/* metronomo nella griglia: icona che accende, punta che apre volume e suono */
+.metronomo {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.metronomo button.icona.apri {
+  width: 1.2rem;
+  margin-left: -0.2rem;
+}
+
+.pannello-clic {
+  position: absolute;
+  top: calc(100% + 0.4rem);
+  right: 0;
+  z-index: 20;
+  display: grid;
+  gap: 0.6rem;
+  width: 14rem;
+  padding: 0.7rem;
+  background: var(--asfalto-alto);
+  border: 1px solid var(--linea-forte);
+  border-radius: calc(var(--raggio) * 1.5);
+  box-shadow: 0 0.75rem 2rem rgb(0 0 0 / 0.5);
+  color: var(--tenue);
+  font-size: 0.85rem;
+}
+
+.riga-pannello {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.suoni-clic {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  border: 1px solid var(--linea);
+  border-radius: var(--raggio);
+  overflow: hidden;
+}
+
+.suoni-clic button {
+  padding: 0.3rem 0;
+  border: none;
+  border-radius: 0;
+  background: var(--notte);
+  color: var(--tenue);
+  font-size: 0.85rem;
+}
+
+.suoni-clic button + button {
+  border-left: 1px solid var(--linea);
+}
+
+.suoni-clic button:hover {
+  color: var(--testo);
+}
+
+.suoni-clic button[aria-checked='true'] {
+  background: var(--ciano-scuro);
+  color: var(--ciano);
+}
+
+/* netto o sfumato al volo, accanto a Plain/Adaptive: ciano quando vale al posto delle schede */
+.dissolvenza-al-volo {
+  position: relative;
+}
+
+.dissolvenza-al-volo button.icona.forzata {
+  color: var(--ciano);
+  background: var(--ciano-scuro);
+}
+
+.menu.sopra {
+  top: auto;
+  bottom: calc(100% + 0.4rem);
+  min-width: 11rem;
+}
+
+.menu button[role='menuitemradio'] {
+  display: flex;
+  white-space: nowrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.menu button[aria-checked='true'] {
+  color: var(--ciano);
+}
+
+.menu .senza-simbolo {
+  width: 18px;
+}
+
+/* --- soundboard ---------------------------------------------------------------------- */
+
+/* icona: una griglia di 3 × 3 tasti, come i riquadri della pagina */
+.segno-griglia {
+  display: inline-block;
+  flex: none;
+  width: 0.95rem;
+  height: 0.95rem;
+  background: radial-gradient(circle, currentColor 1.5px, transparent 1.9px) 0 0 / 33.333% 33.333%;
+}
+
+.copertina.soundboard {
+  display: grid;
+  place-items: center;
+  color: var(--onda);
+}
+
+.copertina.soundboard.suona {
+  background: var(--ciano-scuro);
+  color: var(--ciano);
+}
+
+.pagina-soundboard {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.5rem;
+  align-items: start;
+}
+
+.pagina-soundboard.con-ispettore {
+  grid-template-columns: minmax(0, 1fr) 19rem;
+}
+
+.titolo-in-modifica {
+  flex: 1;
+  min-width: 0;
+  margin-right: auto;
+  font-family: var(--insegna);
+  font-size: 1.9rem;
+  font-weight: 600;
+}
+
+.titolo-in-modifica,
+.ispettore input[type='text'],
+.ispettore input[type='number'] {
+  background: var(--notte);
+  border: 1px solid var(--linea);
+  border-radius: var(--raggio);
+  padding: 0.3rem 0.6rem;
+  color: var(--testo);
+}
+
+/* scene: pillole, una sola accesa */
+.scene {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 1.75rem;
+}
+
+.scena-voce {
+  display: inline-flex;
+  align-items: center;
+}
+
+button.scena {
+  border-radius: 999px;
+  padding: 0.4rem 1.1rem;
+  font-family: var(--insegna);
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+button.scena.attiva {
+  background: var(--ciano-scuro);
+  border-color: var(--ciano);
+  color: var(--ciano);
+}
+
+button.scena.nuova {
+  background: none;
+  border-style: dashed;
+  color: var(--tenue);
+  font-family: var(--corpo);
+  font-size: 0.85rem;
+  font-weight: 400;
+}
+
+.gruppo-suoni {
+  margin-bottom: 1.75rem;
+  border-radius: 8px;
+}
+
+.gruppo-suoni.sopra {
+  outline: 2px dashed var(--ciano);
+  outline-offset: 6px;
+}
+
+.gruppo-suoni h2 {
+  margin-bottom: 0.6rem;
+  font-family: var(--corpo);
+  font-size: 0.9rem;
+  color: var(--tenue);
+}
+
+.griglia-suoni {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
+  gap: 0.6rem;
+}
+
+/* riquadro: un tasto da premere. La riga in basso dice cosa sta facendo il suono */
+.riquadro {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 7.6rem;
+  background: var(--asfalto);
+  border: 1px solid var(--linea);
+  border-radius: 6px;
+  overflow: hidden;
+  /* accendere e spegnere segue la dissolvenza del suono */
+  transition:
+    background var(--dissolvenza, 0.3s) ease,
+    border-color var(--dissolvenza, 0.3s) ease;
+}
+
+.riquadro:hover {
+  border-color: var(--linea-forte);
+}
+
+button.riquadro-tocco {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  width: 100%;
+  padding: 0.6rem 0.7rem 0.45rem;
+  text-align: left;
+  background: none;
+  border: none;
+  border-radius: 0;
+}
+
+.riquadro-testa {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+kbd {
+  display: inline-block;
+  min-width: 1.4rem;
+  padding: 0.18rem 0.35rem;
+  background: var(--notte);
+  border: 1px solid var(--linea-forte);
+  border-bottom-width: 2px;
+  border-radius: 3px;
+  color: var(--testo);
+  font: 600 0.75rem/1 var(--corpo);
+  text-align: center;
+}
+
+.riquadro-tipo {
+  color: var(--tenue);
+  font-size: 0.72rem;
+}
+
+.riquadro-varianti {
+  font-variant-numeric: tabular-nums;
+}
+
+.riquadro-nome {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-family: var(--insegna);
+  font-size: 1.05rem;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.riquadro-vita {
+  position: relative;
+  display: block;
+  height: 14px;
+  margin-top: auto;
+}
+
+/* suono non ancora nel motore, o con il file che manca: il riquadro lo dice al posto del disegno */
+.riquadro-stato {
+  display: block;
+  color: var(--tenue);
+  font-size: 0.72rem;
+  line-height: 14px;
+}
+
+.riquadro.non-pronto .riquadro-nome {
+  opacity: 0.55;
+}
+
+.riquadro.errore .riquadro-stato {
+  color: var(--errore);
+}
+
+/* loop: un'onda, ferma da spento, che scorre da acceso */
+.vita-onda {
+  position: absolute;
+  inset: 0;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 14'%3E%3Cpath d='M0 7q7-6 14 0t14 0' fill='none' stroke='%2344486a' stroke-width='2'/%3E%3C/svg%3E")
+    0 0 / 28px 14px repeat-x;
+}
+
+.riquadro.acceso .vita-onda {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 14'%3E%3Cpath d='M0 7q7-6 14 0t14 0' fill='none' stroke='%234fe3d6' stroke-width='2'/%3E%3C/svg%3E");
+  animation: onda-scorre 1.4s linear infinite;
+}
+
+@keyframes onda-scorre {
+  to {
+    background-position-x: 28px;
+  }
+}
+
+/* colpo: una linea che si svuota per la durata del suono */
+.tipo-colpo .riquadro-vita::before {
+  content: '';
+  position: absolute;
+  inset: 6px 0;
+  background: var(--linea);
+  border-radius: 1px;
+}
+
+.vita-scorre {
+  position: absolute;
+  inset: 5px 0;
+  background: var(--ambra);
+  border-radius: 2px;
+  transform-origin: right;
+  animation: colpo-svuota linear forwards;
+}
+
+@keyframes colpo-svuota {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
+.vita-quanti {
+  position: absolute;
+  right: 0;
+  top: -0.35rem;
+  padding: 0 0.3rem;
+  background: var(--ambra);
+  border-radius: 999px;
+  color: var(--notte);
+  font-size: 0.7rem;
+  font-weight: 700;
+  line-height: 1.1rem;
+}
+
+/* sparso: puntini radi, che si accendono quando il suono torna */
+.vita-punti {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 100%;
+}
+
+.vita-punti span {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--linea-forte);
+  transition: background 0.3s;
+}
+
+.riquadro.acceso .vita-punti span {
+  background: var(--onda);
+}
+
+.riquadro.acceso.suona .vita-punti span {
+  background: var(--ciano);
+  animation: punto 0.9s ease-in-out infinite alternate;
+}
+
+.riquadro.acceso.suona .vita-punti span:nth-child(2n) {
+  animation-delay: 0.3s;
+}
+
+@keyframes punto {
+  to {
+    transform: scale(1.6);
+  }
+}
+
+.riquadro.acceso {
+  background: var(--ciano-scuro);
+  border-color: var(--ciano);
+}
+
+.riquadro.tipo-sparso.acceso {
+  background: var(--asfalto);
+}
+
+.riquadro.tipo-sparso.acceso.suona {
+  background: var(--ciano-scuro);
+}
+
+.riquadro.tipo-colpo.suona {
+  background: var(--ambra-scuro);
+  border-color: var(--ambra);
+  transition: none;
+}
+
+.riquadro.selezionato {
+  outline: 2px solid var(--ambra);
+  outline-offset: 2px;
+}
+
+.riquadro-volume {
+  width: auto;
+  height: 4px;
+  margin: 0 0.7rem 0.6rem;
+}
+
+.riquadro.aggiungi {
+  justify-content: center;
+  align-items: center;
+  gap: 0.2rem;
+  background: none;
+  border: 1px dashed var(--linea-forte);
+  color: var(--tenue);
+  cursor: pointer;
+}
+
+.riquadro.aggiungi:hover {
+  color: var(--testo);
+}
+
+/* i campi file si aprono dalla loro etichetta: il controllo nativo resta nascosto */
+.riquadro.aggiungi input,
+.soundboard-vuota input,
+.pulsante-file input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.riquadro.aggiungi:focus-within,
+.pulsante-file:focus-within,
+.soundboard-vuota:focus-within {
+  outline: 2px solid var(--ciano);
+  outline-offset: 2px;
+}
+
+.pulsante-file {
+  position: relative;
+  display: inline-block;
+  padding: 0.35rem 0.75rem;
+  background: var(--asfalto-alto);
+  border: 1px solid var(--linea);
+  border-radius: var(--raggio);
+  color: var(--testo);
+  cursor: pointer;
+}
+
+.soundboard-vuota {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 4rem 2rem;
+  border: 2px dashed var(--linea-forte);
+  border-radius: 8px;
+  color: var(--tenue);
+  text-align: center;
+  cursor: pointer;
+}
+
+.soundboard-vuota strong {
+  font-family: var(--insegna);
+  font-size: 1.5rem;
+  color: var(--testo);
+}
+
+.soundboard-vuota.sopra {
+  border-color: var(--ciano);
+  background: var(--ciano-scuro);
+}
+
+.soundboard-fondo {
+  display: flex;
+  gap: 0.75rem;
+  margin-top: 0.5rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--linea);
+}
+
+button.elimina {
+  background: none;
+  color: var(--errore);
+}
+
+/* impostazioni di un suono, accanto alla griglia */
+.ispettore {
+  position: sticky;
+  /* sotto la barra in alto, che resta ferma sopra la pagina */
+  top: 3.6rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.1rem;
+  max-height: calc(100vh - 11rem);
+  overflow-y: auto;
+  padding: 1rem;
+  background: var(--asfalto);
+  border: 1px solid var(--linea);
+  border-radius: 6px;
+}
+
+.ispettore-testa {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.ispettore-testa h2 {
+  font-size: 1.05rem;
+}
+
+.ispettore-campo {
+  display: block;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: none;
+  color: var(--tenue);
+  font-size: 0.85rem;
+}
+
+.ispettore-campo legend {
+  padding: 0;
+  margin-bottom: 0.4rem;
+}
+
+.ispettore-campo > input,
+.ispettore-campo > select {
+  display: block;
+  width: 100%;
+  margin-top: 0.35rem;
+}
+
+.ispettore-campo .valore {
+  float: right;
+  color: var(--testo);
+  font-variant-numeric: tabular-nums;
+}
+
+.segmenti {
+  display: flex;
+  border: 1px solid var(--linea);
+  border-radius: var(--raggio);
+  overflow: hidden;
+}
+
+.segmenti label {
+  flex: 1;
+  padding: 0.35rem 0;
+  color: var(--tenue);
+  text-align: center;
+  cursor: pointer;
+}
+
+.segmenti label + label {
+  border-left: 1px solid var(--linea);
+}
+
+.segmenti label.scelto {
+  background: var(--ciano-scuro);
+  color: var(--ciano);
+}
+
+.segmenti label:has(input:focus-visible) {
+  outline: 2px solid var(--ciano);
+  outline-offset: -2px;
+}
+
+.segmenti input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+
+.aiuto {
+  margin: 0.4rem 0 0;
+  color: var(--tenue);
+  font-size: 0.78rem;
+}
+
+.intervallo {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.ispettore .intervallo input {
+  width: 4rem;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.varianti {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin: 0 0 0.6rem;
+  padding: 0;
+  list-style: none;
+}
+
+.varianti li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.25rem 0.25rem 0.25rem 0.55rem;
+  background: var(--notte);
+  border-radius: var(--raggio);
+  color: var(--testo);
+}
+
+.variante-file {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.82rem;
+}
+
+.variante-durata {
+  color: var(--tenue);
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* striscia sopra la barra del lettore: la soundboard attiva, da ogni pagina */
+.striscia-soundboard {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  margin-bottom: 0.65rem;
+  padding-bottom: 0.65rem;
+  border-bottom: 1px solid var(--linea);
+  font-size: 0.85rem;
+}
+
+button.striscia-nome {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0;
+  background: none;
+  border: none;
+  color: var(--ciano);
+  font-family: var(--insegna);
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.striscia-accesi {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--tenue);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.striscia-colpi {
+  margin-left: 0.6rem;
+  color: var(--ambra);
+}
+
+.striscia-ducking {
+  padding: 0.1rem 0.55rem;
+  background: var(--ambra-scuro);
+  border-radius: 999px;
+  color: var(--ambra);
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+
+.striscia-soundboard kbd {
+  margin-left: 0.35rem;
+  font-size: 0.65rem;
+}
+
+.striscia-volume {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--tenue);
+  white-space: nowrap;
+}
+
+.striscia-volume input {
+  width: 6rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .riquadro.acceso .vita-onda,
+  .riquadro.acceso.suona .vita-punti span {
+    animation: none;
+  }
+}
+
+/* pagina di tutte le soundboard: schede come gli album, una sezione per ambientazione */
+.gruppo-soundboard h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1.15rem;
+}
+
+/* copertina grande: 3 × 3 tasti, pieni quanti sono i suoni */
+.copertina.soundboard.grande {
+  padding: 18%;
+}
+
+.tasti-copertina {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12%;
+  width: 100%;
+  height: 100%;
+}
+
+.tasti-copertina span {
+  border-radius: calc(var(--raggio) / 2);
+  border: 1.5px solid currentColor;
+  opacity: 0.35;
+}
+
+.tasti-copertina span.pieno {
+  background: currentColor;
+  opacity: 0.85;
+}
+
+
+.campo-ambientazione {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  color: var(--tenue);
+}
+
+.campo-ambientazione input {
+  width: 16rem;
+}
+
+/* l'ambientazione sotto il titolo: porta alla pagina di tutte le soundboard */
+.link-ambientazione {
+  align-self: flex-start;
+  padding: 0;
+  background: none;
+  border: none;
+  color: var(--tenue);
+}
+
+.link-ambientazione:hover {
+  color: var(--testo);
+  text-decoration: underline;
+}
+
+/* pannello Cerca suoni: nella colonna dell'ispettore, più largo per i nomi dei suoni */
+.pagina-soundboard.con-ispettore:has(.cerca-suoni) {
+  grid-template-columns: minmax(0, 1fr) 24rem;
+}
+
+.cerca-campo {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.cerca-campo input {
+  flex: 1;
+  min-width: 0;
+}
+
+.risultati-freesound {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.risultati-freesound li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.25rem 0.6rem;
+  align-items: center;
+  padding: 0.55rem 0;
+  border-top: 1px solid var(--linea);
+}
+
+.risultati-freesound .ascolta.attivo {
+  color: var(--ciano);
+}
+
+.risultato-testo {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.risultato-testo .nome {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.risultato-testo .sotto {
+  color: var(--tenue);
+  font-size: 0.85em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* filtri: tipo come interruttori, durata e ordine come menu, su una riga che va a capo */
+.filtri-freesound {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.scelta-tipo {
+  display: flex;
+  border: 1px solid var(--linea-forte);
+  border-radius: var(--raggio);
+  overflow: hidden;
+}
+
+.scelta-tipo button {
+  border: none;
+  border-radius: 0;
+  padding: 0.2rem 0.55rem;
+  font-size: 0.85em;
+  background: none;
+}
+
+.scelta-tipo button + button {
+  border-left: 1px solid var(--linea-forte);
+}
+
+.scelta-tipo button.attivo {
+  background: var(--ciano-scuro);
+  color: var(--ciano);
+}
+
+.filtri-freesound select {
+  font-size: 0.85em;
+}
+
+/* l'immagine di Freesound ha il fondo nero e l'onda colorata: in grigio e in screen resta solo
+   l'onda, nei toni di quelle dell'app */
+.onda-freesound {
+  grid-column: 2;
+  width: 100%;
+  height: 2.2rem;
+  object-fit: fill;
+  mix-blend-mode: screen;
+  filter: grayscale(1) brightness(1.3);
+  opacity: 0.6;
+}
+
+.aggiungi-come .simili {
+  margin-left: auto;
+  font-size: 0.85em;
+}
+
+/* sotto il testo, allineati a lui: Loop, Colpo, Sparso */
+.aggiungi-come {
+  grid-column: 2;
+  display: flex;
+  gap: 0.35rem;
+}
+
+.aggiungi-come button {
+  padding: 0.15rem 0.55rem;
+  font-size: 0.85em;
+}
+
+.aggiungi-come .aggiunto {
+  color: var(--ciano);
+  font-size: 0.85em;
+}
+
+.aggiungi-come button.attivo {
+  background: var(--ciano-scuro);
+  border-color: var(--ciano);
+  color: var(--ciano);
+}
+
+/* i suoni scelti restano in fondo al pannello mentre si scorrono i risultati */
+.selezione-freesound {
+  position: sticky;
+  bottom: -1rem;
+  margin: 0 -1rem -1rem;
+  padding: 0.8rem 1rem 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  background: var(--asfalto-alto);
+  border-top: 1px solid var(--linea-forte);
+}
+
+.selezione-freesound h3 {
+  margin: 0;
+  font-size: 0.95rem;
+}
+
+.selezione-freesound ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  max-height: 14rem;
+  overflow-y: auto;
+}
+
+/* nome su tutta la riga, accanto a ×; sotto tipo e gruppo */
+.selezione-freesound li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  gap: 0.3rem;
+  align-items: center;
+  padding-bottom: 0.4rem;
+  border-bottom: 1px solid var(--linea);
+}
+
+.selezione-freesound li input {
+  grid-column: 1 / 3;
+}
+
+.selezione-freesound li .icona {
+  grid-column: 3;
+  grid-row: 1;
+}
+
+.selezione-freesound li input,
+.selezione-freesound li select {
+  min-width: 0;
+  font-size: 0.85em;
+}
+
+.selezione-freesound h3 .peso {
+  margin-left: 0.5em;
+  color: var(--tenue);
+  font-weight: normal;
+}
+
+/* sotto la voce, durante lo scaricamento: in coda, barra con i MB arrivati, aggiunto */
+.stato-voce {
+  grid-column: 1 / -1;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--tenue);
+  font-size: 0.8em;
+  font-variant-numeric: tabular-nums;
+}
+
+.stato-voce.scarica {
+  color: var(--testo);
+}
+
+.stato-voce.aggiunto {
+  color: var(--ciano);
+}
+
+.stato-voce progress {
+  flex: 1;
+  height: 0.35rem;
+  appearance: none;
+  border: none;
+  border-radius: var(--raggio);
+  background: var(--linea);
+  overflow: hidden;
+}
+
+.stato-voce progress::-webkit-progress-bar {
+  background: var(--linea);
+}
+
+.stato-voce progress::-webkit-progress-value {
+  background: var(--ciano);
+  transition: width 0.3s linear;
+}
+
+.errore-voce {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--errore);
+  font-size: 0.8em;
+}
+
+.cerca-avviso {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  align-items: flex-start;
+}
+
+button.link {
+  padding: 0;
+  background: none;
+  border: none;
+  color: var(--testo);
+  text-decoration: underline;
+}
+
+.campi-freesound {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: flex-end;
+  margin-top: 0.75rem;
+}
+
+.campi-freesound label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  color: var(--tenue);
+}
+
+/* la striscia dei numeri di battuta, in fondo all'onda: si trascina per spostare la griglia */
+.striscia-battute {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 14px;
+  cursor: ew-resize;
+}
+
+.striscia-battute:hover {
+  background: color-mix(in srgb, var(--linea-forte) 35%, transparent);
+}
+
+.sposta-griglia {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+
+.sposta-griglia button {
+  padding: 0.2rem 0.55rem;
+  font-size: 0.85em;
+}
+
+/* le frecce della griglia sono icone: il titolo dice di quanto spostano */
+.sposta-griglia button.icona {
+  width: 1.8rem;
+  height: 1.8rem;
+  padding: 0;
+}
+
+.editor .vista-testa {
+  position: relative;
+}
+
+/* registro e scorciatoie: un pannello che si apre sotto la testata, sopra l'editor */
+.pannello-editor {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  z-index: 5;
+  width: min(34rem, 90vw);
+  max-height: 60vh;
+  overflow-y: auto;
+  background: var(--asfalto-alto);
+  border: 1px solid var(--linea-forte);
+  border-radius: var(--raggio);
+  padding: 0.4rem;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.35);
+}
+
+.registro {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.registro li {
+  display: block;
+}
+
+.registro button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  background: none;
+  border: none;
+  border-radius: 2px;
+  padding: 0.3rem 0.5rem;
+  color: var(--testo);
+}
+
+.registro button:hover {
+  background: var(--asfalto);
+}
+
+.registro button.attuale {
+  color: var(--ambra);
+  font-weight: 600;
+}
+
+/* le modifiche annullate restano nel registro finché non ne fai una nuova: si possono ripetere */
+.registro button.annullata {
+  color: var(--tenue);
+  text-decoration: line-through;
+}
+
+.scorciatoie-editor {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+
+.scorciatoie-editor th {
+  width: 40%;
+  text-align: left;
+  font-weight: 600;
+  padding: 0.3rem 0.75rem 0.3rem 0.4rem;
+  vertical-align: top;
+}
+
+.scorciatoie-editor td {
+  color: var(--tenue);
+  padding: 0.3rem 0.4rem;
+}
+
+button.icona.aiuto {
+  font-weight: 700;
+  font-size: 1rem;
+}
+
+/* come la riga di stato di Reaper: dice cosa fa il punto sotto il mouse */
+.riga-aiuto {
+  position: sticky;
+  bottom: -1.5rem;
+  margin: 1rem 0 0;
+  padding: 0.4rem 0.6rem;
+  background: var(--notte);
+  border-top: 1px solid var(--linea);
+  color: var(--tenue);
+  font-size: 0.85rem;
+}
+
+/* un marcatore di tempo: un rombo sulla striscia dei numeri, con il BPM accanto */
+.ancora {
+  position: absolute;
+  bottom: 9px;
+  width: 9px;
+  height: 9px;
+  margin-left: -4px;
+  background: var(--ambra);
+  transform: rotate(45deg);
+  /* la striscia sotto prende i clic: clic per sceglierlo, trascinare la battuta, doppio clic per toglierlo */
+  pointer-events: none;
+}
+
+/* il marcatore che mostra il pannello: bordo chiaro, come una cosa presa in mano */
+.ancora.scelto {
+  outline: 2px solid var(--testo);
+  outline-offset: 1px;
+}
+
+.ancora-bpm {
+  position: absolute;
+  bottom: 16px;
+  margin-left: 7px;
+  padding: 0 0.25rem;
+  font-size: 0.7rem;
+  line-height: 1.3;
+  white-space: nowrap;
+  color: var(--ambra);
+  background: color-mix(in srgb, var(--notte) 80%, transparent);
+  border-radius: var(--raggio);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+/* il tratto selezionato trascinando sull'onda: ambra come il cursore, cioè dove si lavora */
+.tratto {
+  position: absolute;
+  top: 0;
+  bottom: 14px;
+  background: color-mix(in srgb, var(--ambra) 13%, transparent);
+  border-left: 1px solid var(--ambra);
+  border-right: 1px solid var(--ambra);
+  pointer-events: none;
+}
+
+/* un punto da controllare: un segno sotto le bandierine; i cambi di tempo chiari, i dubbi rosa */
+.sospetto {
+  position: absolute;
+  top: 22px;
+  height: 7px;
+  min-width: 6px;
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--errore) 75%, transparent);
+  cursor: pointer;
+}
+
+.sospetto.cambio {
+  background: color-mix(in srgb, var(--testo) 70%, transparent);
+}
+
+.sospetto:hover,
+.sospetto:focus-visible {
+  outline: 2px solid var(--testo);
+  outline-offset: 1px;
+}
+
+.tratto-azioni {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-left: 1rem;
+}
+
+.marcatore-tempo .etichetta-marcatore {
+  color: var(--tenue);
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* finestra Nuova soundboard: al centro, sopra la pagina scurita */
+.finestra-nuova {
+  width: min(26rem, calc(100vw - 2rem));
+  padding: 1.4rem;
+  color: var(--testo);
+  background: var(--asfalto);
+  border: 1px solid var(--linea-forte);
+  border-radius: 6px;
+}
+
+.finestra-nuova::backdrop {
+  background: rgb(18 19 31 / 0.7);
+}
+
+.finestra-nuova form {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.finestra-nuova h2 {
+  margin: 0;
+  font-family: var(--insegna);
+  font-size: 1.3rem;
+}
+
+.finestra-nuova .spiega {
+  margin: 0;
+}
+
+.finestra-tasti {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}

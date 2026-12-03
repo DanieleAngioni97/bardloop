@@ -1,0 +1,223 @@
+"""Il client Python con Pd vero, in tempo reale e senza audio."""
+
+from __future__ import annotations
+
+import asyncio
+import os
+import socket
+from collections.abc import Awaitable, Callable
+from pathlib import Path
+
+import pytest
+
+from lettore.engine.engine import Engine
+from lettore.engine.process import (
+    EngineConfig,
+    EngineNotFound,
+    EngineUnavailable,
+    list_devices,
+    output_index,
+)
+from lettore.engine.protocol import Event, Load, Loaded, Ping, Play, Pong, Position
+from tests.engine.pdharness import require_pd
+from tests.engine.test_motore_tempo_reale import free_port
+
+
+def config(**overrides: object) -> EngineConfig:
+    require_pd()
+    values: dict[str, object] = {"port": free_port(), "no_audio": True}
+    values.update(overrides)
+    return EngineConfig(**values)  # type: ignore[arg-type]
+
+
+def run(test: Callable[[], Awaitable[None]]) -> None:
+    asyncio.run(asyncio.wait_for(test(), timeout=30))
+
+
+async def wait_until(
+    events: list[Event], predicate: Callable[[Event], bool], timeout: float
+) -> Event:
+    async with asyncio.timeout(timeout):
+        while True:
+            for event in events:
+                if predicate(event):
+                    return event
+            await asyncio.sleep(0.01)
+
+
+def test_engine_start_ping_and_stop_leaves_no_process() -> None:
+    async def scenario() -> None:
+        engine = Engine(config(), on_event=lambda e: None)
+        await engine.start()
+        pid = engine.pid
+        try:
+            assert await engine.ping() < 50
+        finally:
+            await engine.stop()
+        assert engine.pid is None
+        assert pid is not None
+        with pytest.raises(ProcessLookupError):
+            os.kill(pid, 0)
+
+    run(scenario)
+
+
+def test_engine_load_and_play_reports_events(short_wav: Path) -> None:
+    async def scenario() -> None:
+        events: list[Event] = []
+        engine = Engine(config(), on_event=events.append)
+        await engine.start()
+        try:
+            await engine.send(Load(0, short_wav))
+            loaded = await wait_until(events, lambda e: isinstance(e, Loaded), 5)
+            assert loaded == Loaded(0, 20 * 48000, 48000)
+            await engine.send(Play(0, 1000, 0))
+            await asyncio.sleep(0.3)
+            positions = [e.sample for e in events if isinstance(e, Position)]
+            assert len(positions) >= 4
+            assert positions == sorted(positions) and positions[0] >= 1000
+        finally:
+            await engine.stop()
+
+    run(scenario)
+
+
+def test_engine_restart_starts_a_new_process() -> None:
+    async def scenario() -> None:
+        engine = Engine(config(), on_event=lambda e: None)
+        await engine.start()
+        try:
+            first = engine.pid
+            await engine.restart()
+            assert engine.pid != first
+            assert await engine.ping() < 50
+        finally:
+            await engine.stop()
+
+    run(scenario)
+
+
+def test_engine_pong_is_not_forwarded_as_event() -> None:
+    async def scenario() -> None:
+        events: list[Event] = []
+        engine = Engine(config(), on_event=events.append)
+        await engine.start()
+        try:
+            await engine.ping()
+            await engine.send(Ping(42))
+            await wait_until(events, lambda e: e == Pong(42), 2)
+            assert Pong(0) not in events
+        finally:
+            await engine.stop()
+
+    run(scenario)
+
+
+def test_engine_missing_pd_raises_clear_error() -> None:
+    async def scenario() -> None:
+        engine = Engine(config(pd_path=Path("/non/esiste/pd")), on_event=lambda e: None)
+        with pytest.raises(EngineNotFound):
+            await engine.start()
+
+    run(scenario)
+
+
+def test_engine_busy_port_raises() -> None:
+    async def scenario() -> None:
+        with socket.socket() as busy:
+            busy.bind(("127.0.0.1", 0))
+            busy.listen()
+            engine = Engine(config(port=busy.getsockname()[1]), on_event=lambda e: None)
+            with pytest.raises(EngineUnavailable):
+                await engine.start()
+
+    run(scenario)
+
+
+def test_engine_send_after_crash_raises() -> None:
+    async def scenario() -> None:
+        engine = Engine(config(), on_event=lambda e: None)
+        await engine.start()
+        try:
+            engine.kill_for_test()
+            await asyncio.sleep(0.3)
+            with pytest.raises(EngineUnavailable):
+                await engine.send(Ping(1))
+                await engine.ping(timeout=0.5)
+        finally:
+            await engine.stop()
+
+    run(scenario)
+
+
+def test_config_from_env_adds_noaudio(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("LETTORE_MOTORE_SENZA_AUDIO", "1")
+    monkeypatch.setenv("LETTORE_MOTORE_PORTA", "3999")
+    cfg = EngineConfig.from_env()
+
+    line = cfg.command_line(Path("/bin/pd"), cfg.port)
+    assert cfg.no_audio and cfg.port == 3999
+    assert line[:3] == ["/bin/pd", "-nogui", "-noadc"]
+    assert "-noaudio" in line
+    assert line[line.index("-send") : line.index("-send") + 2] == ["-send", "motore-porta 3999"]
+    assert line[line.index("-r") : line.index("-r") + 2] == ["-r", "48000"]
+    assert line[line.index("-audiobuf") : line.index("-audiobuf") + 2] == ["-audiobuf", "25"]
+    assert line[-1].endswith("engine/motore.pd")
+
+
+def test_config_from_env_without_flag_keeps_audio(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("LETTORE_MOTORE_SENZA_AUDIO", raising=False)
+
+    assert "-noaudio" not in EngineConfig.from_env().command_line(Path("/bin/pd"), 3010)
+
+
+def test_command_line_opens_the_macos_output_by_number() -> None:
+    # per nome (-audioaddoutdev) Pd 0.56 apre il dispositivo sbagliato: per numero va giusto
+    line = EngineConfig().command_line(Path("/bin/pd"), 3010, output=1)
+
+    i = line.index("-audiooutdev")
+    assert line[i + 1] == "1"
+    assert i < line.index("-send")
+    assert "-audioaddoutdev" not in line
+
+
+def test_command_line_opens_the_first_output_too() -> None:
+    line = EngineConfig().command_line(Path("/bin/pd"), 3010, output=0)
+
+    assert line[line.index("-audiooutdev") + 1] == "0"
+
+
+def test_command_line_without_audio_or_output_names_no_device() -> None:
+    silent = EngineConfig(no_audio=True).command_line(Path("/bin/pd"), 3010, output=1)
+    assert "-audiooutdev" not in silent
+    assert "-audiooutdev" not in EngineConfig().command_line(Path("/bin/pd"), 3010)
+
+
+LISTDEV = """audio input devices:
+0. Core Audio: Microfono MacBook Air
+1. Core Audio: AirPods - Find My
+audio output devices:
+0. Core Audio: Altoparlanti MacBook Air
+1. Core Audio: AirPods - Find My
+API number 4
+
+no MIDI input devices found
+"""
+
+
+def test_output_index_reads_the_output_list_not_the_input_one() -> None:
+    assert output_index(LISTDEV, "AirPods - Find My") == 1
+    assert output_index(LISTDEV, "Altoparlanti MacBook Air") == 0
+
+
+def test_output_index_of_an_unknown_or_input_only_device_is_none() -> None:
+    assert output_index(LISTDEV, "Microfono MacBook Air") is None
+    assert output_index(LISTDEV, "Casse") is None
+    assert output_index("", "Casse") is None
+
+
+def test_list_devices_asks_the_real_pd() -> None:
+    require_pd()
+    listing = list_devices(EngineConfig().resolve_pd())
+
+    assert "audio output devices:" in listing

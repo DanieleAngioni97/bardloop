@@ -1,0 +1,174 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { RisultatoFreesound } from '../api'
+import type { Variante } from './soundboard'
+import {
+  conAvanzamento,
+  DURATE,
+  FILTRI_VUOTI,
+  formatPeso,
+  ORDINI,
+  parametriRicerca,
+  pesoTotale,
+  scaricaSelezione,
+  testoAvanzamento,
+  voceSelezione,
+  type Avanzamento,
+} from './freesound'
+
+const leggi = (query: string) => Object.fromEntries(new URLSearchParams(query))
+
+describe('parametriRicerca', () => {
+  it('senza filtri manda solo testo e pagina', () => {
+    expect(leggi(parametriRicerca('rain', 1, FILTRI_VUOTI))).toEqual({ q: 'rain', pagina: '1' })
+  })
+
+  it('manda tipo, durata e ordine scelti', () => {
+    const filtri = { tipo: 'loop' as const, durata: 'media', ordine: 'downloads_desc' as const }
+    expect(leggi(parametriRicerca('taverna & co', 2, filtri))).toEqual({
+      q: 'taverna & co',
+      pagina: '2',
+      tipo: 'loop',
+      min_s: '10',
+      max_s: '60',
+      ordine: 'downloads_desc',
+    })
+  })
+
+  it('una durata aperta manda un solo estremo', () => {
+    expect(leggi(parametriRicerca('x', 1, { ...FILTRI_VUOTI, durata: 'corta' }))).toMatchObject({ max_s: '2' })
+    expect(leggi(parametriRicerca('x', 1, { ...FILTRI_VUOTI, durata: 'lunga' }))).not.toHaveProperty('max_s')
+  })
+
+  it('le durate si susseguono senza buchi', () => {
+    const limiti = DURATE.filter((d) => d.id !== 'tutte')
+    for (let i = 1; i < limiti.length; i++) expect(limiti[i].min_s).toBe(limiti[i - 1].max_s)
+  })
+
+  it('il primo ordine è la pertinenza', () => {
+    expect(ORDINI[0].id).toBe('score')
+  })
+})
+
+const risultato = (id: number, nome: string, durata_s: number): RisultatoFreesound => ({
+  id,
+  nome,
+  durata_s,
+  autore: 'qualcuno',
+  tag: [],
+  anteprima: `https://cdn/${id}.mp3`,
+  pagina: `https://freesound.org/s/${id}/`,
+  forma_onda: null,
+  peso_b: null,
+})
+
+describe('voceSelezione', () => {
+  it('pulisce il nome e prende il tipo dalla durata', () => {
+    expect(voceSelezione(risultato(1, 'background_chatter-tavern.wav', 65), null, 'Ambienti')).toEqual({
+      risultato: risultato(1, 'background_chatter-tavern.wav', 65),
+      nome: 'Background chatter tavern',
+      tipo: 'loop',
+      gruppo: 'Ambienti',
+    })
+    expect(voceSelezione(risultato(2, 'sword.wav', 1.2), null, 'Armi').tipo).toBe('colpo')
+  })
+
+  it('con un tipo nel filtro usa quello', () => {
+    expect(voceSelezione(risultato(3, 'owl.wav', 4), 'sparso', 'Creature').tipo).toBe('sparso')
+  })
+})
+
+describe('scaricaSelezione', () => {
+  const voci = [1, 2, 3].map((i) => voceSelezione(risultato(i, `s${i}.wav`, 30), null, 'G'))
+
+  it('scarica una voce alla volta, aggiunge le riuscite e tiene le fallite con il motivo', async () => {
+    let inCorso = 0
+    const passi: [number, number][] = []
+    const aggiunte: string[] = []
+    const scarica = async (id: number): Promise<Variante> => {
+      inCorso++
+      expect(inCorso).toBe(1)
+      await Promise.resolve()
+      inCorso--
+      if (id === 2) throw new Error('Freesound ha risposto 500')
+      return { file: `s${id}.wav`, durata_s: 30 }
+    }
+
+    const restano = await scaricaSelezione(voci, scarica, (v, voce) => aggiunte.push(`${voce.nome}:${v.file}`), (n, di) =>
+      passi.push([n, di]),
+    )
+
+    expect(aggiunte).toEqual(['S1:s1.wav', 'S3:s3.wav'])
+    expect(passi).toEqual([[1, 3], [2, 3], [3, 3]])
+    expect(restano).toEqual([{ ...voci[1], errore: 'Freesound ha risposto 500' }])
+  })
+})
+
+describe('formatPeso', () => {
+  it('scrive kB sotto il mega, MB con un decimale sotto i 10, interi sopra', () => {
+    expect(formatPeso(300)).toBe('1 kB')
+    expect(formatPeso(850_000)).toBe('850 kB')
+    expect(formatPeso(2_400_000)).toBe('2,4 MB')
+    expect(formatPeso(11_534_336)).toBe('12 MB')
+  })
+})
+
+describe('testoAvanzamento', () => {
+  it('dice quanto è arrivato su quanto si aspetta', () => {
+    expect(testoAvanzamento({ arrivati_b: 1_200_000, attesi_b: 11_000_000 })).toBe('1,2 MB di 11 MB')
+  })
+
+  it('senza il peso atteso dice solo quanto è arrivato', () => {
+    expect(testoAvanzamento({ arrivati_b: 1_200_000, attesi_b: null })).toBe('1,2 MB')
+  })
+})
+
+describe('pesoTotale', () => {
+  it('somma i pesi noti e dice se ne manca qualcuno', () => {
+    const conPeso = (id: number, peso_b: number | null) => voceSelezione({ ...risultato(id, 'a.wav', 3), peso_b }, null, 'G')
+    expect(pesoTotale([conPeso(1, 1_000_000), conPeso(2, 2_500_000)])).toEqual({ byte: 3_500_000, tutti: true })
+    expect(pesoTotale([conPeso(1, 1_000_000), conPeso(2, null)])).toEqual({ byte: 1_000_000, tutti: false })
+  })
+})
+
+describe('conAvanzamento', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('legge l\'avanzamento mentre scarica e smette quando ha finito', async () => {
+    vi.useFakeTimers()
+    let finisci: (v: Variante) => void = () => {}
+    const scarica = (_id: number) => new Promise<Variante>((r) => (finisci = r))
+    const letture: Avanzamento[] = [
+      { arrivati_b: 0, attesi_b: 10 },
+      { arrivati_b: 6, attesi_b: 10 },
+    ]
+    const leggi = vi.fn(async (_id: number) => letture.shift() ?? null)
+    const visti: [number, Avanzamento | null][] = []
+
+    const risposta = conAvanzamento(scarica, leggi, (id, a) => visti.push([id, a]), 300)(7)
+    await vi.advanceTimersByTimeAsync(300)
+    await vi.advanceTimersByTimeAsync(300)
+    finisci({ file: 'a.wav', durata_s: 1 })
+    expect(await risposta).toEqual({ file: 'a.wav', durata_s: 1 })
+    const chiamate = leggi.mock.calls.length
+    await vi.advanceTimersByTimeAsync(3000)
+
+    expect(visti).toEqual([
+      [7, { arrivati_b: 0, attesi_b: 10 }],
+      [7, { arrivati_b: 6, attesi_b: 10 }],
+      [7, null],
+    ])
+    expect(leggi.mock.calls.length).toBe(chiamate)
+  })
+
+  it('uno scaricamento fallito azzera l\'avanzamento e passa l\'errore', async () => {
+    const visti: (Avanzamento | null)[] = []
+    const scarica = async (_id: number): Promise<Variante> => {
+      throw new Error('Freesound ha risposto 500')
+    }
+
+    await expect(conAvanzamento(scarica, async () => null, (_id, a) => visti.push(a))(1)).rejects.toThrow('500')
+    expect(visti).toEqual([null])
+  })
+})

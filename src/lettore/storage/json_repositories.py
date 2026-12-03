@@ -1,0 +1,265 @@
+"""Repository su file JSON versionati in git: `schede/`, `playlist/`, `registro/registro.jsonl`."""
+
+from __future__ import annotations
+
+import json
+import logging
+import re
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+
+from pydantic import ValidationError
+
+from lettore.domain.defaults import Defaults
+from lettore.domain.director import Click
+from lettore.domain.sheet import FORMAT_VERSION, Sheet
+from lettore.domain.soundboard import Board
+from lettore.engine.protocol import CLICK_SOUNDS
+from lettore.storage.repositories import ChangeLogEntry, Playlist
+
+logger = logging.getLogger(__name__)
+
+_SAFE_ID = re.compile(r"^[\w-]+$")
+
+
+def _check_id(item_id: str) -> str:
+    if not _SAFE_ID.match(item_id):
+        raise ValueError(f"id non valido: {item_id!r}")
+    return item_id
+
+
+def write_atomic(path: Path, text: str) -> None:
+    """Scrive in un file temporaneo e lo rinomina: un'interruzione non lascia file a metà."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    partial = path.with_name(path.name + ".tmp")
+    partial.write_text(text, encoding="utf-8")
+    partial.replace(path)
+
+
+def _dumps(data: Any) -> str:
+    return json.dumps(data, ensure_ascii=False, indent=2) + "\n"
+
+
+class JsonSheetRepository:
+    def __init__(self, directory: Path) -> None:
+        self.directory = directory
+
+    def _path(self, sheet_id: str) -> Path:
+        return self.directory / f"{_check_id(sheet_id)}.json"
+
+    def list_ids(self) -> list[str]:
+        if not self.directory.is_dir():
+            return []
+        return sorted(p.stem for p in self.directory.glob("*.json"))
+
+    def get(self, sheet_id: str) -> Sheet | None:
+        path = self._path(sheet_id)
+        if not path.is_file():
+            return None
+        try:
+            return Sheet.model_validate_json(path.read_text(encoding="utf-8"))
+        except ValidationError as exc:
+            raise ValueError(f"scheda {path.name} non valida: {exc}") from exc
+
+    def save(self, sheet_id: str, sheet: Sheet) -> None:
+        path = self._path(sheet_id)
+        self._keep_old_format(path)
+        write_atomic(path, _dumps(sheet.to_json_dict()))
+
+    def _keep_old_format(self, path: Path) -> None:
+        """Prima di riscrivere una scheda di un formato vecchio ne tiene una copia, una volta
+        sola, in `formato-<n>/`: il lavoro dell'utente non si perde con la conversione."""
+        if not path.is_file():
+            return
+        text = path.read_text(encoding="utf-8")
+        try:
+            version = json.loads(text).get("versione_formato", 1)
+        except ValueError:
+            return
+        if version >= FORMAT_VERSION:
+            return
+        copy = self.directory / f"formato-{version}" / path.name
+        if not copy.exists():
+            write_atomic(copy, text)
+            logger.info("scheda %s in formato %s: copia in %s", path.name, version, copy)
+
+    def delete(self, sheet_id: str) -> None:
+        self._path(sheet_id).unlink(missing_ok=True)
+
+
+class JsonPlaylistRepository:
+    def __init__(self, directory: Path) -> None:
+        self.directory = directory
+
+    def _path(self, playlist_id: str) -> Path:
+        return self.directory / f"{_check_id(playlist_id)}.json"
+
+    def list(self) -> list[Playlist]:
+        if not self.directory.is_dir():
+            return []
+        paths = sorted(self.directory.glob("*.json"))
+        return [Playlist.model_validate_json(p.read_text(encoding="utf-8")) for p in paths]
+
+    def get(self, playlist_id: str) -> Playlist | None:
+        path = self._path(playlist_id)
+        if not path.is_file():
+            return None
+        return Playlist.model_validate_json(path.read_text(encoding="utf-8"))
+
+    def save(self, playlist: Playlist) -> None:
+        write_atomic(self._path(playlist.id), _dumps(playlist.model_dump(mode="json")))
+
+    def delete(self, playlist_id: str) -> None:
+        self._path(playlist_id).unlink(missing_ok=True)
+
+
+class JsonSoundboardRepository:
+    """Una soundboard per file: `<dati>/soundboard/tavole/<id>.json`."""
+
+    def __init__(self, directory: Path) -> None:
+        self.directory = directory
+
+    def _path(self, board_id: str) -> Path:
+        return self.directory / f"{_check_id(board_id)}.json"
+
+    def _read(self, path: Path) -> Board | None:
+        try:
+            return Board.model_validate_json(path.read_text(encoding="utf-8"))
+        except (ValidationError, OSError) as exc:
+            # una soundboard rotta non deve nascondere le altre
+            logger.warning("soundboard %s illeggibile: %s", path.name, exc)
+            return None
+
+    def list(self) -> list[Board]:
+        if not self.directory.is_dir():
+            return []
+        boards = [b for p in self.directory.glob("*.json") if (b := self._read(p)) is not None]
+        return sorted(boards, key=lambda b: (b.name.casefold(), b.id))
+
+    def get(self, board_id: str) -> Board | None:
+        path = self._path(board_id)
+        return self._read(path) if path.is_file() else None
+
+    def save(self, board: Board) -> None:
+        write_atomic(self._path(board.id), _dumps(board.model_dump(mode="json")))
+
+    def delete(self, board_id: str) -> None:
+        self._path(board_id).unlink(missing_ok=True)
+
+
+class JsonFavoritesRepository:
+    """Un file con gli id dei preferiti, dal più recente."""
+
+    def __init__(self, path: Path) -> None:
+        self.path = path
+
+    def list(self) -> list[str]:
+        if not self.path.is_file():
+            return []
+        return list(json.loads(self.path.read_text(encoding="utf-8"))["brani"])
+
+    def save(self, track_ids: list[str]) -> None:
+        write_atomic(self.path, _dumps({"brani": track_ids}))
+
+
+class JsonClickRepository:
+    """Le scelte del clic del metronomo; un file illeggibile vale i default."""
+
+    def __init__(self, path: Path) -> None:
+        self.path = path
+
+    def get(self) -> Click:
+        if not self.path.is_file():
+            return Click()
+        try:
+            data = json.loads(self.path.read_text(encoding="utf-8"))
+            click = Click(data["acceso"], float(data["volume"]), data["suono"])
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            logger.warning("clic illeggibile (%s), uso i default: %s", self.path, exc)
+            return Click()
+        if not isinstance(click.on, bool) or click.sound not in CLICK_SOUNDS:
+            logger.warning("clic non valido (%s), uso i default", self.path)
+            return Click()
+        return click
+
+    def save(self, click: Click) -> None:
+        data = {"acceso": click.on, "volume": click.volume, "suono": click.sound}
+        write_atomic(self.path, _dumps(data))
+
+
+class JsonDefaultsRepository:
+    """I predefiniti delle Impostazioni; un file illeggibile o fuori misura vale i default."""
+
+    def __init__(self, path: Path) -> None:
+        self.path = path
+
+    def get(self) -> Defaults:
+        if not self.path.is_file():
+            return Defaults()
+        try:
+            return Defaults.model_validate_json(self.path.read_text(encoding="utf-8"))
+        except (OSError, ValidationError) as exc:
+            logger.warning("predefiniti illeggibili (%s), uso i default: %s", self.path, exc)
+            return Defaults()
+
+    def save(self, defaults: Defaults) -> None:
+        write_atomic(self.path, _dumps(defaults.model_dump(mode="json")))
+
+
+class JsonChangeLogRepository:
+    """Una riga JSON per salvataggio, in coda al file."""
+
+    def __init__(self, path: Path) -> None:
+        self.path = path
+
+    def append(self, entry: ChangeLogEntry) -> None:
+        record = {
+            "quando": entry.when.isoformat(),
+            "scheda": entry.sheet_id,
+            "prima": entry.before.to_json_dict() if entry.before else None,
+            "dopo": entry.after.to_json_dict(),
+        }
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        with self.path.open("a", encoding="utf-8") as f:
+            f.write(json.dumps(record, ensure_ascii=False) + "\n")
+
+    def list(self) -> list[ChangeLogEntry]:
+        """Dal più recente al più vecchio."""
+        if not self.path.is_file():
+            return []
+        entries = []
+        for line in self.path.read_text(encoding="utf-8").splitlines():
+            if not line.strip():
+                continue
+            record = json.loads(line)
+            before = record["prima"]
+            entries.append(
+                ChangeLogEntry(
+                    when=datetime.fromisoformat(record["quando"]),
+                    sheet_id=record["scheda"],
+                    before=Sheet.model_validate(before) if before is not None else None,
+                    after=Sheet.model_validate(record["dopo"]),
+                )
+            )
+        return entries[::-1]
+
+
+class JsonPreferences:
+    """Le preferenze dell'interfaccia, chiave → testo, come il localStorage del browser."""
+
+    def __init__(self, path: Path) -> None:
+        self.path = path
+
+    def all(self) -> dict[str, str]:
+        try:
+            data = json.loads(self.path.read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            return {}
+        except (OSError, ValueError) as exc:
+            logger.warning("preferenze illeggibili (%s): %s", self.path, exc)
+            return {}
+        return {str(k): str(v) for k, v in data.items()} if isinstance(data, dict) else {}
+
+    def set(self, key: str, value: str) -> None:
+        write_atomic(self.path, _dumps({**self.all(), key: value}))

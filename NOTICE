@@ -1,0 +1,13 @@
+Bardloop
+Copyright 2026 Daniele Angioni (https://github.com/DanieleAngioni97)
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+If you redistribute Bardloop or a work derived from it, keep this NOTICE file
+and credit the original author as required by section 4(d) of the License.
+
+Bardloop drives Pure Data (https://puredata.info), by Miller Puckette and
+others, distributed under the Standard Improved BSD License. Pure Data is
+installed separately and is not part of this repository.
+
+Bardloop ships no music and no sound effects. The audio you play with it is
+yours, and so is the responsibility for having the right to use it.

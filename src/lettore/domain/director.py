@@ -1,0 +1,891 @@
+"""Il regista (architettura §4): decide che cosa fa il motore. Puro, senza I/O.
+
+`decide(stato, azione) -> (nuovo stato, comandi)`. Le azioni sono i gesti dell'utente e gli
+eventi del motore. Le posizioni sono in campioni alla frequenza del motore.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field, replace
+from enum import StrEnum
+from pathlib import Path
+from typing import Literal
+
+from lettore.domain.grid import bar_index_at, bar_start_s, piece_at, to_samples
+from lettore.domain.sections import DerivedSection, derive_sections
+from lettore.domain.sheet import Grid, Sheet
+from lettore.engine import protocol as p
+
+Mode = Literal["plain", "adaptive"]
+Loop = tuple[int, int]
+NO_LOOP: Loop = (0, 0)
+
+
+class Transport(StrEnum):
+    STOPPED = "fermo"
+    LOADING = "caricamento"
+    PLAYING = "suona"
+    PAUSED = "pausa"
+
+
+@dataclass(frozen=True)
+class TrackRef:
+    """Un brano pronto per il motore: il WAV in cache e la sua scheda, se c'è."""
+
+    id: str
+    wav: Path
+    sheet: Sheet | None
+    duration_s: float
+
+
+@dataclass(frozen=True)
+class Settings:
+    crossfade_ms: int = 3000  # cambio di brano
+    start_fade_ms: int = 20  # partenza da fermo o dalla pausa
+    seek_fade_ms: int = 30  # barra di posizione
+    stop_fade_ms: int = 300
+    previous_threshold_s: float = 3.0  # "brano precedente" come Tidal
+
+
+FadeMode = Literal["brano", "netto", "dissolvenza"]
+# netto: la dissolvenza più corta senza click nel motore (test_sharp_jump_of_10_ms_has_no_click)
+SHARP_FADE_MS = 10
+JUMP_FADE_MS = 1000  # dissolvenza al volo su una scheda impostata a netto
+
+
+@dataclass(frozen=True)
+class Click:
+    """Il clic del metronomo sui battiti della griglia; volume da 0 a 1 come quello generale."""
+
+    on: bool = False
+    volume: float = 0.5
+    sound: str = "legno"
+
+
+def click_commands(click: Click) -> list[p.Command]:
+    """Tutto il clic, per esempio all'avvio del motore."""
+    return [
+        p.ClickOn(click.on),
+        p.ClickVolume(click.volume * click.volume),
+        p.ClickSound(click.sound),
+    ]
+
+
+@dataclass(frozen=True)
+class Transition:
+    """Il brano dopo, in caricamento sul deck libero."""
+
+    deck: int
+    track: TrackRef
+    queue_index: int
+    loaded: bool = False
+    wait_bar: bool = False
+    section: int | None = None  # la sezione scelta in cui entrare, invece della prima in loop
+
+
+@dataclass(frozen=True)
+class PlayerState:
+    rate: int = 48000
+    mode: Mode = "plain"
+    transport: Transport = Transport.STOPPED
+    active: int = 0
+    tracks: tuple[TrackRef | None, TrackRef | None] = (None, None)
+    position: int = 0  # del deck attivo
+    section: int | None = None
+    pending: int | None = None
+    pending_boundary: int | None = None
+    pending_loop: Loop | None = None
+    loop: Loop = NO_LOOP  # il loop impostato sul deck attivo
+    queue: tuple[TrackRef, ...] = ()
+    queue_index: int = -1
+    transition: Transition | None = None
+    volume: float = 1.0
+    muted: bool = False
+    click: Click = field(default_factory=Click)
+    # scelta al volo dalla barra del lettore, sopra le schede; non si salva
+    fade_mode: FadeMode = "brano"
+    resume_from: int | None = None  # posizione scelta con la barra durante la pausa
+    error: str | None = None
+    settings: Settings = field(default_factory=Settings)
+    # la griglia della bozza nell'editor (id del brano, griglia): vale finché quel brano suona
+    grid_preview: tuple[str, Grid | None] | None = None
+    # l'ultima griglia mandata a ogni deck: il motore suona un tratto alla volta
+    grid_sent: tuple[p.SetGrid | None, p.SetGrid | None] = (None, None)
+    # l'ultima dissolvenza del loop mandata a ogni deck: una sezione può avere la sua
+    loop_fade_sent: tuple[float | None, float | None] = (None, None)
+
+    @property
+    def current_track(self) -> TrackRef | None:
+        return self.tracks[self.active]
+
+    @property
+    def position_s(self) -> float:
+        return self.position / self.rate
+
+    @property
+    def adaptive(self) -> bool:
+        """Adaptive vale solo per un brano con scheda (R3.2)."""
+        track = self.current_track
+        return self.mode == "adaptive" and track is not None and track.sheet is not None
+
+
+# --- azioni dell'utente ----------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class PlayTrack:
+    track: TrackRef
+
+
+@dataclass(frozen=True)
+class PlayTrackSection:
+    """Passa alla sezione `index` di un altro brano, scelta dall'anteprima nella lista."""
+
+    track: TrackRef
+    index: int
+
+
+@dataclass(frozen=True)
+class PlayQueue:
+    tracks: tuple[TrackRef, ...]
+    index: int
+
+
+@dataclass(frozen=True)
+class Enqueue:
+    track: TrackRef
+
+
+@dataclass(frozen=True)
+class Play:
+    pass
+
+
+@dataclass(frozen=True)
+class Pause:
+    pass
+
+
+@dataclass(frozen=True)
+class Stop:
+    pass
+
+
+@dataclass(frozen=True)
+class Seek:
+    seconds: float
+
+
+@dataclass(frozen=True)
+class SelectSection:
+    """Con `at_end` il cambio aspetta la fine del giro di loop della sezione che suona;
+    altrimenti il prossimo giro di battute (m8.4)."""
+
+    index: int
+    at_end: bool = False
+
+
+@dataclass(frozen=True)
+class NextSection:
+    at_end: bool = False
+
+
+@dataclass(frozen=True)
+class PreviousSection:
+    at_end: bool = False
+
+
+@dataclass(frozen=True)
+class SetMode:
+    mode: Mode
+
+
+@dataclass(frozen=True)
+class NextTrack:
+    pass
+
+
+@dataclass(frozen=True)
+class PreviousTrack:
+    pass
+
+
+@dataclass(frozen=True)
+class SetVolume:
+    volume: float
+
+
+@dataclass(frozen=True)
+class SetMuted:
+    muted: bool
+
+
+@dataclass(frozen=True)
+class SetFadeMode:
+    mode: FadeMode
+
+
+@dataclass(frozen=True)
+class ResumeAt:
+    """Dopo un riavvio del motore (l'uscita audio è cambiata): ricarica il brano che suonava
+    e riparte dal campione dov'era, con la coda com'era."""
+
+    track: TrackRef
+    queue_index: int
+    position: int
+
+
+@dataclass(frozen=True)
+class PreviewGrid:
+    """La griglia della bozza nell'editor, solo per il motore: il clic la segue, la scheda no."""
+
+    track_id: str
+    grid: Grid | None
+
+
+@dataclass(frozen=True)
+class SetClick:
+    click: Click
+
+
+@dataclass(frozen=True)
+class SheetUpdated:
+    track_id: str
+    sheet: Sheet
+
+
+UserAction = (
+    PlayTrack
+    | PlayTrackSection
+    | PlayQueue
+    | Enqueue
+    | Play
+    | Pause
+    | Stop
+    | Seek
+    | SelectSection
+    | NextSection
+    | SetMode
+    | NextTrack
+    | PreviousTrack
+    | SetVolume
+    | SetMuted
+    | SetClick
+    | PreviewGrid
+    | SetFadeMode
+    | PreviousSection
+    | SheetUpdated
+    | ResumeAt
+)
+Action = UserAction | p.Event
+Result = tuple[PlayerState, list[p.Command]]
+
+
+# --- calcoli sulla scheda --------------------------------------------------------------
+
+
+def _sections(track: TrackRef) -> list[DerivedSection]:
+    assert track.sheet is not None
+    return derive_sections(track.sheet)
+
+
+def _loop_of(state: PlayerState, track: TrackRef, index: int) -> Loop:
+    """Il loop di una sezione: nessuno se è in `prosegui` o se il suo corpo è vuoto (R4.8)."""
+    section = _sections(track)[index]
+    if section.on_end != "loop" or section.empty:
+        return NO_LOOP
+    return (to_samples(section.start_s, state.rate), to_samples(section.end_s, state.rate))
+
+
+def _entry(state: PlayerState, track: TrackRef, index: int) -> int:
+    """Dove si entra in una sezione: la sua pre-sezione, se c'è (R4.3)."""
+    return to_samples(_sections(track)[index].pre_start_s, state.rate)
+
+
+def _section_at(state: PlayerState, track: TrackRef, sample: int) -> int:
+    """La sezione del campione `sample` (R4.5), con i confini arrotondati al campione.
+
+    In secondi un inizio come 90.5504… s cade tra due campioni: il salto arriva al campione
+    arrotondato, che può stare un soffio prima, e la sezione resterebbe quella di prima.
+    """
+    index = 0
+    for section in _sections(track):
+        if to_samples(section.pre_start_s, state.rate) <= sample:
+            index = section.index
+    return index
+
+
+def _set_grid(state: PlayerState, deck: int, grid: Grid | None, position: int = 0) -> p.SetGrid:
+    """La griglia per il motore: il tratto a battute uguali in cui cade `position`. Con un solo
+    marcatore il tratto è uno e vale per tutto il brano."""
+    if grid is None:
+        return p.SetGrid(deck, 0, 0)
+    piece = piece_at(grid, position / state.rate)
+    return p.SetGrid(deck, piece.start_s * state.rate, piece.bar_s * state.rate, piece.beats)
+
+
+def _grid_of(state: PlayerState, deck: int) -> Grid | None:
+    track = state.tracks[deck]
+    if track is None:
+        return None
+    if state.grid_preview is not None and state.grid_preview[0] == track.id:
+        return state.grid_preview[1]
+    return track.sheet.grid if track.sheet else None
+
+
+def _follow_grid(state: PlayerState, commands: list[p.Command]) -> Result:
+    """Dopo ogni decisione: ricorda le griglie mandate e, se la testina del deck attivo è passata
+    in un altro tratto della griglia (un'ancora, un salto, un seek), manda il tratto nuovo. Al
+    confine il tratto vecchio cade proprio sull'ancora, quindi il cambio arriva in tempo."""
+    sent = list(state.grid_sent)
+    for command in commands:
+        if isinstance(command, p.SetGrid):
+            sent[command.deck] = command
+    deck = state.active
+    if state.tracks[deck] is not None and sent[deck] is not None:
+        wanted = _set_grid(state, deck, _grid_of(state, deck), state.position)
+        if wanted != sent[deck]:
+            commands = [*commands, wanted]
+            sent[deck] = wanted
+    return replace(state, grid_sent=(sent[0], sent[1])), commands
+
+
+def _grid_commands(state: PlayerState, deck: int, track: TrackRef) -> list[p.Command]:
+    sheet = track.sheet
+    loop_fade = sheet.fades.loop if sheet is not None else 30
+    return [_set_grid(state, deck, sheet.grid if sheet else None), p.LoopFade(deck, loop_fade)]
+
+
+def _load_commands(state: PlayerState, deck: int, track: TrackRef) -> list[p.Command]:
+    return [p.Load(deck, track.wav), *_grid_commands(state, deck, track), p.SetLoop(deck, 0, 0)]
+
+
+def _with_loop(state: PlayerState, loop: Loop) -> Result:
+    if loop == state.loop:
+        return state, []
+    return replace(state, loop=loop), [p.SetLoop(state.active, *loop)]
+
+
+def _clear_pending(state: PlayerState) -> PlayerState:
+    return replace(state, pending=None, pending_boundary=None, pending_loop=None)
+
+
+# --- passi comuni ----------------------------------------------------------------------
+
+
+def _start(state: PlayerState, position: int, fade_ms: int) -> Result:
+    """Il deck attivo suona da `position`; in adaptive con il loop della sezione di lì (R4.5)."""
+    state = _clear_pending(replace(state, resume_from=None, error=None))
+    commands: list[p.Command] = []
+    if state.adaptive:
+        track = state.current_track
+        assert track is not None
+        index = _section_at(state, track, position)
+        state, commands = _with_loop(replace(state, section=index), _loop_of(state, track, index))
+    commands.append(p.Play(state.active, position, fade_ms))
+    return replace(state, transport=Transport.PLAYING, position=position), commands
+
+
+def _set_track(state: PlayerState, deck: int, track: TrackRef | None) -> PlayerState:
+    tracks = list(state.tracks)
+    tracks[deck] = track
+    return replace(state, tracks=(tracks[0], tracks[1]))
+
+
+def _begin_track(
+    state: PlayerState, track: TrackRef, queue_index: int, section: int | None = None
+) -> Result:
+    """Porta in riproduzione un brano: con dissolvenza se ne suona già uno.
+
+    Con `section` il brano entra in quella sezione invece che dall'inizio.
+    """
+    if state.transport is Transport.PLAYING:
+        free = 1 - state.active
+        transition = Transition(
+            free, track, queue_index, wait_bar=_waits_for_bar(state), section=section
+        )
+        return replace(state, transition=transition), _load_commands(state, free, track)
+    commands: list[p.Command] = []
+    if state.transport is Transport.PAUSED:
+        commands.append(p.Stop(state.active, 0))
+    state = _clear_pending(_set_track(state, state.active, track))
+    state = replace(
+        state,
+        transport=Transport.LOADING,
+        queue_index=queue_index,
+        position=0 if section is None else _entry(state, track, section),
+        section=None,
+        loop=NO_LOOP,
+        resume_from=None,
+        error=None,
+    )
+    return state, commands + _load_commands(state, state.active, track)
+
+
+def _waits_for_bar(state: PlayerState) -> bool:
+    """In adaptive, con la griglia, il brano dopo parte alla battuta del brano corrente."""
+    current = state.current_track
+    return (
+        state.adaptive
+        and current is not None
+        and current.sheet is not None
+        and current.sheet.grid is not None
+    )
+
+
+def _insert_after_current(state: PlayerState, track: TrackRef) -> tuple[PlayerState, int]:
+    """Il brano scelto dalla libreria entra nella coda subito dopo quello corrente."""
+    at = state.queue_index + 1 if state.queue else 0
+    return replace(state, queue=(*state.queue[:at], track, *state.queue[at:])), at
+
+
+def _first_loop_section(state: PlayerState, track: TrackRef) -> int | None:
+    for section in _sections(track):
+        if section.on_end == "loop" and not section.empty:
+            return section.index
+    return None
+
+
+def _jump_fade(state: PlayerState, sheet_fade: int) -> int:
+    """La dissolvenza di un salto di sezione: quella della scheda, salvo la scelta al volo."""
+    if state.fade_mode == "netto":
+        return SHARP_FADE_MS
+    if state.fade_mode == "dissolvenza" and sheet_fade <= SHARP_FADE_MS:
+        return JUMP_FADE_MS
+    return sheet_fade
+
+
+def _crossfade(state: PlayerState) -> Result:
+    """Il vecchio deck sfuma, il nuovo sale: le curve delle voci sono a potenza costante."""
+    transition = state.transition
+    assert transition is not None
+    old, new, track = state.active, transition.deck, transition.track
+    # un salto di sezione ancora in attesa scatterebbe sul deck che sta sfumando
+    commands: list[p.Command] = [p.CancelJump(old)] if state.pending is not None else []
+    state = _clear_pending(_set_track(state, new, track))
+    state = replace(
+        state,
+        active=new,
+        transition=None,
+        queue_index=transition.queue_index,
+        transport=Transport.PLAYING,
+        loop=NO_LOOP,
+        section=None,
+    )
+    position = 0
+    if state.adaptive:
+        index = transition.section
+        if index is None:
+            index = _first_loop_section(state, track)
+        if index is None:
+            state = replace(state, section=0)
+        else:
+            position = _entry(state, track, index)
+            state, loop_commands = _with_loop(
+                replace(state, section=index), _loop_of(state, track, index)
+            )
+            commands += loop_commands
+    fade = SHARP_FADE_MS if state.fade_mode == "netto" else state.settings.crossfade_ms
+    commands += [p.Stop(old, fade), p.Play(new, position, fade)]
+    return replace(state, position=position), commands
+
+
+# --- regole ----------------------------------------------------------------------------
+
+
+def _play(state: PlayerState) -> Result:
+    if state.transport is Transport.PAUSED:
+        if state.resume_from is not None:
+            return _start(state, state.resume_from, state.settings.start_fade_ms)
+        return replace(state, transport=Transport.PLAYING), [p.Resume(state.active)]
+    if state.transport is not Transport.STOPPED:
+        return state, []
+    if state.current_track is not None:
+        return _start(state, state.position, state.settings.start_fade_ms)
+    if state.queue:
+        index = max(state.queue_index, 0)
+        return _begin_track(state, state.queue[index], index)
+    return state, []
+
+
+def _drop_transition(state: PlayerState) -> Result:
+    transition = state.transition
+    if transition is None:
+        return state, []
+    queue = state.queue
+    if transition.section is not None:
+        # il brano era entrato in coda solo per il passaggio a una sezione: esce con lui
+        at = transition.queue_index
+        queue = (*queue[:at], *queue[at + 1 :])
+    return replace(state, transition=None, queue=queue), [p.Stop(transition.deck, 0)]
+
+
+def _pause(state: PlayerState) -> Result:
+    state, commands = _drop_transition(state)
+    if state.transport is not Transport.PLAYING:
+        return state, commands
+    return replace(state, transport=Transport.PAUSED), [*commands, p.Pause(state.active)]
+
+
+def _stop(state: PlayerState) -> Result:
+    state, commands = _drop_transition(state)
+    if state.transport in (Transport.PLAYING, Transport.PAUSED):
+        commands.append(p.Stop(state.active, state.settings.stop_fade_ms))
+    state = _clear_pending(state)
+    return replace(
+        state, transport=Transport.STOPPED, position=0, section=None, resume_from=None
+    ), commands
+
+
+def _seek(state: PlayerState, seconds: float) -> Result:
+    track = state.current_track
+    if track is None or state.transport is Transport.LOADING:
+        return state, []
+    position = to_samples(min(max(seconds, 0.0), track.duration_s), state.rate)
+    if state.transport is Transport.PLAYING:
+        return _start(state, position, state.settings.seek_fade_ms)
+    state = _clear_pending(state)
+    if state.transport is Transport.PAUSED:
+        # la testina si sposta subito (come Reaper); il motore ripartirà da lì con Play
+        return replace(state, position=position, resume_from=position), []
+    return replace(state, position=position), []
+
+
+def _turn_boundary(state: PlayerState, track: TrackRef, at_end: bool) -> int:
+    """Il campione del cambio di sezione (m8.4); 0 = la prossima battuta per il motore.
+
+    Il giro lo decide la sezione che si lascia e si conta dal suo inizio (I); la fine della
+    sezione (o del suo loop) è sempre un confine. Con `at_end` si aspetta proprio la fine.
+    """
+    assert track.sheet is not None
+    index = (
+        state.section if state.section is not None else _section_at(state, track, state.position)
+    )
+    section = _sections(track)[index]
+    end = state.loop[1] if state.loop != NO_LOOP else to_samples(section.end_s, state.rate)
+    if at_end:
+        return end
+    turn = section.turn_bars or track.sheet.turn_bars
+    grid = _grid_of(state, state.active)
+    if grid is None or turn == 1:
+        return 0
+    first = bar_index_at(grid, section.start_s)
+    bar = bar_index_at(grid, state.position / state.rate) + 1
+    bar += (first - bar) % turn
+    return min(to_samples(bar_start_s(grid, bar), state.rate), end)
+
+
+def _entry_fade(state: PlayerState, track: TrackRef, index: int) -> int:
+    """La dissolvenza d'entrata: della sezione in cui si entra, se ne ha una, se no del brano;
+    sopra tutte la scelta al volo del lettore."""
+    assert track.sheet is not None
+    own = _sections(track)[index].fade_ms
+    if own is None:
+        return _jump_fade(state, track.sheet.fades.jump)
+    return _jump_fade(state, max(own, SHARP_FADE_MS))
+
+
+def _select_section(state: PlayerState, index: int, at_end: bool = False) -> Result:
+    track = state.current_track
+    if not state.adaptive or track is None or not 0 <= index < len(_sections(track)):
+        return state, []
+    if state.transport is Transport.PLAYING:
+        commands: list[p.Command] = []
+        if state.transition is not None and state.transition.section is not None:
+            # vale l'ultima scelta (R4.4): una sezione di questo brano toglie il passaggio
+            state, commands = _drop_transition(state)
+        if index == state.section:
+            if state.pending is None:
+                return state, commands
+            return _clear_pending(state), [*commands, p.CancelJump(state.active)]
+        assert track.sheet is not None
+        loop = _loop_of(state, track, index)
+        fade = _entry_fade(state, track, index)
+        boundary = _turn_boundary(state, track, at_end)
+        jump = p.JumpOnBar(state.active, _entry(state, track, index), fade, *loop, boundary)
+        state = replace(state, pending=index, pending_boundary=None, pending_loop=loop)
+        return state, [*commands, jump]
+    if state.transport in (Transport.PAUSED, Transport.STOPPED):
+        return _start(state, _entry(state, track, index), state.settings.start_fade_ms)
+    return state, []
+
+
+def _step_section(state: PlayerState, step: int, at_end: bool) -> Result:
+    if state.section is None or state.section + step < 0:
+        return state, []
+    return _select_section(state, state.section + step, at_end)
+
+
+def _set_mode(state: PlayerState, mode: Mode) -> Result:
+    if mode == state.mode:
+        return state, []
+    state = replace(state, mode=mode)
+    if mode == "plain":
+        commands: list[p.Command] = (
+            [p.CancelJump(state.active)] if state.pending is not None else []
+        )
+        state, loop_commands = _with_loop(_clear_pending(replace(state, section=None)), NO_LOOP)
+        return state, commands + loop_commands
+    track = state.current_track
+    if not state.adaptive or track is None:
+        return state, []
+    if state.transport not in (Transport.PLAYING, Transport.PAUSED):
+        return state, []
+    index = _section_at(state, track, state.position)
+    return _with_loop(replace(state, section=index), _loop_of(state, track, index))
+
+
+def _queue_step(state: PlayerState, step: int) -> Result:
+    index = state.queue_index + step
+    if not 0 <= index < len(state.queue):
+        return state, []
+    return _begin_track(state, state.queue[index], index)
+
+
+def _previous_track(state: PlayerState) -> Result:
+    if state.position_s < state.settings.previous_threshold_s and state.queue_index > 0:
+        return _queue_step(state, -1)
+    return _seek(state, 0.0)
+
+
+def _play_track(state: PlayerState, track: TrackRef) -> Result:
+    """Suona subito un brano scelto dalla libreria: entra nella coda dopo quello corrente."""
+    state, at = _insert_after_current(state, track)
+    return _begin_track(state, track, at)
+
+
+def _play_track_section(state: PlayerState, track: TrackRef, index: int) -> Result:
+    """Scegliere una sezione vale l'adaptive; un altro brano entra lì alla battuta (m5.2)."""
+    if track.sheet is None or not 0 <= index < len(_sections(track)):
+        return state, []
+    state, commands = _set_mode(state, "adaptive")
+    transition = state.transition
+    if transition is not None and transition.track.id == track.id:
+        # una nuova scelta sostituisce quella in attesa (R4.4), senza ricaricare il brano
+        transition = replace(transition, section=index, wait_bar=_waits_for_bar(state))
+        return replace(state, transition=transition), commands
+    current = state.current_track
+    if current is not None and current.id == track.id:
+        if state.transport is Transport.LOADING:
+            return replace(state, position=_entry(state, track, index)), commands
+        state, jump = _select_section(state, index)
+        return state, commands + jump
+    if state.transport is Transport.PLAYING and state.pending is not None:
+        # il salto armato scatterebbe alla stessa battuta del passaggio, sul deck che sfuma
+        commands.append(p.CancelJump(state.active))
+        state = _clear_pending(state)
+    state, at = _insert_after_current(state, track)
+    state, begin = _begin_track(state, track, at, index)
+    return state, commands + begin
+
+
+def _sheet_updated(state: PlayerState, track_id: str, sheet: Sheet) -> Result:
+    def update(track: TrackRef | None) -> TrackRef | None:
+        return replace(track, sheet=sheet) if track and track.id == track_id else track
+
+    transition = state.transition
+    if transition is not None and transition.track.id == track_id:
+        transition = replace(transition, track=replace(transition.track, sheet=sheet))
+    state = replace(
+        state,
+        tracks=(update(state.tracks[0]), update(state.tracks[1])),
+        queue=tuple(t for t in (update(t) for t in state.queue) if t is not None),
+        transition=transition,
+    )
+    track = state.current_track
+    if track is None or track.id != track_id or state.transport is Transport.LOADING:
+        return state, []
+    commands = _grid_commands(state, state.active, track)
+    if state.pending is not None:
+        commands.append(p.CancelJump(state.active))
+        state = _clear_pending(state)
+    if state.adaptive and state.transport in (Transport.PLAYING, Transport.PAUSED):
+        index = _section_at(state, track, state.position)
+        state, loop_commands = _with_loop(
+            replace(state, section=index), _loop_of(state, track, index)
+        )
+        commands += loop_commands
+    return state, commands
+
+
+# --- eventi del motore -----------------------------------------------------------------
+
+
+def _loaded(state: PlayerState, deck: int) -> Result:
+    if deck == state.active and state.transport is Transport.LOADING:
+        return _start(state, state.position, state.settings.start_fade_ms)
+    transition = state.transition
+    if transition is not None and deck == transition.deck:
+        state = replace(state, transition=replace(transition, loaded=True))
+        if not transition.wait_bar:
+            return _crossfade(state)
+    return state, []
+
+
+def _load_failed(state: PlayerState, deck: int) -> Result:
+    if deck == state.active and state.transport is Transport.LOADING:
+        track = state.current_track
+        name = track.id if track else "?"
+        state = _set_track(state, deck, None)
+        return replace(
+            state, transport=Transport.STOPPED, error=f"il brano {name} non si carica"
+        ), []
+    transition = state.transition
+    if transition is not None and deck == transition.deck:
+        message = f"il brano {transition.track.id} non si carica"
+        return replace(state, transition=None, error=message), []
+    return state, []
+
+
+def _position(state: PlayerState, sample: int) -> Result:
+    if state.transport is Transport.LOADING:
+        return state, []  # un pos in ritardo del brano di prima: si parte da dove si è scelto
+    state = replace(state, position=sample)
+    track = state.current_track
+    # un loop attivo tiene il brano nella sezione: una pos sul punto del loop non la cambia
+    if not state.adaptive or state.transport is not Transport.PLAYING or state.loop != NO_LOOP:
+        return state, []
+    assert track is not None
+    index = _section_at(state, track, sample)
+    if index == state.section:
+        return state, []
+    return _with_loop(replace(state, section=index), _loop_of(state, track, index))
+
+
+def _jumped(state: PlayerState, target: int) -> Result:
+    if state.transport is Transport.LOADING:
+        return state, []  # un salto in ritardo del brano di prima, come per `pos`
+    state = replace(state, position=target)
+    track = state.current_track
+    if state.pending is None or track is None or not state.adaptive:
+        return state, []
+    # Pd conta in float a 32 bit: oltre 2^23 campioni un evento può arrivare con un campione in più
+    if abs(target - _entry(state, track, state.pending)) > 1:
+        return state, []  # un giro del loop, non il salto chiesto
+    # è il salto chiesto: la sezione è quella chiesta, anche se il campione arriva uno prima
+    loop = state.pending_loop if state.pending_loop is not None else NO_LOOP
+    return _clear_pending(replace(state, section=state.pending, loop=loop)), []
+
+
+def _ended(state: PlayerState) -> Result:
+    if state.transport is not Transport.PLAYING:
+        return state, []
+    if state.transition is not None:
+        if state.transition.loaded:
+            return _crossfade(state)
+        return replace(state, transition=replace(state.transition, wait_bar=False)), []
+    next_index = state.queue_index + 1
+    if next_index < len(state.queue):
+        state = replace(state, transport=Transport.STOPPED)
+        return _begin_track(state, state.queue[next_index], next_index)
+    state = _clear_pending(state)
+    return replace(state, transport=Transport.STOPPED, position=0, section=None), []
+
+
+def _engine_event(state: PlayerState, event: p.Event) -> Result:
+    match event:
+        case p.Loaded(deck=deck):
+            return _loaded(state, deck)
+        case p.LoadFailed(deck=deck):
+            return _load_failed(state, deck)
+        case p.Pong() | p.AudioLost() | p.AudioRecovered():
+            return state, []
+    if event.deck != state.active:
+        return state, []
+    match event:
+        case p.Position(sample=sample):
+            return _position(state, sample)
+        case p.Bar():
+            transition = state.transition
+            if transition is not None and transition.loaded and transition.wait_bar:
+                return _crossfade(state)
+            return state, []
+        case p.Pending(boundary=boundary):
+            if state.pending is None:
+                return state, []
+            return replace(state, pending_boundary=boundary), []
+        case p.Jumped(target=target):
+            return _jumped(state, target)
+        case p.Ended():
+            return _ended(state)
+    return state, []
+
+
+def _follow_loop_fade(state: PlayerState, commands: list[p.Command]) -> Result:
+    """Dopo ogni decisione: la dissolvenza del loop del deck attivo è quella della sua sezione,
+    se ne ha una propria, altrimenti quella del brano. Si manda solo quando cambia."""
+    sent = list(state.loop_fade_sent)
+    for command in commands:
+        if isinstance(command, p.LoopFade):
+            sent[command.deck] = command.fade_ms
+    deck = state.active
+    track = state.tracks[deck]
+    if track is not None and track.sheet is not None and sent[deck] is not None:
+        wanted: float = track.sheet.fades.loop
+        if state.adaptive and state.section is not None:
+            own = _sections(track)[state.section].fade_ms
+            if own is not None:
+                wanted = max(own, SHARP_FADE_MS)
+        if wanted != sent[deck]:
+            commands = [*commands, p.LoopFade(deck, wanted)]
+            sent[deck] = wanted
+    return replace(state, loop_fade_sent=(sent[0], sent[1])), commands
+
+
+def decide(state: PlayerState, action: Action) -> Result:
+    return _follow_loop_fade(*_follow_grid(*_decide(state, action)))
+
+
+def _decide(state: PlayerState, action: Action) -> Result:
+    match action:
+        case PlayTrack(track=track):
+            return _play_track(state, track)
+        case PlayTrackSection(track=track, index=index):
+            return _play_track_section(state, track, index)
+        case PlayQueue(tracks=tracks, index=index):
+            return _begin_track(replace(state, queue=tracks), tracks[index], index)
+        case Enqueue(track=track):
+            return replace(state, queue=(*state.queue, track)), []
+        case Play():
+            return _play(state)
+        case Pause():
+            return _pause(state)
+        case Stop():
+            return _stop(state)
+        case Seek(seconds=seconds):
+            return _seek(state, seconds)
+        case SelectSection(index=index, at_end=at_end):
+            return _select_section(state, index, at_end)
+        case NextSection(at_end=at_end):
+            return _step_section(state, 1, at_end)
+        case PreviousSection(at_end=at_end):
+            return _step_section(state, -1, at_end)
+        case SetMode(mode=mode):
+            return _set_mode(state, mode)
+        case NextTrack():
+            return _queue_step(state, 1)
+        case PreviousTrack():
+            return _previous_track(state)
+        case SetVolume(volume=volume):
+            volume = min(max(volume, 0.0), 1.0)
+            return replace(state, volume=volume), [p.MasterVolume(volume * volume)]
+        case SetMuted(muted=muted):
+            return replace(state, muted=muted), [p.Mute(muted)]
+        case SetFadeMode(mode=mode):
+            return replace(state, fade_mode=mode), []
+        case PreviewGrid(track_id=track_id, grid=grid):
+            track = state.current_track
+            if track is None or track.id != track_id:
+                return state, []
+            state = replace(state, grid_preview=(track_id, grid))
+            return state, [_set_grid(state, state.active, grid, state.position)]
+        case SetClick(click=click):
+            click = replace(click, volume=min(max(click.volume, 0.0), 1.0))
+            return replace(state, click=click), click_commands(click)
+        case SheetUpdated(track_id=track_id, sheet=sheet):
+            return _sheet_updated(state, track_id, sheet)
+        case ResumeAt(track=track, queue_index=queue_index, position=position):
+            state, commands = _begin_track(state, track, queue_index)
+            # a caricamento finito _loaded fa partire il deck da qui
+            return replace(state, position=position), commands
+    return _engine_event(state, action)

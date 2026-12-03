@@ -1,0 +1,740 @@
+"""Applicazione FastAPI: API sotto /api, stato in tempo reale su /ws, interfaccia React su /."""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import uuid
+import webbrowser
+from collections.abc import AsyncIterator, Callable, Iterable
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import Annotated, Any
+
+from fastapi import FastAPI, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
+from fastapi import Path as PathParam
+from fastapi.responses import FileResponse, JSONResponse, Response
+
+from lettore.analysis.audio import load_mono
+from lettore.analysis.tempo import ANALYSIS_VERSION
+from lettore.analysis.tempo_map import (
+    RATE,
+    Suspect,
+    TempoMapError,
+    analyze_tempo_map,
+    draft_with_tempo_map,
+    section_suspects,
+)
+from lettore.api import schemas as s
+from lettore.api.service import CommandFailed, EngineDown, EngineFactory, PlayerService
+from lettore.config import FREESOUND_FILE, PREFERENCES_FILE, Paths, resources_dir
+from lettore.domain import director as d
+from lettore.domain import soundboard as sb
+from lettore.domain.defaults import Defaults
+from lettore.domain.sheet import Sheet, new_sheet
+from lettore.domain.track import Track
+from lettore.engine.audio_device import default_output_name
+from lettore.engine.engine import Engine
+from lettore.engine.process import EngineConfig
+from lettore.engine.protocol import Event
+from lettore.freesound import (
+    Filters,
+    Freesound,
+    FreesoundError,
+    Kind,
+    NotLoggedIn,
+    SearchPage,
+    SortOrder,
+)
+from lettore.library.albums import Album
+from lettore.library.covers import read_cover
+from lettore.library.decode import ConversionError
+from lettore.library.ids import track_id
+from lettore.storage.json_repositories import JsonPreferences
+from lettore.storage.repositories import Playlist
+from lettore.version import VERSION
+
+logger = logging.getLogger(__name__)
+
+DEFAULT_FRONTEND_DIR = resources_dir() / "frontend" / "dist"
+# formati che afconvert legge (decode.py)
+SOUND_TYPES = {".wav", ".mp3", ".m4a", ".aac", ".aif", ".aiff", ".flac", ".caf"}
+
+
+def _real_engine(on_event: Callable[[Event], None]) -> Engine:
+    return Engine(EngineConfig.from_env(), on_event)
+
+
+def _freesound_page(found: SearchPage) -> s.FreesoundPage:
+    return s.FreesoundPage(
+        totale=found.total,
+        altri=found.more,
+        risultati=[
+            s.FreesoundResult(
+                id=r.id,
+                nome=r.name,
+                durata_s=r.duration_s,
+                autore=r.author,
+                tag=r.tags,
+                anteprima=r.preview,
+                pagina=r.page,
+                forma_onda=r.waveform,
+                peso_b=r.size_bytes,
+            )
+            for r in found.results
+        ],
+    )
+
+
+def _write_new_file(folder: Path, name: Path, data: bytes) -> Path:
+    """Scrive `data` con il primo nome libero («Porta.wav», «Porta 2.wav»…). La creazione è
+    esclusiva: due import con lo stesso nome non si sovrascrivono."""
+    folder.mkdir(parents=True, exist_ok=True)
+    n = 1
+    while True:
+        target = folder / (name.name if n == 1 else f"{name.stem} {n}{name.suffix}")
+        try:
+            with target.open("xb") as file:
+                file.write(data)
+        except FileExistsError:
+            n += 1
+            continue
+        return target
+
+
+_AUTO = object()  # create_app: l'uscita audio di macOS, se il motore suona
+
+
+def create_app(
+    frontend_dir: Path = DEFAULT_FRONTEND_DIR,
+    paths: Paths | None = None,
+    engine_factory: EngineFactory | None = None,
+    freesound: Freesound | None = None,
+    open_url: Callable[[str], object] = webbrowser.open,
+    preferences_file: Path = PREFERENCES_FILE,
+    output_probe: Callable[[], str | None] | None | object = _AUTO,
+    output_poll_s: float = 1.5,
+) -> FastAPI:
+    if output_probe is _AUTO:
+        # senza audio (prove, screenshot) non c'è un'uscita da seguire
+        output_probe = None if EngineConfig.from_env().no_audio else default_output_name
+    service = PlayerService(
+        paths or Paths.from_env(),
+        engine_factory or _real_engine,
+        output_probe=output_probe,  # type: ignore[arg-type]
+        output_poll_s=output_poll_s,
+    )
+    freesound = freesound or Freesound(FREESOUND_FILE)
+    # suono in scaricamento → avanzamento: lo scrive il thread del download, lo legge il client
+    downloading: dict[int, s.FreesoundProgress] = {}
+    preferences = JsonPreferences(preferences_file)
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        await service.start()
+        yield
+        await service.stop()
+
+    app = FastAPI(title="Bardloop", lifespan=lifespan)
+    app.state.service = service
+
+    @app.exception_handler(EngineDown)
+    async def engine_down(_: Request, exc: EngineDown) -> JSONResponse:
+        return JSONResponse({"detail": f"motore non attivo: {exc}"}, status_code=503)
+
+    @app.exception_handler(FreesoundError)
+    async def freesound_error(_: Request, exc: FreesoundError) -> JSONResponse:
+        status = 401 if isinstance(exc, NotLoggedIn) else 400
+        return JSONResponse({"detail": str(exc)}, status_code=status)
+
+    @app.exception_handler(CommandFailed)
+    async def command_failed(_: Request, exc: CommandFailed) -> JSONResponse:
+        return JSONResponse({"detail": str(exc)}, status_code=500)
+
+    def track_or_404(item_id: str) -> Track:
+        track = service.tracks.get(item_id)
+        if track is None:
+            raise HTTPException(404, f"brano sconosciuto: {item_id}")
+        return track
+
+    def ref_or_404(item_id: str) -> d.TrackRef:
+        track_or_404(item_id)
+        return service.track_ref(item_id)
+
+    async def act(action: d.UserAction | sb.Action) -> dict[str, Any]:
+        await service.act(action)
+        return service.snapshot()
+
+    @app.get("/api/salute")
+    def salute() -> dict[str, str]:
+        return {"stato": "ok"}
+
+    @app.get("/api/versione")
+    def versione() -> dict[str, str]:
+        return {"versione": VERSION}
+
+    # --- libreria ----------------------------------------------------------------------
+
+    @app.get("/api/brani")
+    def brani(q: str = "") -> list[s.TrackView]:
+        needle = q.casefold().strip()
+        tracks = sorted(service.tracks.values(), key=lambda t: t.path.casefold())
+        return track_views(
+            t
+            for t in tracks
+            if not needle or needle in f"{t.title} {t.artist} {t.album}".casefold()
+        )
+
+    def track_views(tracks: Iterable[Track]) -> list[s.TrackView]:
+        sheet_ids = set(service.sheets.list_ids())
+        favorites = set(service.favorites.list())
+        return [
+            s.track_view(
+                t,
+                service.sheet_for(t.id) if t.id in sheet_ids else None,
+                t.id in favorites,
+                service.album_of.get(t.id, ""),
+            )
+            for t in tracks
+        ]
+
+    def album_view(album: Album) -> s.AlbumView:
+        return s.AlbumView(
+            id=album.id,
+            titolo=album.title,
+            artista=album.artist,
+            copertina=album.track_ids[0],
+            brani=list(album.track_ids),
+        )
+
+    @app.get("/api/album")
+    def album() -> list[s.AlbumView]:
+        return [album_view(a) for a in service.albums.values()]
+
+    @app.get("/api/album/{item_id}")
+    def album_dettaglio(item_id: str) -> s.AlbumDetail:
+        found = service.albums.get(item_id)
+        if found is None:
+            raise HTTPException(404, f"album sconosciuto: {item_id}")
+        tracks = track_views(service.tracks[t] for t in found.track_ids)
+        return s.AlbumDetail(**album_view(found).model_dump(exclude={"brani"}), brani=tracks)
+
+    @app.get("/api/copertine/{item_id}")
+    async def copertina(item_id: str) -> Response:
+        track = track_or_404(item_id)
+        cover = await asyncio.to_thread(read_cover, service.paths.library / track.path)
+        if cover is None:
+            raise HTTPException(404, "brano senza copertina")
+        data, mime = cover
+        return Response(data, media_type=mime, headers={"Cache-Control": "max-age=3600"})
+
+    # --- soundboard ----------------------------------------------------------------------
+
+    def board_or_404(board_id: str) -> sb.Board:
+        try:
+            board = service.soundboards.get(board_id)
+        except ValueError:
+            board = None
+        if board is None:
+            raise HTTPException(404, f"soundboard sconosciuta: {board_id}")
+        return board
+
+    @app.get("/api/soundboard")
+    def soundboard_elenco() -> list[s.BoardSummary]:
+        return [
+            s.BoardSummary(id=b.id, nome=b.name, suoni=len(b.sounds), ambientazione=b.setting)
+            for b in service.soundboards.list()
+        ]
+
+    @app.post("/api/soundboard")
+    def soundboard_crea(body: s.NewBoardBody) -> dict[str, Any]:
+        board = sb.Board(
+            id=f"soundboard-{uuid.uuid4().hex[:8]}",
+            nome=body.nome,
+            # uno spazio vuoto vale «nessuna ambientazione», come nel campo della pagina
+            ambientazione=(body.ambientazione or "").strip() or None,
+            gruppi=["Suoni"],
+            suoni=[],
+            scene=[],
+        )
+        service.soundboards.save(board)
+        return board.model_dump(mode="json")
+
+    @app.get("/api/soundboard/{board_id}")
+    def soundboard_leggi(board_id: str) -> dict[str, Any]:
+        return board_or_404(board_id).model_dump(mode="json")
+
+    @app.put("/api/soundboard/{board_id}")
+    async def soundboard_salva(board_id: str, board: sb.Board) -> dict[str, Any]:
+        if board.id != board_id:
+            raise HTTPException(422, "l'id nel corpo non è quello del percorso")
+        board_or_404(board_id)
+        service.soundboards.save(board)
+        await service.act(sb.BoardSaved(board, service.now_ms()), require_engine=False)
+        return board.model_dump(mode="json")
+
+    @app.delete("/api/soundboard/{board_id}")
+    async def soundboard_elimina(board_id: str) -> dict[str, Any]:
+        board_or_404(board_id)
+        service.soundboards.delete(board_id)
+        await service.act(sb.BoardDeleted(board_id, service.now_ms()), require_engine=False)
+        return service.snapshot()
+
+    @app.post("/api/soundboard/{board_id}/apri")
+    async def soundboard_apri(board_id: str) -> dict[str, Any]:
+        return await act(sb.Preload(board_or_404(board_id), service.now_ms()))
+
+    @app.post("/api/soundboard/{board_id}/premi/{sound_id}")
+    async def soundboard_premi(board_id: str, sound_id: str) -> dict[str, Any]:
+        board = board_or_404(board_id)
+        if board.sound(sound_id) is None:
+            raise HTTPException(404, f"suono sconosciuto: {sound_id}")
+        return await act(sb.Press(board, sound_id, service.now_ms()))
+
+    @app.post("/api/soundboard/{board_id}/scena/{scene_id}")
+    async def soundboard_scena(board_id: str, scene_id: str) -> dict[str, Any]:
+        board = board_or_404(board_id)
+        if not any(sc.id == scene_id for sc in board.scenes):
+            raise HTTPException(404, f"scena sconosciuta: {scene_id}")
+        return await act(sb.ApplyScene(board, scene_id, service.now_ms()))
+
+    @app.put("/api/soundboard/{board_id}/suono/{sound_id}/volume")
+    async def soundboard_volume_suono(
+        board_id: str, sound_id: str, body: s.VolumeBody
+    ) -> dict[str, Any]:
+        board = board_or_404(board_id)
+        if board.sound(sound_id) is None:
+            raise HTTPException(404, f"suono sconosciuto: {sound_id}")
+        sounds = [
+            x.model_copy(update={"volume": body.volume}) if x.id == sound_id else x
+            for x in board.sounds
+        ]
+        service.soundboards.save(board.model_copy(update={"sounds": sounds}))
+        return await act(sb.SetSoundVolume(board_id, sound_id, body.volume))
+
+    @app.post("/api/soundboard/ferma")
+    async def soundboard_ferma(body: s.StopBody) -> dict[str, Any]:
+        return await act(sb.StopAll(service.now_ms(), immediate=body.subito))
+
+    @app.post("/api/soundboard/chiudi")
+    async def soundboard_chiudi() -> dict[str, Any]:
+        return await act(sb.Close(service.now_ms()))
+
+    @app.post("/api/soundboard/volume")
+    async def soundboard_volume(body: s.VolumeBody) -> dict[str, Any]:
+        state = await act(sb.SetBusVolume(body.volume))
+        service.remember_board_volume()
+        return state
+
+    @app.post("/api/soundboard/file")
+    async def soundboard_importa(nome: str, request: Request) -> s.ImportedSound:
+        """Un file trascinato sulla soundboard: copiato nella cartella dei suoni (senza
+        sovrascrivere) e misurato dalla sua copia per il motore."""
+        path = Path(nome)
+        if path.name != nome or nome.startswith(".") or path.suffix.lower() not in SOUND_TYPES:
+            raise HTTPException(422, f"file non accettato: {nome}")
+        data = await request.body()
+        target = await asyncio.to_thread(
+            _write_new_file, service.paths.soundboard_sounds, path, data
+        )
+        try:
+            duration = await asyncio.to_thread(service.cache.sound_duration_s, target)
+        except ConversionError as exc:
+            target.unlink(missing_ok=True)
+            raise HTTPException(422, f"{nome}: non è un audio leggibile") from exc
+        return s.ImportedSound(file=target.name, durata_s=round(duration, 3))
+
+    @app.get("/api/preferenze")
+    def preferenze() -> dict[str, str]:
+        return preferences.all()
+
+    @app.put("/api/preferenze/{chiave}")
+    def preferenza(
+        chiave: Annotated[str, PathParam(pattern=r"^[A-Za-z0-9._-]{1,64}$")], body: s.PreferenceBody
+    ) -> dict[str, str]:
+        preferences.set(chiave, body.valore)
+        return preferences.all()
+
+    @app.get("/api/freesound")
+    def freesound_stato() -> dict[str, bool]:
+        return freesound.status()
+
+    @app.put("/api/freesound/credenziali")
+    def freesound_credenziali(body: s.FreesoundCredentials) -> dict[str, bool]:
+        freesound.configure(body.client_id, body.chiave)
+        return freesound.status()
+
+    @app.post("/api/freesound/accesso")
+    def freesound_accesso() -> dict[str, str]:
+        """Apre nel browser la pagina dove l'utente autorizza l'app; poi incolla il codice."""
+        url = freesound.login_url()
+        open_url(url)
+        return {"url": url}
+
+    @app.post("/api/freesound/codice")
+    async def freesound_codice(body: s.FreesoundCode) -> dict[str, bool]:
+        await asyncio.to_thread(freesound.finish_login, body.codice)
+        return freesound.status()
+
+    @app.get("/api/freesound/cerca")
+    async def freesound_cerca(
+        q: str,
+        pagina: int = 1,
+        tipo: Kind | None = None,
+        min_s: Annotated[float | None, Query(ge=0)] = None,
+        max_s: Annotated[float | None, Query(ge=0)] = None,
+        ordine: SortOrder = "score",
+    ) -> s.FreesoundPage:
+        filters = Filters(kind=tipo, min_s=min_s, max_s=max_s, sort=ordine)
+        found = await asyncio.to_thread(freesound.search, q, max(1, pagina), filters)
+        return _freesound_page(found)
+
+    @app.get("/api/freesound/suoni/{sound_id}/simili")
+    async def freesound_simili(sound_id: int, pagina: int = 1) -> s.FreesoundPage:
+        return _freesound_page(await asyncio.to_thread(freesound.similar, sound_id, max(1, pagina)))
+
+    @app.post("/api/freesound/suoni/{sound_id}")
+    async def freesound_aggiungi(sound_id: int) -> s.FreesoundSound:
+        """Scarica il suono nella cartella dei suoni, come un file trascinato, e lo misura."""
+
+        def progress(done: int, total: int | None) -> None:
+            downloading[sound_id] = s.FreesoundProgress(arrivati_b=done, attesi_b=total)
+
+        try:
+            sound = await asyncio.to_thread(freesound.download, sound_id, progress)
+        finally:
+            downloading.pop(sound_id, None)
+        target = await asyncio.to_thread(
+            _write_new_file, service.paths.soundboard_sounds, Path(sound.filename), sound.data
+        )
+        try:
+            duration = await asyncio.to_thread(service.cache.sound_duration_s, target)
+        except ConversionError as exc:
+            target.unlink(missing_ok=True)
+            raise HTTPException(422, f"{sound.filename}: non è un audio leggibile") from exc
+        source = sb.Source(autore=sound.author, pagina=sound.page)
+        return s.FreesoundSound(
+            file=target.name,
+            durata_s=round(duration, 3),
+            fonte=source.model_dump(mode="json"),
+            anteprima=sound.preview,
+        )
+
+    @app.get("/api/freesound/suoni/{sound_id}/scaricamento")
+    def freesound_scaricamento(sound_id: int) -> s.FreesoundProgress:
+        """Quanto è arrivato dell'originale che si sta scaricando; 404 se non si scarica."""
+        if (found := downloading.get(sound_id)) is None:
+            raise HTTPException(404, "il suono non si sta scaricando")
+        return found
+
+    @app.get("/api/soundboard/file/{nome}")
+    async def file_soundboard(nome: str) -> FileResponse:
+        # solo un file della cartella, per nome: niente percorsi né file nascosti
+        cartella = service.paths.soundboard_sounds
+        file = cartella / nome
+        if Path(nome).name != nome or nome.startswith(".") or not file.is_file():
+            raise HTTPException(404, "suono non trovato")
+        return FileResponse(file, headers={"Cache-Control": "max-age=3600"})
+
+    @app.post("/api/libreria/scansiona")
+    async def scansiona() -> dict[str, int]:
+        await service.rescan()
+        return {"brani": len(service.tracks)}
+
+    @app.get("/api/brani/{item_id}/forma-onda")
+    async def forma_onda(item_id: str) -> dict[str, Any]:
+        track = track_or_404(item_id)
+        try:
+            peaks = await asyncio.to_thread(
+                service.cache.waveform_for, track, service.paths.library
+            )
+        except ConversionError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        return {"punti_al_secondo": 100, "picchi": peaks}
+
+    # --- schede e registro -------------------------------------------------------------
+
+    @app.get("/api/schede/{item_id}")
+    def scheda(item_id: str) -> JSONResponse:
+        track_or_404(item_id)
+        sheet = service.sheet_for(item_id)
+        if sheet is None:
+            raise HTTPException(404, "il brano non ha una scheda")
+        return JSONResponse(sheet.to_json_dict())
+
+    def with_default_jump(sheet: dict[str, Any]) -> dict[str, Any]:
+        """Una scheda nuova prende la dissolvenza dei salti scelta nelle Impostazioni."""
+        fades = {**sheet["dissolvenze_ms"], "salto": service.defaults.salto_schede_nuove_ms}
+        return {**sheet, "dissolvenze_ms": fades}
+
+    @app.get("/api/predefiniti")
+    def predefiniti() -> Defaults:
+        return service.defaults
+
+    @app.put("/api/predefiniti")
+    def salva_predefiniti(body: Defaults) -> Defaults:
+        # il volume della soundboard lo muove solo il suo cursore: la pagina delle Impostazioni
+        # può averne letto uno vecchio
+        remembered = {"volume_soundboard": service.defaults.volume_soundboard}
+        service.set_defaults(body.model_copy(update=remembered))
+        return service.defaults
+
+    @app.get("/api/schede/{item_id}/nuova")
+    def scheda_nuova(item_id: str) -> JSONResponse:
+        return JSONResponse(with_default_jump(new_sheet(track_or_404(item_id)).to_json_dict()))
+
+    @app.put("/api/schede/{item_id}")
+    async def salva_scheda(item_id: str, sheet: Sheet) -> JSONResponse:
+        track_or_404(item_id)
+        await service.save_sheet(item_id, sheet)
+        return JSONResponse(sheet.to_json_dict())
+
+    @app.post("/api/schede/{item_id}/analizza")
+    async def analizza(item_id: str, body: s.AnalyzeBody | None = None) -> s.AnalysisView:
+        """Bozza dell'analisi con la mappa del tempo, in cache finché il file non cambia. Con
+        `body` la mappa riparte dalla griglia della bozza, su tutto il brano o su un tratto."""
+        track = track_or_404(item_id)
+        library = service.paths.library
+        path = library / track.path
+
+        def draft() -> dict[str, Any]:
+            sheet, suspects = draft_with_tempo_map(track, path)
+            return analysis_view(sheet, suspects).model_dump()
+
+        def refine(cached: dict[str, Any], body: s.AnalyzeBody) -> s.AnalysisView:
+            sheet = Sheet.model_validate(cached["scheda"])
+            reference = body.griglia or sheet.grid
+            assert reference is not None  # la bozza dell'analisi ha sempre una griglia
+            found = analyze_tempo_map(load_mono(path, RATE), reference, body.da_s, body.a_s)
+            sections = body.sezioni or sheet.sections
+            suspects = found.suspects + tuple(section_suspects(found.grid, sections))
+            return analysis_view(sheet.model_copy(update={"grid": found.grid}), suspects)
+
+        try:
+            cached = await asyncio.to_thread(
+                service.cache.analysis_for, track, library, ANALYSIS_VERSION, draft
+            )
+            view = (
+                await asyncio.to_thread(refine, cached, body)
+                if body is not None
+                else s.AnalysisView.model_validate(cached)
+            )
+        except (ConversionError, TempoMapError) as exc:
+            raise HTTPException(422, str(exc)) from exc
+        return view.model_copy(update={"scheda": with_default_jump(view.scheda)})
+
+    def analysis_view(sheet: Sheet, suspects: tuple[Suspect, ...]) -> s.AnalysisView:
+        return s.AnalysisView(
+            scheda=sheet.to_json_dict(),
+            sospetti=[
+                s.SuspectView(inizio_s=x.start_s, fine_s=x.end_s, tipo=x.kind, nota=x.note)
+                for x in suspects
+            ],
+        )
+
+    @app.get("/api/cartelle")
+    def cartelle() -> dict[str, str]:
+        """Cartelle in uso; nell'app desktop si cambiano dalle impostazioni."""
+        return {
+            "libreria": str(service.paths.library),
+            "cartella_dati": str(service.paths.sheets.parent),
+        }
+
+    @app.get("/api/registro")
+    def registro() -> list[dict[str, Any]]:
+        return [
+            {
+                "quando": e.when.isoformat(),
+                "scheda": e.sheet_id,
+                "prima": e.before.to_json_dict() if e.before else None,
+                "dopo": e.after.to_json_dict(),
+            }
+            for e in service.change_log.list()
+        ]
+
+    # --- preferiti ---------------------------------------------------------------------
+
+    @app.get("/api/preferiti")
+    def preferiti() -> list[str]:
+        return service.favorites.list()
+
+    @app.put("/api/preferiti/{item_id}")
+    def aggiungi_preferito(item_id: str) -> list[str]:
+        track_or_404(item_id)
+        ids = [item_id, *(x for x in service.favorites.list() if x != item_id)]
+        service.favorites.save(ids)
+        return ids
+
+    @app.delete("/api/preferiti/{item_id}")
+    def togli_preferito(item_id: str) -> list[str]:
+        ids = [x for x in service.favorites.list() if x != item_id]
+        service.favorites.save(ids)
+        return ids
+
+    # --- playlist ----------------------------------------------------------------------
+
+    def playlist_json(playlist: Playlist) -> dict[str, Any]:
+        return playlist.model_dump(mode="json")
+
+    @app.get("/api/playlist")
+    def playlists() -> list[dict[str, Any]]:
+        return [playlist_json(x) for x in service.playlists.list()]
+
+    @app.post("/api/playlist")
+    def crea_playlist(body: s.PlaylistBody) -> dict[str, Any]:
+        base = track_id(body.nome) or "playlist"
+        existing = {x.id for x in service.playlists.list()}
+        new_id, n = base, 2
+        while new_id in existing:
+            new_id, n = f"{base}-{n}", n + 1
+        playlist = Playlist(id=new_id, name=body.nome, tracks=tuple(body.brani))
+        service.playlists.save(playlist)
+        return playlist_json(playlist)
+
+    @app.get("/api/playlist/{item_id}")
+    def playlist(item_id: str) -> dict[str, Any]:
+        found = service.playlists.get(item_id)
+        if found is None:
+            raise HTTPException(404, "playlist sconosciuta")
+        return playlist_json(found)
+
+    @app.put("/api/playlist/{item_id}")
+    def salva_playlist(item_id: str, body: s.PlaylistBody) -> dict[str, Any]:
+        playlist = Playlist(id=item_id, name=body.nome, tracks=tuple(body.brani))
+        service.playlists.save(playlist)
+        return playlist_json(playlist)
+
+    @app.delete("/api/playlist/{item_id}")
+    def elimina_playlist(item_id: str) -> dict[str, str]:
+        service.playlists.delete(item_id)
+        return {"stato": "ok"}
+
+    # --- lettore -----------------------------------------------------------------------
+
+    @app.get("/api/lettore")
+    def lettore() -> dict[str, Any]:
+        return service.snapshot()
+
+    @app.post("/api/lettore/suona-brano")
+    async def suona_brano(body: s.TrackId) -> dict[str, Any]:
+        return await act(d.PlayTrack(ref_or_404(body.id)))
+
+    @app.post("/api/lettore/suona-coda")
+    async def suona_coda(body: s.QueueBody) -> dict[str, Any]:
+        if body.indice >= len(body.ids):
+            raise HTTPException(422, "indice oltre la coda")
+        refs = tuple(ref_or_404(i) for i in body.ids)
+        return await act(d.PlayQueue(refs, body.indice))
+
+    @app.post("/api/lettore/accoda")
+    async def accoda(body: s.TrackId) -> dict[str, Any]:
+        return await act(d.Enqueue(ref_or_404(body.id)))
+
+    @app.post("/api/lettore/play")
+    async def play() -> dict[str, Any]:
+        return await act(d.Play())
+
+    @app.post("/api/lettore/pausa")
+    async def pausa() -> dict[str, Any]:
+        return await act(d.Pause())
+
+    @app.post("/api/lettore/stop")
+    async def stop() -> dict[str, Any]:
+        return await act(d.Stop())
+
+    @app.post("/api/lettore/posizione")
+    async def posizione(body: s.SeekBody) -> dict[str, Any]:
+        return await act(d.Seek(body.secondi))
+
+    @app.post("/api/lettore/sezione")
+    async def sezione(body: s.SectionBody) -> dict[str, Any]:
+        return await act(d.SelectSection(body.indice))
+
+    @app.post("/api/lettore/sezione-brano")
+    async def sezione_brano(body: s.TrackSectionBody) -> dict[str, Any]:
+        return await act(d.PlayTrackSection(ref_or_404(body.id), body.indice))
+
+    @app.post("/api/lettore/sezione-successiva")
+    async def sezione_successiva(body: s.SectionStepBody | None = None) -> dict[str, Any]:
+        return await act(d.NextSection(at_end=body is not None and body.quando == "fine"))
+
+    @app.post("/api/lettore/sezione-precedente")
+    async def sezione_precedente(body: s.SectionStepBody | None = None) -> dict[str, Any]:
+        return await act(d.PreviousSection(at_end=body is not None and body.quando == "fine"))
+
+    @app.post("/api/lettore/modalita")
+    async def modalita(body: s.ModeBody) -> dict[str, Any]:
+        return await act(d.SetMode(body.modalita))
+
+    @app.post("/api/lettore/successivo")
+    async def successivo() -> dict[str, Any]:
+        return await act(d.NextTrack())
+
+    @app.post("/api/lettore/precedente")
+    async def precedente() -> dict[str, Any]:
+        return await act(d.PreviousTrack())
+
+    @app.post("/api/lettore/volume")
+    async def volume(body: s.VolumeBody) -> dict[str, Any]:
+        return await act(d.SetVolume(body.volume))
+
+    @app.post("/api/lettore/muto")
+    async def muto(body: s.MuteBody) -> dict[str, Any]:
+        return await act(d.SetMuted(body.muto))
+
+    @app.post("/api/lettore/dissolvenza")
+    async def dissolvenza(body: s.FadeModeBody) -> dict[str, Any]:
+        return await act(d.SetFadeMode(body.modalita))
+
+    @app.post("/api/lettore/griglia-prova")
+    async def griglia_prova(body: s.PreviewGridBody) -> dict[str, Any]:
+        return await act(d.PreviewGrid(body.id, body.griglia))
+
+    @app.post("/api/lettore/clic")
+    async def clic(body: s.ClickBody) -> dict[str, Any]:
+        old = service.state.click
+        new = d.Click(
+            on=old.on if body.acceso is None else body.acceso,
+            volume=old.volume if body.volume is None else body.volume,
+            sound=old.sound if body.suono is None else body.suono,
+        )
+        snapshot = await act(d.SetClick(new))
+        service.clicks.save(service.state.click)
+        return snapshot
+
+    @app.post("/api/motore/riavvia")
+    async def riavvia() -> dict[str, Any]:
+        await service.restart_engine()
+        return service.snapshot()
+
+    # --- stato in tempo reale ----------------------------------------------------------
+
+    @app.websocket("/ws")
+    async def ws(websocket: WebSocket) -> None:
+        await websocket.accept()
+        listener = service.subscribe()
+        receiver = asyncio.create_task(websocket.receive_text())
+        try:
+            await websocket.send_json(service.snapshot())
+            while True:
+                getter = asyncio.create_task(listener.get())
+                done, _ = await asyncio.wait(
+                    {getter, receiver}, return_when=asyncio.FIRST_COMPLETED
+                )
+                if receiver in done:
+                    getter.cancel()
+                    receiver.result()  # solleva WebSocketDisconnect se il browser ha chiuso
+                    receiver = asyncio.create_task(websocket.receive_text())
+                    continue
+                await websocket.send_json(getter.result())
+        except WebSocketDisconnect:
+            logger.debug("WebSocket chiuso")
+        finally:
+            receiver.cancel()
+            service.unsubscribe(listener)
+
+    if (frontend_dir / "index.html").is_file():
+        app.frontend("/", directory=frontend_dir)
+    else:
+        logger.warning("interfaccia non compilata: manca %s", frontend_dir)
+    return app

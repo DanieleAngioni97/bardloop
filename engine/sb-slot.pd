@@ -1,0 +1,4 @@
+#N canvas 100 80 520 200 12;
+#X text 20 10 sb-slot: le due tabelle di un suono della soundboard. Argomento: numero dello slot (lo dà [clone]). soundfiler le ridimensiona al caricamento.;
+#X obj 20 80 table sb-\$1-L;
+#X obj 200 80 table sb-\$1-R;
