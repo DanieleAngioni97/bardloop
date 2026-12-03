@@ -32,9 +32,10 @@ class EngineClient:
         return self._writer is not None and not self._writer.is_closing()
 
     async def connect(
-        self, port: int, timeout: float = 5.0, alive: Callable[[], bool] = lambda: True
+        self, port: int, timeout: float = 20.0, alive: Callable[[], bool] = lambda: True
     ) -> None:
-        """Si collega a Pd, riprovando finché la porta si apre o finisce il tempo."""
+        """Si collega a Pd, riprovando finché la porta si apre o finisce il tempo (largo: su un
+        computer lento Pd ha impiegato più di 5 s; se Pd muore, `alive` interrompe subito)."""
         deadline = time.monotonic() + timeout
         while True:
             try:

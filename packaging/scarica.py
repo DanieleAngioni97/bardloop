@@ -8,7 +8,10 @@ from __future__ import annotations
 import hashlib
 import logging
 import shutil
+import ssl
+import subprocess
 import time
+import urllib.error
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -37,6 +40,30 @@ def verify_sha256(path: Path, expected: str) -> None:
         )
 
 
+def _fetch(url: str, destination: Path) -> None:
+    """Python, e curl se Python non riesce a verificare il certificato: sul runner Windows non
+    completa la catena di msp.ucsd.edu, curl (Schannel) sì. Il controllo che conta resta
+    l'impronta SHA-256 fissata."""
+    try:
+        with (
+            urllib.request.urlopen(url, timeout=TIMEOUT_S) as response,  # noqa: S310
+            destination.open("wb") as out,
+        ):
+            shutil.copyfileobj(response, out, CHUNK)
+        return
+    except urllib.error.URLError as error:
+        curl = shutil.which("curl")
+        if not isinstance(error.reason, ssl.SSLCertVerificationError) or curl is None:
+            raise
+        logger.warning("certificato non verificato da Python (%s): riprovo con curl", error.reason)
+    destination.unlink(missing_ok=True)
+    subprocess.run(
+        [curl, "-fsSL", "--retry", "2", "-o", str(destination), url],
+        check=True,
+        timeout=TIMEOUT_S * 2,
+    )
+
+
 def download(url: str, directory: Path, sha256: str | None = None, attempts: int = 4) -> Path:
     """Scarica `url` in `directory` (nuova o vuota) con qualche nuovo tentativo.
 
@@ -48,13 +75,9 @@ def download(url: str, directory: Path, sha256: str | None = None, attempts: int
     for attempt in range(1, attempts + 1):
         try:
             logger.info("scarico %s (tentativo %d)", url, attempt)
-            with (
-                urllib.request.urlopen(url, timeout=TIMEOUT_S) as response,  # noqa: S310
-                destination.open("wb") as out,
-            ):
-                shutil.copyfileobj(response, out, CHUNK)
+            _fetch(url, destination)
             break
-        except OSError as error:
+        except (OSError, subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
             destination.unlink(missing_ok=True)
             if attempt == attempts:
                 raise

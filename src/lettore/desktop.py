@@ -36,7 +36,9 @@ HOST = "127.0.0.1"
 LOG_DIR = Path(platformdirs.user_log_dir(DATA_NAME, appauthor=False))  # ~/Library/Logs/…
 LOG_BYTES, LOG_BACKUPS = 1_000_000, 3
 SETTING_KEYS = {"libreria", "cartella_dati"}
-START_TIMEOUT_S = 10.0
+START_TIMEOUT_S = (
+    30.0  # più dell'attesa di Pd (client.connect, 20 s): un computer lento non fallisce
+)
 STOP_TIMEOUT_S = 10.0
 # oltre questo tempo uvicorn chiude le connessioni ancora aperte e ferma comunque il servizio
 GRACEFUL_SHUTDOWN_S = 2.0

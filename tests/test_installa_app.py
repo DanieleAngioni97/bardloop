@@ -9,7 +9,7 @@ import pytest
 from scripts.installa_app import istanze, sostituisci, togli_nomi_precedenti
 
 # lo script installa solo l'app macOS: /Applications, il Cestino, i collegamenti simbolici
-pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="l'installazione è solo macOS")
+pytestmark = pytest.mark.skipif(sys.platform != "darwin", reason="l'installazione è solo macOS")
 
 
 def app(path: Path, versione: str) -> Path:

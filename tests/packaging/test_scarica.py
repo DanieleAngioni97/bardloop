@@ -5,6 +5,7 @@ import zipfile
 from pathlib import Path
 
 import pytest
+import scarica
 from scarica import download, extract_zip, sha256_of, verify_sha256
 
 
@@ -115,3 +116,36 @@ def test_extract_zip_refuses_members_that_escape_the_folder(tmp_path: Path) -> N
         extract_zip(archive, tmp_path / "dentro")
 
     assert not (tmp_path / "fuori.txt").exists()
+
+
+def test_download_falls_back_to_curl_when_python_cannot_verify_the_certificate(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Sul runner Windows Python non completa la catena del certificato di msp.ucsd.edu; curl
+    (Schannel) sì. L'impronta fissata resta il controllo che conta."""
+    import ssl
+    import subprocess
+    import urllib.error
+
+    body = b"pd per windows"
+
+    def no_tls(*_: object, **__: object) -> object:
+        raise urllib.error.URLError(ssl.SSLCertVerificationError("self-signed certificate"))
+
+    calls: list[list[str]] = []
+
+    def fake_curl(command: list[str], **_: object) -> subprocess.CompletedProcess[bytes]:
+        calls.append(command)
+        Path(command[command.index("-o") + 1]).write_bytes(body)
+        return subprocess.CompletedProcess(command, 0)
+
+    monkeypatch.setattr(scarica.urllib.request, "urlopen", no_tls)
+    monkeypatch.setattr(scarica.shutil, "which", lambda name: "/usr/bin/curl")
+    monkeypatch.setattr(scarica.subprocess, "run", fake_curl)
+
+    path = scarica.download(
+        "https://example.org/pd.zip", tmp_path / "giu", hashlib.sha256(body).hexdigest()
+    )
+
+    assert path.read_bytes() == body
+    assert calls and calls[0][0] == "/usr/bin/curl"

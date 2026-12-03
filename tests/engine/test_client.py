@@ -209,12 +209,18 @@ no MIDI input devices found
 """
 
 
-def test_output_index_reads_the_output_list_not_the_input_one() -> None:
+def test_output_index_reads_the_output_list_not_the_input_one(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(sys, "platform", "darwin")  # elenco nel formato di Core Audio
     assert output_index(LISTDEV, "AirPods - Find My") == 1
     assert output_index(LISTDEV, "Altoparlanti MacBook Air") == 0
 
 
-def test_output_index_of_an_unknown_or_input_only_device_is_none() -> None:
+def test_output_index_of_an_unknown_or_input_only_device_is_none(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(sys, "platform", "darwin")  # elenco nel formato di Core Audio
     assert output_index(LISTDEV, "Microfono MacBook Air") is None
     assert output_index(LISTDEV, "Casse") is None
     assert output_index("", "Casse") is None
@@ -225,3 +231,29 @@ def test_list_devices_asks_the_real_pd() -> None:
     listing = list_devices(EngineConfig().resolve_pd())
 
     assert "audio output devices:" in listing
+
+
+def test_connect_waits_for_a_slow_pd_longer_than_five_seconds(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Sul Mac Intel di GitHub Pd ha impiegato più di 5 s ad aprire la porta: un computer lento
+    non deve far fallire l'avvio. Orologio finto: ogni tentativo «costa» un secondo."""
+    from lettore.engine import client as client_module
+
+    clock = [0.0]
+    monkeypatch.setattr(client_module.time, "monotonic", lambda: clock[0])
+
+    async def refused(*_: object) -> object:
+        clock[0] += 1.0
+        if clock[0] < 9:
+            raise ConnectionRefusedError
+        raise RuntimeError("collegato")  # oltre i 5 s: basta sapere che non ha rinunciato
+
+    async def no_wait(_: float) -> None:
+        return None
+
+    monkeypatch.setattr(client_module.asyncio, "open_connection", refused)
+    monkeypatch.setattr(client_module.asyncio, "sleep", no_wait)
+
+    with pytest.raises(RuntimeError, match="collegato"):
+        asyncio.run(client_module.EngineClient(lambda _: None).connect(1234))

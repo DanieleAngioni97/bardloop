@@ -353,6 +353,7 @@ def _check_running(
 ) -> list[Result]:
     deadline = time.monotonic() + timeout_s
     server = None
+    pids: set[int] = {process.pid}
     while time.monotonic() < deadline:
         if process.poll() is not None:
             return [
@@ -364,16 +365,20 @@ def _check_running(
                     f"{tail(output)}",
                 )
             ]
-        server = find_server(descendants(list_processes(), process.pid))
+        pids = descendants(list_processes(), process.pid)
+        server = find_server(pids)
         if server:
             break
         time.sleep(POLL_S)
     if not server:
+        # cosa si vedeva all'ultimo giro: serve a capire un fallimento su un runner di GitHub
+        ports = listening_ports(pids)
         return [
             Result(
                 "server",
                 False,
-                f"nessuna risposta su /api/lettore entro {timeout_s:.0f} s\n{tail(output)}",
+                f"nessuna risposta su /api/lettore entro {timeout_s:.0f} s "
+                f"(processi {sorted(pids)}, porte in ascolto {ports})\n{tail(output)}",
             )
         ]
     base, snapshot = server

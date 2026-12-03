@@ -4,11 +4,13 @@ import array
 import json
 import math
 import os
+import shutil
 import subprocess
 import wave
 from pathlib import Path
 
 import pytest
+import soundfile
 from mutagen.easymp4 import EasyMP4
 
 from lettore.domain.track import Track
@@ -31,11 +33,29 @@ def write_wav(path: Path, samples: list[int], rate: int = 44100, channels: int =
         w.writeframes(array.array("h", samples).tobytes())
 
 
+def encode_m4a(source: Path, path: Path) -> None:
+    """AAC in M4A: afconvert sul Mac, l'encoder di PyAV su Windows e Linux (in CI)."""
+    if shutil.which("afconvert") is not None:
+        subprocess.run(["afconvert", "-f", "m4af", "-d", "aac", str(source), str(path)], check=True)
+        return
+    av = pytest.importorskip("av", reason="serve afconvert o PyAV per creare un M4A")
+    data, rate = soundfile.read(source, dtype="int16", always_2d=True)
+    layout = "mono" if data.shape[1] == 1 else "stereo"
+    with av.open(str(path), "w", format="mp4") as container:
+        stream = container.add_stream("aac", rate=rate, layout=layout)
+        frame = av.AudioFrame.from_ndarray(data.reshape(1, -1), format="s16", layout=layout)
+        frame.rate = rate
+        for packet in stream.encode(frame):
+            container.mux(packet)
+        for packet in stream.encode(None):
+            container.mux(packet)
+
+
 def write_tagged_m4a(path: Path, title: str, artist: str, album: str, seconds: float) -> None:
     source = path.with_suffix(".src.wav")
     write_wav(source, [0] * int(44100 * seconds))
     path.parent.mkdir(parents=True, exist_ok=True)
-    subprocess.run(["afconvert", "-f", "m4af", "-d", "aac", str(source), str(path)], check=True)
+    encode_m4a(source, path)
     source.unlink()
     tags = EasyMP4(path)
     tags["title"], tags["artist"], tags["album"] = title, artist, album
@@ -86,18 +106,8 @@ def test_scan_library_reads_tags_and_falls_back_to_filename(tmp_path: Path) -> N
 
 def test_scan_library_makes_colliding_ids_unique(tmp_path: Path) -> None:
     write_wav(tmp_path / "a.wav", [0] * 100)
-    subprocess.run(
-        [
-            "afconvert",
-            "-f",
-            "AIFF",
-            "-d",
-            "BEI16",
-            str(tmp_path / "a.wav"),
-            str(tmp_path / "a.aif"),
-        ],
-        check=True,
-    )
+    data, rate = soundfile.read(tmp_path / "a.wav", dtype="int16")
+    soundfile.write(tmp_path / "a.aif", data, rate, format="AIFF", subtype="PCM_16")
     write_wav(tmp_path / "b.wav", [0] * 100)
 
     ids = sorted(t.id for t in scan_library(tmp_path))
