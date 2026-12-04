@@ -573,8 +573,8 @@ footer.piede { max-width: 46rem; margin: 0 auto; padding-top: 2rem; border-top: 
         <tr><td><kbd>Spazio</kbd></td><td>play / pausa</td><td>ovunque</td></tr>
         <tr><td><kbd>M</kbd></td><td>muto sì / no</td><td>ovunque</td></tr>
         <tr><td><kbd>↑</kbd> <kbd>↓</kbd></td><td>alza / abbassa il volume</td><td>ovunque</td></tr>
-        <tr><td><kbd>S</kbd></td><td>passa alla sezione successiva</td><td>ovunque</td></tr>
-        <tr><td><kbd>N</kbd></td><td>passa al brano successivo</td><td>ovunque</td></tr>
+        <tr><td><kbd>S</kbd></td><td>passa alla sezione successiva, al prossimo giro di battute</td><td>ovunque, con un brano in Adaptive</td></tr>
+        <tr><td><kbd>N</kbd></td><td>passa al brano successivo</td><td>ovunque; nell'editor della scheda crea una sezione</td></tr>
         <tr><td><kbd>→</kbd> <kbd>←</kbd></td><td>sezione dopo o prima, alla fine del giro di loop</td><td>brano in Adaptive</td></tr>
         <tr><td><kbd>Maiuscolo</kbd> + <kbd>→</kbd> <kbd>←</kbd></td><td>sezione dopo o prima, al prossimo giro di battute</td><td>brano in Adaptive</td></tr>
         <tr><td><kbd>1</kbd> … <kbd>0</kbd>, <kbd>Q</kbd> <kbd>W</kbd> <kbd>E</kbd> …</td><td>il suono del riquadro corrispondente</td><td>pagina di una soundboard</td></tr>
@@ -641,7 +641,7 @@ footer.piede { max-width: 46rem; margin: 0 auto; padding-top: 2rem; border-top: 
   </div>
 
   <h3>Passare a un altro brano, da una sezione precisa</h3>
-  <p>Nella pagina Brani, sotto i brani con scheda, ci sono i riquadri con i nomi delle loro sezioni. Un clic sulla sezione di un altro brano lo mette in attesa: alla battuta successiva il brano in corso sfuma e il nuovo parte da quella sezione. Così passi dalla tana del drago all'agguato nel bosco senza fermare la musica.</p>
+  <p>Nella pagina Brani, sotto i brani con scheda, ci sono i riquadri con i nomi delle loro sezioni. Un clic sulla sezione di un altro brano prepara il passaggio a quel brano: alla battuta successiva il brano in corso sfuma e il nuovo parte da quella sezione. Così passi dalla tana del drago all'agguato nel bosco senza fermare la musica.</p>
   <figure>
     <div class="clip-cornice">
       <video muted loop playsinline controls preload="none" poster="video/altro-brano.jpg" aria-label="Video: mentre Il drago si sveglia suona in ESPLORAZIONE, un clic sul riquadro STEALTH di Agguato nel bosco lo rende ambra; alla battuta parte Agguato nel bosco dalla sezione STEALTH."><source src="video/altro-brano.mp4" type="video/mp4"></video>
@@ -777,7 +777,7 @@ footer.piede { max-width: 46rem; margin: 0 auto; padding-top: 2rem; border-top: 
       </tbody>
     </table>
   </div>
-  <p>Scelto il tratto, premi <strong>Analizza questo tratto</strong>. <strong>BPM dal tratto</strong> calcola il tempo se inizio e fine del tratto sono due battiti forti.</p>
+  <p>Scelto il tratto, premi <strong>Analizza questo tratto</strong>: anche qui serve la griglia accesa. <strong>BPM dal tratto</strong> calcola il tempo se inizio e fine del tratto sono due battiti forti.</p>
 
   <h4>Dissolvenze e giro</h4>
   <ul>
@@ -885,7 +885,7 @@ footer.piede { max-width: 46rem; margin: 0 auto; padding-top: 2rem; border-top: 
 
   <h3>Scene, modifiche e volume</h3>
   <ul>
-    <li><strong>Scene</strong>: un gruppo di suoni accesi insieme, come «Tempesta». In <strong>Modifica</strong> accendi i suoni che vuoi e premi <strong>Salva i suoni accesi come scena</strong>; poi un clic sulla scena li accende.</li>
+    <li><strong>Scene</strong>: un gruppo di suoni accesi insieme, come «Tempesta». Accendi i suoni che vuoi, con un clic o con il loro tasto; poi premi <strong>Modifica</strong> e <strong>Salva i suoni accesi come scena</strong>, spento finché nessun suono è acceso. Un clic sulla scena li accende.</li>
     <li><strong>Modifica</strong>: nomi, gruppi, ambientazione. Un clic su un riquadro apre tipo, varianti, volume e dissolvenza di quel suono, e il suo aspetto (vedi sotto).</li>
     <li><strong>Abbassa la musica sotto i colpi</strong>: mentre suona un colpo la musica scende e poi risale da sola. Quanto scende si regola in Impostazioni, Ascolto, Musica sotto i colpi.</li>
     <li><strong>Striscia della soundboard</strong>, sopra la barra del lettore: dice cosa suona, ha il cursore <strong>Volume soundboard</strong> e il pulsante <strong>Sfuma tutto</strong>.</li>
@@ -899,7 +899,7 @@ footer.piede { max-width: 46rem; margin: 0 auto; padding-top: 2rem; border-top: 
       <tbody>
         <tr><td><strong>Icona</strong></td><td class="a-capo">192 icone a tema gioco di ruolo. Cercale in italiano («cannone», «bosco», «pioggia»); sotto «Dal nome» trovi quelle suggerite dal nome del suono.</td></tr>
         <tr><td><strong>Colore</strong></td><td class="a-capo">otto colori per il riquadro: rosso, arancio, giallo, verde, azzurro, blu, viola, rosa; oppure nessuno</td></tr>
-        <tr><td><strong>Immagine</strong></td><td class="a-capo"><strong>Scegli un'immagine…</strong> usa una tua immagine al posto dell'icona; <strong>Togli l'immagine</strong> torna all'icona</td></tr>
+        <tr><td><strong>Immagine</strong></td><td class="a-capo"><strong>Scegli un'immagine…</strong> usa una tua immagine al posto dell'icona: PNG, JPG o WebP, fino a 2 MB. Dopo la scelta il pulsante diventa <strong>Cambia immagine…</strong>; <strong>Togli l'immagine</strong> torna all'icona</td></tr>
       </tbody>
     </table>
   </div>

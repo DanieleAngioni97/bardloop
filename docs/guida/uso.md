@@ -73,7 +73,7 @@ Cambi idea prima del salto? Clicca un'altra sezione: la nuova scelta sostituisce
 Anche trascinare la barra di posizione sceglie una sezione: il brano riparte da quel punto e poi si ripete nella sezione in cui sei caduto.
 
 > [!TIP]
-> **Passa a un altro brano da una sezione precisa.** Nella pagina **Brani**, accanto ai brani con scheda, ci sono i riquadri con i nomi delle loro sezioni. Un clic su una sezione di un altro brano lo mette in coda: alla battuta successiva il brano in corso sfuma e il nuovo parte da quella sezione.
+> **Passa a un altro brano da una sezione precisa.** Nella pagina **Brani**, accanto ai brani con scheda, ci sono i riquadri con i nomi delle loro sezioni. Un clic su una sezione di un altro brano prepara il passaggio a quel brano: alla battuta successiva il brano in corso sfuma e il nuovo parte da quella sezione.
 
 ### Con le frecce: due tempi per cambiare
 
@@ -109,7 +109,7 @@ Quando aggiungi un suono, Bardloop sceglie il tipo dalla durata: sotto una certa
 ### Suona, salva le scene, regola
 
 - **Suonare**: clic sul riquadro, oppure il tasto scritto sul riquadro.
-- **Scene**: un gruppo di suoni accesi insieme. In **Modifica** accendi i suoni che vuoi e premi **Salva i suoni accesi come scena**; poi un clic sulla scena li accende.
+- **Scene**: un gruppo di suoni accesi insieme. Accendi i suoni che vuoi, con un clic o con il loro tasto; poi premi **Modifica** e **Salva i suoni accesi come scena**, spento finché nessun suono è acceso. Un clic sulla scena li accende.
 - **Modifica**: nomi, gruppi, ambientazione. Un clic su un riquadro apre tipo, varianti, volume e dissolvenza di quel suono, e il suo aspetto (vedi sotto).
 
 ### Riconosci i suoni a colpo d'occhio
@@ -120,7 +120,7 @@ Nel pannello di un suono, in **Modifica**, scegli come appare il suo riquadro:
 |---|---|
 | **Icona** | 192 icone a tema gioco di ruolo. Cercale in italiano («cannone», «bosco», «pioggia»); sotto «Dal nome» trovi quelle suggerite dal nome del suono. **Togli l'icona** la toglie. |
 | **Colore** | otto colori per il riquadro: rosso, arancio, giallo, verde, azzurro, blu, viola, rosa; oppure nessuno |
-| **Immagine** | **Scegli un'immagine…** usa una tua immagine al posto dell'icona; **Togli l'immagine** torna all'icona |
+| **Immagine** | **Scegli un'immagine…** usa una tua immagine al posto dell'icona: PNG, JPG o WebP, fino a 2 MB. Dopo la scelta il pulsante diventa **Cambia immagine…**; **Togli l'immagine** torna all'icona |
 - **Abbassa la musica sotto i colpi**: mentre suona un colpo la musica scende e poi risale da sola. Quanto scende si regola in Impostazioni → Ascolto → Musica sotto i colpi.
 - **Striscia della soundboard**, sopra la barra del lettore: dice cosa suona, ha il cursore **Volume soundboard** e il pulsante **Sfuma tutto**.
 
@@ -192,8 +192,8 @@ L'elenco completo sta in **Impostazioni → Scorciatoie**, diviso in gruppi: Rip
 | Spazio | play / pausa | ovunque |
 | M | muto sì / no | ovunque |
 | Freccia su / giù | alza / abbassa il volume | ovunque |
-| S | passa alla sezione successiva | ovunque |
-| N | passa al brano successivo | ovunque |
+| S | passa alla sezione successiva, al prossimo giro di battute | ovunque, con un brano in Adaptive |
+| N | passa al brano successivo | ovunque; nell'editor della scheda crea una sezione |
 | Freccia destra / sinistra | sezione dopo o prima, alla fine del giro di loop | brano in Adaptive |
 | Maiuscolo + freccia destra / sinistra | sezione dopo o prima, al prossimo giro di battute | brano in Adaptive |
 | 1, 2, 3 … 0, poi Q, W, E … | il suono del riquadro corrispondente, nell'ordine della griglia | pagina di una soundboard |
@@ -221,7 +221,7 @@ Le scorciatoie dell'editor della scheda sono in [Preparare un brano adattivo](sc
 
 | Sezione | Cosa regoli |
 |---|---|
-| **Ascolto** | la dissolvenza tra brani e la musica sotto i colpi. L'uscita audio è quella scelta sul Mac (Centro di Controllo → Audio); se la cambi con l'app aperta, il brano riprende da dov'era sulla nuova uscita. |
+| **Ascolto** | la dissolvenza tra brani e la musica sotto i colpi. L'uscita audio è quella scelta nel sistema: sul Mac da Centro di Controllo → Audio, su Windows dall'icona dell'altoparlante nella barra delle applicazioni, su Linux dalle impostazioni audio. Se la cambi con l'app aperta, sul Mac il brano riprende da dov'era sulla nuova uscita e su Linux il motore passa da solo alla nuova uscita; su Windows, se dopo il cambio non senti più niente, premi **Riavvia motore** in Avanzate. |
 | **Libreria** | la cartella della musica, la cartella di schede e playlist, la dissolvenza dei salti nelle schede nuove, il registro delle schede salvate |
 | **Soundboard** | la soglia tra colpo e loop, il volume all'avvio, le chiavi di Freesound |
 | **Temi** | l'aspetto dell'app: vedi [Temi](#temi) |

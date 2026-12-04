@@ -99,7 +99,7 @@ Quando l'analisi sbaglia in un punto, la rifai solo lì: i marcatori cambiano de
 | **Con i numeri** | scrivi inizio e fine del tratto, in secondi, nei campi «Tratto da … a …» |
 | **Una sezione intera** | il pulsante **Analizza la sezione** sulla sua riga della tabella: il tratto va dal suo inizio all'inizio della successiva, e l'analisi parte subito. Serve la griglia accesa. |
 
-Scelto il tratto, premi **Analizza questo tratto**. **BPM dal tratto** calcola il tempo se inizio e fine del tratto sono due battiti forti.
+Scelto il tratto, premi **Analizza questo tratto**: anche qui serve la griglia accesa. **BPM dal tratto** calcola il tempo se inizio e fine del tratto sono due battiti forti.
 
 ### Dissolvenze e giro del brano
 
