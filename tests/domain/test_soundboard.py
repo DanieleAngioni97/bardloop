@@ -485,6 +485,67 @@ def test_variant_file_must_be_a_plain_name(file: str) -> None:
         Variant(file=file, durata_s=1)
 
 
+# --- aspetto del riquadro: icona, colore, immagine --------------------------------------
+
+
+def sound_json(**extra: object) -> dict[str, object]:
+    return {
+        "id": "sparo",
+        "nome": "Sparo",
+        "tipo": "colpo",
+        "gruppo": "Suoni",
+        "varianti": [{"file": "Sparo.wav", "durata_s": 0.5}],
+        **extra,
+    }
+
+
+def test_sound_without_look_fields_is_still_valid() -> None:
+    s = Sound.model_validate(sound_json())
+
+    assert (s.icon, s.color, s.image) == (None, None, None)
+
+
+def test_sound_look_fields_round_trip_with_italian_names() -> None:
+    data = sound_json(icona="cannon", colore="rosso", immagine="Cannone.png")
+
+    s = Sound.model_validate(data)
+    dumped = s.model_dump(mode="json")
+
+    assert (s.icon, s.color, s.image) == ("cannon", "rosso", "Cannone.png")
+    assert (dumped["icona"], dumped["colore"], dumped["immagine"]) == (
+        "cannon",
+        "rosso",
+        "Cannone.png",
+    )
+    assert Sound.model_validate(dumped) == s
+
+
+@pytest.mark.parametrize("icon", ["", "../cannon", "Cannon", "can non", "a" * 65, "<svg>"])
+def test_sound_icon_must_be_an_icon_id(icon: str) -> None:
+    with pytest.raises(ValueError):
+        Sound.model_validate(sound_json(icona=icon))
+
+
+def test_sound_color_comes_from_the_palette() -> None:
+    for key in ("rosso", "arancio", "giallo", "verde", "azzurro", "blu", "viola", "rosa"):
+        assert Sound.model_validate(sound_json(colore=key)).color == key
+    with pytest.raises(ValueError):
+        Sound.model_validate(sound_json(colore="#ff0000"))
+
+
+@pytest.mark.parametrize("image", ["Bosco.png", "bosco.JPG", "bosco 2.jpeg", "nebbia.webp"])
+def test_sound_image_accepts_png_jpg_webp(image: str) -> None:
+    assert Sound.model_validate(sound_json(immagine=image)).image == image
+
+
+@pytest.mark.parametrize(
+    "image", ["logo.svg", "anim.gif", "../x.png", "a/b.png", ".nascosta.png", "png", ""]
+)
+def test_sound_image_must_be_a_plain_raster_name(image: str) -> None:
+    with pytest.raises(ValueError):
+        Sound.model_validate(sound_json(immagine=image))
+
+
 def test_a_failed_file_is_retried_on_preload_not_on_every_press() -> None:
     b = board(sounds=[sound("sparo")])
     state, _ = run(SoundboardState(), Preload(b, 0), p.SbLoadFailed(0))

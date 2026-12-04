@@ -150,6 +150,7 @@ def test_engine_send_after_crash_raises() -> None:
 
 
 def test_config_from_env_adds_noaudio(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(sys, "platform", "darwin")  # il buffer dipende dal sistema
     monkeypatch.setenv("LETTORE_MOTORE_SENZA_AUDIO", "1")
     monkeypatch.setenv("LETTORE_MOTORE_PORTA", "3999")
     cfg = EngineConfig.from_env()

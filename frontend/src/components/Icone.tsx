@@ -28,6 +28,14 @@ export const IconaAscolta = (p: Props) => (
   </Icona>
 )
 
+/** Pausa: due barre piene, come il triangolo di Ascolta */
+export const IconaPausa = (p: Props) => (
+  <Icona {...p}>
+    <rect x="5" y="4.5" width="3.6" height="11" rx="0.9" fill="currentColor" stroke="none" />
+    <rect x="11.4" y="4.5" width="3.6" height="11" rx="0.9" fill="currentColor" stroke="none" />
+  </Icona>
+)
+
 /** Ascolta dal cursore: il cursore tratteggiato e il triangolo che parte da lì. */
 export const IconaAscoltaCursore = (p: Props) => (
   <Icona {...p}>

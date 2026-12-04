@@ -1,3 +1,5 @@
+import { GRUPPO_EDITOR } from './scorciatoie'
+
 /** Dove si è nell'app, con Indietro e Avanti come in un browser. */
 export type Pagina =
   | { tipo: 'album' }
@@ -11,7 +13,7 @@ export type Pagina =
   | { tipo: 'soundboard-tutte' }
   | { tipo: 'soundboard'; id: string; nuova?: boolean }
   | { tipo: 'coda' }
-  | { tipo: 'impostazioni' }
+  | { tipo: 'impostazioni'; gruppo?: string }
 
 export type Navigazione = { pagine: Pagina[]; indice: number }
 
@@ -30,3 +32,17 @@ export const indietro = (n: Navigazione): Navigazione =>
 
 export const avanti = (n: Navigazione): Navigazione =>
   n.indice < n.pagine.length - 1 ? { ...n, indice: n.indice + 1 } : n
+
+/** L'icona delle scorciatoie dell'editor: Impostazioni, sul primo gruppo dell'editor. */
+export const PAGINA_SCORCIATOIE_EDITOR: Pagina = { tipo: 'impostazioni', gruppo: GRUPPO_EDITOR }
+
+/**
+ * Cosa fare dell'editor della scheda quando la navigazione cambia. L'editor non è una pagina:
+ * sta sopra quella da cui è partito. Dall'icona delle scorciatoie resta sospeso (con le modifiche
+ * non salvate) mentre si guarda Impostazioni; `sospeso` è l'indice di quella pagina. Tornandoci
+ * con Indietro l'editor riprende; qualunque altra destinazione lo lascia (con la conferma di chi
+ * ha modifiche non salvate).
+ */
+export function esitoEditor(sospeso: number | null, dopo: Navigazione): 'riprendi' | 'lascia' {
+  return sospeso !== null && dopo.indice === sospeso ? 'riprendi' : 'lascia'
+}

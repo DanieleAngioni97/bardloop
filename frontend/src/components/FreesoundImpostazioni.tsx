@@ -54,7 +54,7 @@ export function FreesoundImpostazioni() {
             )
           }
         >
-          {stato?.configurato ? 'Salvate sul Mac, leggibili solo da te' : 'Mancano: servono per cercare'}
+          {stato?.configurato ? 'Salvate su questo computer, leggibili solo da te' : 'Mancano: servono per cercare'}
           {moduloChiavi && (
             <form
               className="campi-freesound"

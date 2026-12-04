@@ -51,6 +51,13 @@ class Source(_Model):
     license: str = Field(default="CC0", alias="licenza")
 
 
+def plain_name(value: str) -> str:
+    """Solo un file della cartella dei suoni: niente percorsi né file nascosti."""
+    if not value or PurePath(value).name != value or "\\" in value or value.startswith("."):
+        raise ValueError(f"nome di file non valido: {value!r}")
+    return value
+
+
 class Variant(_Model):
     file: str
     duration_s: float = Field(alias="durata_s", ge=0)
@@ -59,10 +66,13 @@ class Variant(_Model):
     @field_validator("file")
     @classmethod
     def _plain_name(cls, value: str) -> str:
-        # solo un file della cartella dei suoni: niente percorsi né file nascosti
-        if not value or PurePath(value).name != value or "\\" in value or value.startswith("."):
-            raise ValueError(f"nome di file non valido: {value!r}")
-        return value
+        return plain_name(value)
+
+
+# la tavolozza dei riquadri: i colori veri sono i token CSS `--suono-<chiave>`
+SoundColor = Literal["rosso", "arancio", "giallo", "verde", "azzurro", "blu", "viola", "rosa"]
+# immagini proprie: solo raster, mai SVG (potrebbe contenere script)
+IMAGE_SUFFIXES = (".png", ".jpg", ".jpeg", ".webp")
 
 
 class Sound(_Model):
@@ -74,6 +84,20 @@ class Sound(_Model):
     volume: float = Field(default=0.8, ge=0, le=1)
     fade_ms: float = Field(default=0, alias="dissolvenza_ms", ge=0)
     interval_s: tuple[float, float] | None = Field(default=None, alias="intervallo_s")
+    # aspetto del riquadro, tutto facoltativo: un'icona del set incluso (id di game-icons),
+    # un colore della tavolozza, un'immagine nella cartella dei suoni (vince sull'icona)
+    icon: str | None = Field(
+        default=None, alias="icona", pattern=r"^[a-z0-9]+(-[a-z0-9]+)*$", max_length=64
+    )
+    color: SoundColor | None = Field(default=None, alias="colore")
+    image: str | None = Field(default=None, alias="immagine")
+
+    @field_validator("image")
+    @classmethod
+    def _image_name(cls, value: str | None) -> str | None:
+        if value is not None and not plain_name(value).lower().endswith(IMAGE_SUFFIXES):
+            raise ValueError(f"immagine non accettata (png, jpg o webp): {value!r}")
+        return value
 
     @field_validator("interval_s")
     @classmethod

@@ -15,10 +15,31 @@ def _resolves(target: Path) -> bool:
     return target.is_file() or (target / "index.html").is_file()
 
 
-def test_landing_exists_with_italian_title():
+def test_landing_exists_with_english_title():
     html = LANDING.read_text(encoding="utf-8")
-    assert re.search(r'<html lang="it"[ >]', html)
+    assert re.search(r'<html lang="en"[ >]', html)
     assert "<title>Bardloop" in html
+
+
+def test_landing_has_no_italian_text():
+    html = LANDING.read_text(encoding="utf-8")
+    # Frasi del testo visibile, anche di quello scritto dal JS; identificatori e commenti restano.
+    italian = [
+        "Vai al contenuto",
+        "Scarica per",
+        "Manuale",
+        "Gratis",
+        "BATTAGLIA",
+        "ESPLORAZIONE",
+        "si ripete",
+        "prosegue",
+        "alla prossima battuta",
+        "Fine del brano",
+        "Ferma la demo",
+        "Avvia la demo",
+        "Riproduci",
+    ]
+    assert [phrase for phrase in italian if phrase in html] == []
 
 
 def test_landing_local_files_exist():

@@ -1,13 +1,18 @@
-export type Scorciatoia =
-  | 'play-pausa'
-  | 'muto'
-  | 'volume-su'
-  | 'volume-giu'
-  | 'sezione-successiva'
-  | 'sezione-precedente'
-  | 'sezione-successiva-fine'
-  | 'sezione-precedente-fine'
-  | 'brano-successivo'
+import { chiaveDa, SCORCIATOIE } from './scorciatoie'
+
+export const AZIONI_LETTORE = [
+  'play-pausa',
+  'muto',
+  'volume-su',
+  'volume-giu',
+  'sezione-successiva',
+  'sezione-precedente',
+  'sezione-successiva-fine',
+  'sezione-precedente-fine',
+  'brano-successivo',
+] as const
+
+export type Scorciatoia = (typeof AZIONI_LETTORE)[number]
 
 export type Tasto = {
   key: string
@@ -18,64 +23,19 @@ export type Tasto = {
   shift?: boolean
 }
 
-export type VoceScorciatoia = {
-  /** Come si mostra in Impostazioni */
-  comando: string
-  descrizione: string
-  dove: string
-  /** Solo per i tasti: il valore di `KeyboardEvent.key` e l'azione che fa partire */
-  tasto?: string
-  azione?: Scorciatoia
-}
-
-/** Unica fonte dei comandi: i tasti attivi e l'elenco in Impostazioni nascono da qui. */
-export const ELENCO_SCORCIATOIE: VoceScorciatoia[] = [
-  { comando: 'Spazio', descrizione: 'Play / pausa', dove: 'Ovunque', tasto: ' ', azione: 'play-pausa' },
-  { comando: 'M', descrizione: 'Muto sì / no', dove: 'Ovunque', tasto: 'm', azione: 'muto' },
-  { comando: 'Freccia su', descrizione: 'Alza il volume', dove: 'Ovunque', tasto: 'ArrowUp', azione: 'volume-su' },
-  { comando: 'Freccia giù', descrizione: 'Abbassa il volume', dove: 'Ovunque', tasto: 'ArrowDown', azione: 'volume-giu' },
-  { comando: 'S', descrizione: 'Passa alla sezione successiva', dove: 'Ovunque', tasto: 's', azione: 'sezione-successiva' },
-  { comando: 'N', descrizione: 'Passa al brano successivo', dove: 'Ovunque', tasto: 'n', azione: 'brano-successivo' },
-  {
-    comando: 'Freccia destra / sinistra',
-    descrizione: 'Sezione dopo o prima, alla fine del giro di loop',
-    dove: 'Lettore ed editor, brano adaptive',
-  },
-  {
-    comando: 'Maiuscolo + freccia destra / sinistra',
-    descrizione: 'Sezione dopo o prima, al prossimo giro di battute',
-    dove: 'Lettore ed editor, brano adaptive',
-  },
-  { comando: 'Doppio clic', descrizione: 'Suona il brano', dove: 'Elenco dei brani' },
-  { comando: 'Esc', descrizione: 'Chiude il menu del brano', dove: 'Elenco dei brani' },
-  // la soundboard gestisce questi tasti da sé (soundboard.tsx): qui solo per l'elenco
-  { comando: 'Tasto sul riquadro', descrizione: 'Suona il suono, o lo accende e spegne se è un loop', dove: 'Soundboard' },
-  { comando: 'Esc', descrizione: 'Sfuma e ferma i suoni della soundboard, da qualunque pagina', dove: 'Soundboard' },
-  { comando: 'Maiuscolo + Esc', descrizione: 'Ferma subito i suoni della soundboard, da qualunque pagina', dove: 'Soundboard' },
-  { comando: 'Clic', descrizione: 'Sposta il cursore', dove: 'Editor della scheda' },
-  {
-    comando: 'Doppio clic',
-    descrizione: 'Sposta il cursore; se il brano suona o è in pausa, anche la testina',
-    dove: 'Editor della scheda',
-  },
-  { comando: 'Maiuscolo + trascina', descrizione: 'Sposta un segnaposto senza aggancio alle battute', dove: 'Editor della scheda' },
-  { comando: 'Maiuscolo + clic', descrizione: 'Cursore senza aggancio alle battute', dove: 'Editor della scheda' },
-  { comando: 'Cmd/Ctrl + Z', descrizione: 'Annulla l\'ultima modifica', dove: 'Editor della scheda' },
-  { comando: 'Cmd/Ctrl + Maiuscolo + Z', descrizione: 'Ripete la modifica annullata', dove: 'Editor della scheda' },
-  { comando: 'Cmd/Ctrl + S', descrizione: 'Salva la scheda', dove: 'Editor della scheda' },
-  { comando: 'N', descrizione: 'Nuova sezione al cursore', dove: 'Editor della scheda' },
-  { comando: 'Canc', descrizione: 'Elimina la sezione selezionata', dove: 'Editor della scheda' },
-  { comando: 'Invio o doppio clic sul nome', descrizione: 'Rinomina la sezione selezionata sull\'onda', dove: 'Editor della scheda' },
-  { comando: 'Alt + freccia su / giù', descrizione: 'Seleziona la sezione prima o dopo', dove: 'Editor della scheda' },
-  { comando: 'Alt + freccia sinistra / destra', descrizione: 'Cursore alla battuta prima o dopo', dove: 'Editor della scheda' },
-  { comando: 'Alt + Maiuscolo + freccia sinistra / destra', descrizione: 'Cursore al battito prima o dopo', dove: 'Editor della scheda' },
-  { comando: 'Punto / virgola', descrizione: 'Cursore al punto sospetto dopo o prima', dove: 'Editor della scheda' },
-  { comando: 'Trascina su un punto vuoto', descrizione: 'Seleziona un tratto, da analizzare da solo', dove: 'Editor della scheda' },
-  { comando: '?', descrizione: 'Mostra o nasconde le scorciatoie dell\'editor', dove: 'Editor della scheda' },
-]
-
+/** I tasti del lettore, ricavati dall'elenco unico (scorciatoie.ts): un tasto, o Maiusc + un tasto. */
 const TASTI: Record<string, Scorciatoia> = Object.fromEntries(
-  ELENCO_SCORCIATOIE.flatMap((s) => (s.tasto && s.azione ? [[s.tasto.toLowerCase(), s.azione]] : [])),
+  SCORCIATOIE.flatMap((v) => {
+    const azione = v.azione
+    if (!azione) return []
+    return v.tasti.flatMap((combinazione) => {
+      const pezzi = combinazione.split('+')
+      const chiave = chiaveDa(pezzi[pezzi.length - 1])
+      const solo = pezzi.length === 1 || (pezzi.length === 2 && pezzi[0] === 'Maiusc')
+      if (!chiave || !solo) return []
+      return [[`${pezzi.length === 2 ? 'maiusc+' : ''}${chiave.toLowerCase()}`, azione]]
+    })
+  }),
 )
 
 const INPUT_DI_TESTO = new Set(['text', 'search', 'number', 'email', 'password', 'url', 'tel', ''])
@@ -86,31 +46,45 @@ export function staScrivendo(elemento: { tag: string; type: string; editable: bo
   return elemento.tag === 'INPUT' && INPUT_DI_TESTO.has(elemento.type)
 }
 
+const TASTI_DEL_RADIO = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '])
+
+/**
+ * Un radio a fuoco si muove con le frecce e si sceglie con Spazio (così fa il browser): quei tasti sono
+ * suoi, non del lettore né dell'editor. Vale per i veri `input[type=radio]` (icone e colori della
+ * soundboard); i pulsanti con `role="radio"` non hanno frecce proprie e restano coi tasti dell'app.
+ */
+export function tastoDelRadio(elemento: { tag: string; type: string }, key: string): boolean {
+  return elemento.tag === 'INPUT' && elemento.type === 'radio' && TASTI_DEL_RADIO.has(key)
+}
+
 /** L'azione di un tasto, o null se si sta scrivendo o non è una scorciatoia (R2.4). */
 export function shortcutFor(tasto: Tasto): Scorciatoia | null {
   if (tasto.ctrl || tasto.meta || tasto.alt || tasto.scrivendo) return null
-  // le frecce di lato cambiano sezione: senza Maiuscolo a fine giro, con Maiuscolo al prossimo giro
-  if (tasto.key === 'ArrowRight') return tasto.shift ? 'sezione-successiva' : 'sezione-successiva-fine'
-  if (tasto.key === 'ArrowLeft') return tasto.shift ? 'sezione-precedente' : 'sezione-precedente-fine'
-  return TASTI[tasto.key.toLowerCase()] ?? null
+  const k = tasto.key.toLowerCase()
+  // Maiuscolo cambia l'azione di alcuni tasti (le frecce di lato); per gli altri vale il tasto da solo
+  return (tasto.shift ? TASTI[`maiusc+${k}`] : undefined) ?? TASTI[k] ?? null
 }
 
-export type ComandoEditor =
-  | 'annulla'
-  | 'ripeti'
-  | 'salva'
-  | 'elimina-sezione'
-  | 'rinomina-sezione'
-  | 'nuova-sezione'
-  | 'sezione-prima'
-  | 'sezione-dopo'
-  | 'cursore-indietro'
-  | 'cursore-avanti'
-  | 'battito-indietro'
-  | 'battito-avanti'
-  | 'sospetto-prima'
-  | 'sospetto-dopo'
-  | 'aiuto'
+export const COMANDI_EDITOR = [
+  'annulla',
+  'ripeti',
+  'salva',
+  'elimina-sezione',
+  'rinomina-sezione',
+  'nuova-sezione',
+  'sezione-prima',
+  'sezione-dopo',
+  'cursore-indietro',
+  'cursore-avanti',
+  'battito-indietro',
+  'battito-avanti',
+  'sospetto-prima',
+  'sospetto-dopo',
+  'aiuto',
+  'play-pausa',
+] as const
+
+export type ComandoEditor = (typeof COMANDI_EDITOR)[number]
 
 /** Il comando dell'editor della scheda per un tasto, o null. Annulla, ripeti e salva valgono
  * anche scrivendo in un campo: la cronologia della bozza vince su quella del campo. */
@@ -132,6 +106,8 @@ export function comandoEditor(tasto: Tasto & { shift: boolean }): ComandoEditor 
     return null
   }
   if (tasto.key === '?') return 'aiuto'
+  // anche con Maiuscolo, come per il lettore: altrimenti lì suonerebbe il brano sbagliato
+  if (tasto.key === ' ') return 'play-pausa'
   if (tasto.shift) return null
   if (tasto.key === 'Delete' || tasto.key === 'Backspace') return 'elimina-sezione'
   if (tasto.key === 'Enter') return 'rinomina-sezione'

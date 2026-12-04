@@ -180,6 +180,9 @@ export function unoQui(griglia: Griglia, t: number): Griglia {
 /** Spazio minimo tra due battute che si spostano, in secondi. */
 const BATTUTA_MINIMA_S = 0.05
 
+/** Sotto questo spostamento (un decimillesimo, la precisione della griglia) una battuta non si è mossa. */
+const NESSUNO_SPOSTAMENTO_S = 1e-4
+
 /** La griglia con i marcatori dati, in ordine, senza doppioni (vince l'ultimo per battuta). */
 function conMarcatori(g: Griglia, marcatori: Marcatore[]): Griglia {
   const perBattuta = new Map(marcatori.filter((m) => m.battuta >= 0).map((m) => [m.battuta, m]))
@@ -202,12 +205,14 @@ const tempoDi = (g: Griglia, n: number): Marcatore =>
  * Come in Reaper: lo spostamento cambia il tempo dei marcatori sulle battute vicine.
  */
 export function spostaBattuta(g: Griglia, n: number, t: number, sola: boolean): Griglia {
-  if (n <= 0 && !sola) return spostaGriglia(g, t - g.prima_battuta_s)
+  if (n <= 0 && !sola) return Math.abs(t - g.prima_battuta_s) < NESSUNO_SPOSTAMENTO_S ? g : spostaGriglia(g, t - g.prima_battuta_s)
   const prima = n > 0 ? inizioBattuta(g, n - 1) : null
   const dopo = inizioBattuta(g, n + 1)
   const minimo = prima !== null ? prima + BATTUTA_MINIMA_S : 0
   const massimo = sola ? dopo - BATTUTA_MINIMA_S : Infinity
   const nuovo = Math.min(massimo, Math.max(minimo, t))
+  // uno spostamento nullo non scrive marcatori: un clic sulla linea non deve cambiare la griglia
+  if (Math.abs(nuovo - inizioBattuta(g, n)) < NESSUNO_SPOSTAMENTO_S) return g
   // la precedente si allunga o si accorcia fino al nuovo inizio
   const precedente = prima !== null ? [conDurata(g, n - 1, nuovo - prima)] : []
   const base = n === 0 ? { ...g, prima_battuta_s: decimillesimi(nuovo) } : g

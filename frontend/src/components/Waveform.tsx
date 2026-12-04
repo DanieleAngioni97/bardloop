@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { Sospetto } from '../api'
 import type { Scheda } from '../lib/editor'
-import { battutaIn, inizioBattuta, segniRighello } from '../lib/tempo'
+import { battutaPresa, gestoBattuta, gestoOnda, marcatoreAl, sogliaDiTrascinamento, tastoSceglieMarcatore } from '../lib/gesti-battuta'
+import { inizioBattuta, segniRighello, type Griglia } from '../lib/tempo'
 import { ALTEZZA_ONDA, altezzaOnda, scorrimentoPerSeguire } from '../lib/vista'
 import { preferenze } from '../lib/preferenze'
+import { alCambioTema, versioneTema } from '../lib/temi'
 
 type Props = {
   picchi: number[]
@@ -30,19 +32,23 @@ type Props = {
   onSpostaGriglia: (delta_s: number) => void
   /** Trascinando una battuta: `sola` (Alt) sposta solo lei, altrimenti anche le successive */
   onSpostaBattuta: (n: number, t: number, sola: boolean) => void
-  /** Doppio clic sul rombo di un marcatore di tempo: lo toglie. */
+  /** Doppio clic o Alt+clic sul rombo di un marcatore di tempo: lo toglie. */
   onTogliMarcatore: (n: number) => void
   /** Il tratto selezionato, evidenziato sull'onda */
   tratto: { da: number; a: number } | null
   /** Trascinando su un punto vuoto si seleziona un tratto; un clic lo toglie (null) */
   onTratto: (tratto: { da: number; a: number } | null, libero: boolean) => void
+  /** Maiuscolo+clic su un punto vuoto: il tratto va dal cursore a quel punto */
+  onEstendiTratto: (t: number) => void
   /** I punti da controllare: un segno in alto sull'onda */
   sospetti: Sospetto[]
   onSospetto: (sospetto: Sospetto) => void
   /** Il marcatore che mostra il pannello, evidenziato sulla striscia */
   marcatoreScelto: number | null
-  /** Clic su un rombo senza trascinare: il pannello mostra quel marcatore */
-  onScegliMarcatore: (n: number) => void
+  /** Il marcatore scelto con un clic: quello che Canc toglie, con un'evidenziazione più forte */
+  marcatoreSelezionato: number | null
+  /** Clic su un rombo senza trascinare: il pannello mostra quel marcatore; clic su una linea senza marcatore (null): nessuno */
+  onScegliMarcatore: (n: number | null) => void
   /** La sezione con il nome in modifica sull'onda (Invio o doppio clic sul nome) */
   rinominando: number | null
   onAvviaRinomina: (i: number) => void
@@ -50,15 +56,7 @@ type Props = {
   onFineRinomina: () => void
 }
 
-/** Entro quanti pixel da una linea di battuta la striscia prende quella battuta: al massimo un
- * quarto della battuta, così anche con lo zoom lontano resta spazio per prendere tutta la griglia. */
-const PRESA_BATTUTA_PX = 8
-const presa = (battutaPx: number) => Math.min(PRESA_BATTUTA_PX, battutaPx / 4)
-
 const CHIAVE_ALTEZZA = 'lettore.altezzaOnda'
-
-/** Pixel di trascinamento oltre cui un clic sull'onda diventa la selezione di un tratto. */
-const SOGLIA_TRATTO_PX = 4
 
 /** Colori presi dal tema, così il disegno su canvas resta coerente con il CSS. */
 function colore(nome: string): string {
@@ -77,6 +75,8 @@ export function Waveform(props: Props) {
     preferenze.scrivi(CHIAVE_ALTEZZA, String(nuova))
     setAltezza(nuova)
   }
+  // i colori si leggono dai token al momento di disegnare: se cambia il tema si ridisegna
+  const tema = useSyncExternalStore(alCambioTema, versioneTema, () => 0)
   const larghezza = Math.max(1, Math.round(scheda.durata_s * pixelAlSecondo))
   // i marcatori di tempo, dove cadono le loro battute, con il BPM da scrivere accanto al rombo
   const griglia = scheda.griglia
@@ -139,7 +139,7 @@ export function Waveform(props: Props) {
       ctx.fillStyle = colore('--tenue')
       ctx.fillText(testo, x + 4, altezza - 1)
     }
-  }, [picchi, puntiAlSecondo, scheda.griglia, scheda.durata_s, pixelAlSecondo, larghezza, altezza])
+  }, [picchi, puntiAlSecondo, scheda.griglia, scheda.durata_s, pixelAlSecondo, larghezza, altezza, tema])
 
   // come Reaper: durante la riproduzione la vista segue la testina
   useEffect(() => {
@@ -160,13 +160,40 @@ export function Waveform(props: Props) {
     return rect ? Math.max(0, (clientX - rect.left) / pixelAlSecondo) : 0
   }
 
-  const trascina = (e: React.PointerEvent, muovi: (t: number, libero: boolean) => void) => {
+  const trascina = (e: React.PointerEvent, muovi: (t: number, libero: boolean, x: number) => void) => {
     e.stopPropagation()
     const elemento = e.currentTarget as HTMLElement
     elemento.setPointerCapture(e.pointerId)
     trascinando.current = true
-    const sposta = (ev: PointerEvent) => muovi(tempoDa(ev.clientX), ev.shiftKey)
+    const sposta = (ev: PointerEvent) => muovi(tempoDa(ev.clientX), ev.shiftKey, ev.clientX)
     const lascia = () => {
+      trascinando.current = false
+      elemento.removeEventListener('pointermove', sposta)
+      elemento.removeEventListener('pointerup', lascia)
+    }
+    elemento.addEventListener('pointermove', sposta)
+    elemento.addEventListener('pointerup', lascia)
+  }
+
+  // la pressione su una linea di battuta o sul suo rombo: clic sceglie o (con Alt) toglie il marcatore, trascinare sposta
+  const premiBattuta = (e: React.PointerEvent, griglia: Griglia, battuta: number) => {
+    e.stopPropagation()
+    const elemento = e.currentTarget as HTMLElement
+    elemento.setPointerCapture(e.pointerId)
+    trascinando.current = true
+    const gesto = gestoBattuta({
+      griglia,
+      battuta,
+      xPartenza: e.clientX,
+      alt: e.altKey,
+      tempoDa,
+      sposta: props.onSpostaBattuta,
+      scegli: props.onScegliMarcatore,
+      togli: props.onTogliMarcatore,
+    })
+    const sposta = (ev: PointerEvent) => gesto.muovi(ev.clientX, ev.altKey)
+    const lascia = () => {
+      gesto.rilascia()
       trascinando.current = false
       elemento.removeEventListener('pointermove', sposta)
       elemento.removeEventListener('pointerup', lascia)
@@ -193,28 +220,33 @@ export function Waveform(props: Props) {
 
   return (
     <>
-      <div className="onda-scorri" ref={scorri}>
+      {/* lo swipe orizzontale qui scorre o ingrandisce l'onda, mai cambia pagina */}
+      <div className="onda-scorri" ref={scorri} data-senza-swipe="">
         <div
           className="onda-piano"
           data-aiuto="onda"
           ref={piano}
           style={{ width: larghezza, height: altezza }}
           onPointerDown={(e) => {
-            props.onCursore(tempoDa(e.clientX), e.shiftKey)
-            // trascinando su un punto vuoto si seleziona un tratto, come in Reaper
-            if (e.button !== 0) return
+            if (e.button !== 0) {
+              props.onCursore(tempoDa(e.clientX), e.shiftKey)
+              return
+            }
+            // clic: cursore; Maiuscolo+clic: tratto dal cursore; trascinando: tratto, come in Reaper
             const elemento = e.currentTarget as HTMLElement
             elemento.setPointerCapture(e.pointerId)
-            const partenza = { x: e.clientX, t: tempoDa(e.clientX) }
-            let selezionando = false
-            const sposta = (ev: PointerEvent) => {
-              if (!selezionando && Math.abs(ev.clientX - partenza.x) < SOGLIA_TRATTO_PX) return
-              selezionando = true
-              const t = tempoDa(ev.clientX)
-              props.onTratto({ da: Math.min(t, partenza.t), a: Math.max(t, partenza.t) }, ev.shiftKey)
-            }
+            const gesto = gestoOnda({
+              estende: e.shiftKey,
+              xPartenza: e.clientX,
+              tempoDa,
+              cursore: props.onCursore,
+              tratto: props.onTratto,
+              estendi: props.onEstendiTratto,
+              senzaTratto: () => props.onTratto(null, false),
+            })
+            const sposta = (ev: PointerEvent) => gesto.muovi(ev.clientX, ev.shiftKey)
             const lascia = () => {
-              if (!selezionando) props.onTratto(null, false)
+              gesto.rilascia()
               elemento.removeEventListener('pointermove', sposta)
               elemento.removeEventListener('pointerup', lascia)
             }
@@ -327,54 +359,56 @@ export function Waveform(props: Props) {
               role="slider"
               aria-label="Griglia delle battute: trascina per spostarla"
               aria-valuenow={scheda.griglia.prima_battuta_s}
-              title="Trascina una linea di battuta per spostarla con tutte le successive (Alt: solo lei); lontano dalle linee sposti tutta la griglia"
+              title="Trascina una linea di battuta per spostarla con tutte le successive (Alt: solo lei); lontano dalle linee sposti tutta la griglia. Clic su un rombo: lo scegli, Canc lo toglie; Alt+clic o doppio clic lo tolgono subito"
               onPointerDown={(e) => {
                 const griglia = scheda.griglia
                 if (!griglia) return
                 const partenza = tempoDa(e.clientX)
-                const n = battutaIn(griglia, partenza)
-                const larga = (inizioBattuta(griglia, n + 1) - inizioBattuta(griglia, n)) * pixelAlSecondo
-                const vicina = [n, n + 1].find(
-                  (k) => k >= 0 && Math.abs(inizioBattuta(griglia, k) - partenza) * pixelAlSecondo <= presa(larga),
-                )
+                const vicina = battutaPresa(griglia, partenza, pixelAlSecondo)
                 props.onPrendiGriglia()
                 if (vicina === undefined) {
-                  trascina(e, (t) => props.onSpostaGriglia(t - partenza))
+                  // lontano dalle linee si sposta tutta la griglia, ma solo dopo qualche pixel: un clic non la tocca
+                  const oltre = sogliaDiTrascinamento(e.clientX)
+                  trascina(e, (t, _libero, x) => {
+                    if (oltre(x)) props.onSpostaGriglia(t - partenza)
+                  })
                   return
                 }
-                e.stopPropagation()
-                const elemento = e.currentTarget as HTMLElement
-                elemento.setPointerCapture(e.pointerId)
-                trascinando.current = true
-                let mosso = false
-                const sposta = (ev: PointerEvent) => {
-                  mosso = true
-                  props.onSpostaBattuta(vicina, tempoDa(ev.clientX), ev.altKey)
-                }
-                const lascia = () => {
-                  // un clic senza trascinare sul rombo di un marcatore: il pannello mostra lui
-                  if (!mosso && griglia.marcatori.some((m) => m.battuta === vicina)) props.onScegliMarcatore(vicina)
-                  trascinando.current = false
-                  elemento.removeEventListener('pointermove', sposta)
-                  elemento.removeEventListener('pointerup', lascia)
-                }
-                elemento.addEventListener('pointermove', sposta)
-                elemento.addEventListener('pointerup', lascia)
+                premiBattuta(e, griglia, vicina)
               }}
               onDoubleClick={(e) => {
                 // sul rombo di un marcatore: il tempo di quello prima continua
-                const t = tempoDa(e.clientX)
-                const marcatore = marcatori.find((m) => Math.abs(m.s - t) * pixelAlSecondo <= PRESA_BATTUTA_PX)
-                if (marcatore) props.onTogliMarcatore(marcatore.battuta)
+                const griglia = scheda.griglia
+                const n = griglia ? marcatoreAl(griglia, tempoDa(e.clientX), pixelAlSecondo) : undefined
+                if (n !== undefined) props.onTogliMarcatore(n)
               }}
             />
           )}
           {marcatori.map((m) => (
             <span
               key={`marcatore-${m.battuta}`}
-              className={`ancora ${props.marcatoreScelto === m.battuta ? 'scelto' : ''}`}
+              className={`ancora ${props.marcatoreScelto === m.battuta ? 'scelto' : ''} ${props.marcatoreSelezionato === m.battuta ? 'selezionato' : ''}`}
               style={{ left: x(m.s) }}
+              role="button"
+              tabIndex={0}
+              data-rombo={m.battuta}
+              aria-pressed={props.marcatoreSelezionato === m.battuta}
               aria-label={`Marcatore di tempo alla battuta ${m.battuta}`}
+              onKeyDown={(e) => {
+                // da tastiera come un clic: lo sceglie, poi Canc lo toglie
+                if (!tastoSceglieMarcatore(e.key)) return
+                e.preventDefault()
+                props.onScegliMarcatore(m.battuta)
+              }}
+              onPointerDown={(e) => {
+                if (!scheda.griglia) return
+                props.onPrendiGriglia()
+                premiBattuta(e, scheda.griglia, m.battuta)
+              }}
+              onDoubleClick={(e) => {
+                e.stopPropagation()
+                props.onTogliMarcatore(m.battuta)
+              }}
             />
           ))}
           {marcatori.map((m, i) => {

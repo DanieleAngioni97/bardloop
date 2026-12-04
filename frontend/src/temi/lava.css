@@ -1,0 +1,136 @@
+/* Lava: la forgia dei nani sotto la montagna. Ossidiana e ferro battuto, neri e freddi, per le
+   superfici; il fuoco per ciò che è attivo; la luce fredda delle rune per sezioni e avvisi. L'errore
+   è magenta: non si confonde con il fuoco, che qui è dappertutto.
+
+   Segno: il lettore è la bocca della fornace. Sul suo bordo alto corrono crepe di lava, e il calore
+   sale appena sul fondo del contenuto; la sezione che suona arde come una brace, dal basso; il play
+   diventa metallo incandescente mentre la musica suona. Titoli in Alegreya SC nero, come incisi.
+
+   Contrasti (WCAG 2.x):
+   testo/notte 16,6 · testo/asfalto-alto 13,8 · testo/ciano-scuro 12,4 · testo/ambra-scuro 12,0
+   tenue/notte 8,4 · tenue/asfalto-alto 7,0
+   primario/asfalto-alto 6,9 · secondario/asfalto-alto 9,3 · errore/asfalto-alto 6,5
+   primario/ciano-scuro 6,2 · secondario/ambra-scuro 8,1 · notte su primario 8,3
+   onda/notte 5,7 · linea-forte/notte 3,4 (--linea è un separatore senza informazione, come nel tema base)
+   Decorazioni: testo sulla brace (primario al 32% sulla notte) 9,0; tenue sul calore in fondo 7,4. */
+
+@import '@fontsource/alegreya-sc/700.css';
+@import '@fontsource/alegreya-sc/800.css';
+@import '@fontsource/alegreya-sans/400.css';
+@import '@fontsource/alegreya-sans/500.css';
+@import '@fontsource/alegreya-sans/700.css';
+
+:root[data-tema='lava'] {
+  color-scheme: dark;
+
+  --notte: #0f0e0e;
+  --asfalto: #191818;
+  --asfalto-alto: #232121;
+  --linea: #363231;
+  --linea-forte: #6e6560;
+  --onda: #958a84;
+  --testo: #f4ede7;
+  --tenue: #b3a9a2;
+  --ciano: #ff8b3d;
+  --ciano-scuro: #45200c;
+  --ambra: #8fcdee;
+  --ambra-scuro: #142f3d;
+  --errore: #ff6fd8;
+  --primario: var(--ciano);
+  --secondario: var(--ambra);
+  --ombra: #000;
+  --ombra-forza: 1;
+  --copertina-fine: #3a1a0c;
+  --raggio: 3px;
+
+  --corpo: 'Alegreya Sans', 'Segoe UI', system-ui, sans-serif;
+  --insegna: 'Alegreya SC', Georgia, serif;
+}
+
+/* Alegreya Sans ha l'occhio piccolo: il corpo si allinea all'altezza delle minuscole del tema base */
+:root[data-tema='lava'] {
+  font-size-adjust: 0.5;
+  /* cifre allineate: durate e contatori, non le cifre minuscole di Alegreya */
+  font-feature-settings: 'lnum';
+}
+
+[data-tema='lava'] :is(h1, h2) {
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+
+[data-tema='lava'] .sezione .nome,
+[data-tema='lava'] .anteprima-sezioni .box {
+  font-weight: 700;
+}
+
+[data-tema='lava'] .barra-alta .ricerca {
+  border-radius: var(--raggio);
+}
+
+/* --- decorazioni ------------------------------------------------------------------------ */
+
+/* La bocca della fornace: crepe di lava nella fascia alta del lettore, sopra le sezioni.
+   La SVG si stira in larghezza; vector-effect tiene i fili sottili a ogni larghezza. */
+[data-tema='lava']:not([data-decorazioni='no']) .player-bar {
+  border-top-color: #000;
+  background:
+    url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1000 14' preserveAspectRatio='none'><defs><filter id='a' x='-10%25' y='-60%25' width='120%25' height='220%25'><feGaussianBlur stdDeviation='1.6'/></filter><path id='c' d='M0 3.0L8 4.2L16 4.5L26 1.5L38 1.5L49 1.5L57 1.5L71 1.5L80 2.5L96 3.1L106 6.9L114 9.0L123 6.2L131 4.6L146 2.1L150 3.2M230 4.2L240 8.0L248 7.4L261 4.6L273 1.5L286 3.6L298 6.6L308 8.2L320 8.8L331 9.0L347 8.8L360 5.3L373 6.5L389 9.0L399 8.1L412 4.3L420 1.6M520 2.8L527 2.1L537 2.7L553 4.2L565 5.1L578 1.6L593 3.8L608 6.2L618 5.4L626 6.5L634 3.0L640 1.5M700 4.5L708 1.5L724 1.7L732 2.1L740 2.3L755 5.2L769 3.3L779 1.5L793 1.8L807 1.5L816 4.0L832 6.8L846 9.0L860 6.8L871 5.7L879 1.9L888 1.5L901 5.2L905 8.6M960 4.8L974 2.2L982 1.5L997 4.0L1000 6.6' vector-effect='non-scaling-stroke'/><path id='r' d='M26 1.5L22 6.6L14 11.6M240 8.0L230 10.7L227 13.3M286 3.6L289 8.1L284 12.6M389 9.0L382 10.3L380 11.7M537 2.7L526 7.1L523 11.5M565 5.1L566 9.0L575 12.8M618 5.4L623 9.7L628 14.0M634 3.0L626 7.5L623 12.0M769 3.3L769 8.1L760 12.9M832 6.8L837 10.3L836 13.7M871 5.7L878 8.8L879 12.0' vector-effect='non-scaling-stroke'/></defs><g fill='none' stroke-linejoin='bevel' stroke-linecap='round'><use href='%23c' stroke='%23ff5a14' stroke-width='6' opacity='.5' filter='url(%23a)'/><use href='%23r' stroke='%23ff5a14' stroke-width='4' opacity='.35' filter='url(%23a)'/><use href='%23c' stroke='%23ff8a3d' stroke-width='2.2'/><use href='%23r' stroke='%23e2601f' stroke-width='1' opacity='.8'/><use href='%23c' stroke='%23ffd9a8' stroke-width='.8'/></g></svg>")
+      top left / 100% 14px no-repeat,
+    linear-gradient(color-mix(in srgb, var(--ciano) 7%, var(--asfalto)), var(--asfalto) 3.5rem),
+    var(--asfalto);
+  box-shadow: 0 -1px 0 color-mix(in srgb, var(--ciano) 18%, transparent);
+}
+
+/* il calore sale dal lettore sul fondo del contenuto: un alone fermo, mai sotto la soglia di contrasto */
+[data-tema='lava']:not([data-decorazioni='no']) .contenuto {
+  background: radial-gradient(ellipse 70% 9rem at 50% 100%, rgb(255 110 40 / 0.1), transparent) var(--notte);
+}
+
+/* La brace: la sezione che suona è calda dal basso, come metallo tolto dal fuoco */
+[data-tema='lava']:not([data-decorazioni='no']) .sezione.corrente {
+  background:
+    repeating-linear-gradient(-45deg, var(--ciano-scuro) 0 2px, transparent 2px 7px) left / var(--pre) 100%
+      no-repeat,
+    linear-gradient(
+      to top,
+      color-mix(in srgb, var(--ciano) 32%, var(--notte)),
+      color-mix(in srgb, var(--ciano) 8%, var(--notte)) 85%
+    );
+  box-shadow:
+    inset 0 -2px 0 color-mix(in srgb, var(--ciano) 65%, #ffe2c0),
+    0 0 14px color-mix(in srgb, var(--ciano) 40%, transparent);
+}
+
+[data-tema='lava']:not([data-decorazioni='no']) .sezione.corrente .nome {
+  color: var(--testo);
+}
+
+[data-tema='lava']:not([data-decorazioni='no']) .anteprima-sezioni .box.corrente {
+  box-shadow: inset 0 -2px 0 var(--ciano);
+}
+
+/* Il play incandescente mentre la musica suona (l'etichetta diventa «Pausa») */
+[data-tema='lava']:not([data-decorazioni='no']) .pulsanti .play[aria-label='Pausa'] {
+  background: radial-gradient(circle at 50% 60%, #ffe2c0, var(--ciano) 55%, #c2410f);
+  color: var(--notte);
+  box-shadow: 0 0 18px color-mix(in srgb, var(--ciano) 50%, transparent);
+}
+
+/* la voce attiva della barra laterale: un tizzone sul bordo */
+[data-tema='lava']:not([data-decorazioni='no']) .voce.attiva {
+  box-shadow: inset 3px 0 0 var(--ciano), inset 10px 0 12px -8px color-mix(in srgb, var(--ciano) 55%, transparent);
+}
+
+/* Ferro battuto: i pannelli hanno uno spigolo alto che prende luce e uno basso in ombra */
+[data-tema='lava']:not([data-decorazioni='no']) :is(.imp-sezione, .riquadro, .ispettore) {
+  box-shadow:
+    inset 0 1px 0 rgb(255 200 160 / 0.07),
+    inset 0 -2px 0 rgb(0 0 0 / 0.35);
+}
+
+[data-tema='lava']:not([data-decorazioni='no']) .riquadro.acceso {
+  box-shadow:
+    inset 0 -2px 0 var(--ciano),
+    0 0 14px color-mix(in srgb, var(--ciano) 30%, transparent);
+}

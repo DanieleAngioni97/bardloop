@@ -532,6 +532,7 @@ footer.piede { max-width: 46rem; margin: 0 auto; padding-top: 2rem; border-top: 
       </ol>
     </figcaption>
   </figure>
+  <p><strong>Indietro e Avanti con il trackpad</strong>: due dita verso destra tornano indietro, due dita verso sinistra vanno avanti, come in un browser. Sopra la forma d'onda dell'editor, e sopra le liste che scorrono di lato, la pagina non cambia mai.</p>
 
   <h3>La barra del lettore</h3>
   <ul>
@@ -564,7 +565,7 @@ footer.piede { max-width: 46rem; margin: 0 auto; padding-top: 2rem; border-top: 
   </ul>
 
   <h3 id="scorciatoie">Scorciatoie da tastiera</h3>
-  <p>I tasti non funzionano mentre scrivi in un campo di testo. L'elenco completo è anche in Impostazioni, Scorciatoie.</p>
+  <p>I tasti non funzionano mentre scrivi in un campo di testo. L'elenco completo sta in <strong>Impostazioni, Scorciatoie</strong>, diviso in gruppi (Riproduzione, Navigazione, Elenchi e menu, Soundboard e cinque gruppi per l'editor). La casella in alto cerca per azione o per tasto, per esempio «salva», «Canc» o «rombo».</p>
   <div class="tabella">
     <table>
       <thead><tr><th scope="col">Tasto</th><th scope="col">Cosa fa</th><th scope="col">Dove</th></tr></thead>
@@ -579,6 +580,9 @@ footer.piede { max-width: 46rem; margin: 0 auto; padding-top: 2rem; border-top: 
         <tr><td><kbd>1</kbd> … <kbd>0</kbd>, <kbd>Q</kbd> <kbd>W</kbd> <kbd>E</kbd> …</td><td>il suono del riquadro corrispondente</td><td>pagina di una soundboard</td></tr>
         <tr><td><kbd>Esc</kbd></td><td>sfuma tutta la soundboard in 2 secondi</td><td>ovunque, se la soundboard suona</td></tr>
         <tr><td><kbd>Maiuscolo</kbd> + <kbd>Esc</kbd></td><td>ferma subito la soundboard</td><td>ovunque, se la soundboard suona</td></tr>
+        <tr><td>clic destro</td><td>apre il menu delle azioni</td><td>un brano, un album o una playlist</td></tr>
+        <tr><td>doppio clic sulla copertina</td><td>apre la scheda del brano che suona, o la crea</td><td>barra del lettore</td></tr>
+        <tr><td>due dita a destra / a sinistra</td><td>Indietro / Avanti</td><td>trackpad</td></tr>
       </tbody>
     </table>
   </div>
@@ -717,10 +721,14 @@ footer.piede { max-width: 46rem; margin: 0 auto; padding-top: 2rem; border-top: 
   <h4>Forma d'onda, cursore e segnaposti</h4>
   <ul>
     <li><strong>Forma d'onda</strong>: il volume del brano nel tempo; ti aiuta a vedere dove cambia la musica. <strong>Avvicina</strong> e <strong>Allontana</strong> cambiano lo zoom.</li>
-    <li><strong>Cursore</strong>: un clic sulla forma d'onda lo sposta; <strong>Ascolta dal cursore</strong> fa partire il brano da lì. Con un doppio clic, se il brano suona o è in pausa, salta lì anche la musica.</li>
+    <li><strong>Cursore</strong>: un clic sulla forma d'onda lo sposta; <strong>Ascolta dal cursore</strong> fa partire il brano da lì.</li>
+    <li><strong>Play / Pausa</strong>: il pulsante a sinistra della posizione del cursore, oppure <kbd>Spazio</kbd>. Ferma e riprende il brano dell'editor; se il lettore sta suonando un altro brano, lo sostituisce con questo.</li>
+    <li><strong>Doppio clic</strong>: sposta il cursore e fa suonare il brano da lì in Adaptive, con il loop della sezione in cui cade. Se serve, carica il brano e passa ad Adaptive da solo. Suona la scheda salvata, non le modifiche in sospeso.</li>
+    <li><strong>Metronomo</strong>: serve solo nell'editor. Si spegne da solo quando chiudi l'editor, cambi pagina o cambi brano.</li>
     <li><strong>Segnaposto</strong>: la linea con un nome che segna dove comincia una sezione. Una sezione va da un segnaposto al successivo.</li>
     <li><strong>Spostare</strong>: trascina il segnaposto. Con l'aggancio attivo (l'icona della calamita) si aggancia alla battuta più vicina; tieni premuto <kbd>Maiuscolo</kbd> per sospenderlo.</li>
     <li><strong>Aggiungere</strong>: il pulsante <strong>Nuova sezione al cursore</strong>, oppure <kbd>N</kbd>. <strong>Rinominare</strong>: <kbd>Invio</kbd> o doppio clic sul nome, oppure scrivi nella tabella. <strong>Eliminare</strong>: <kbd>Canc</kbd>, oppure il cestino nella tabella; il tratto passa alla sezione precedente.</li>
+    <li><strong>Nomi standard</strong>: il pulsante rinomina tutte le sezioni in ordine di inizio, INTRO, A, B, C…; la fine resta END. <kbd>Cmd</kbd> + <kbd>Z</kbd> li riporta indietro.</li>
   </ul>
 
   <h4>La tabella delle sezioni</h4>
@@ -732,7 +740,7 @@ footer.piede { max-width: 46rem; margin: 0 auto; padding-top: 2rem; border-top: 
         <tr><td>Inizio</td><td class="a-capo">in secondi e in battute</td></tr>
         <tr><td>Pre-sezione</td><td class="a-capo">l'interruttore e l'inizio della pre-sezione (vedi <a href="#regole">Le regole delle sezioni</a>)</td></tr>
         <tr><td>A fine sezione</td><td class="a-capo"><strong>si ripete</strong> oppure <strong>prosegue</strong></td></tr>
-        <tr><td>Azioni</td><td class="a-capo">avanzate (transizione e giro di quella sezione), ascolta da dove si entra, elimina</td></tr>
+        <tr><td>Azioni</td><td class="a-capo">analizza la sezione, avanzate (transizione e giro di quella sezione), ascolta da dove si entra, elimina</td></tr>
       </tbody>
     </table>
   </div>
@@ -744,12 +752,32 @@ footer.piede { max-width: 46rem; margin: 0 auto; padding-top: 2rem; border-top: 
     <li><strong>Frecce della griglia</strong>: spostano tutta la griglia di un movimento (un battito) o di una battuta. Servono per i brani che partono in levare, con qualche nota prima del primo battito forte.</li>
     <li><strong>L'uno è qui</strong>: il battito più vicino alla testina (o al cursore, da fermo) diventa il primo della battuta.</li>
     <li><strong>×2 e ÷2</strong>: tempo doppio o metà, se l'analisi ha preso il battito alla velocità sbagliata.</li>
-    <li><strong>Linee di battuta</strong>: nella striscia dei numeri in fondo alla forma d'onda puoi trascinare una battuta; con <kbd>Alt</kbd> si sposta solo lei.</li>
+    <li><strong>Azzera griglia</strong>: tiene solo il primo marcatore e riporta il primo uno a 0 s, per ripartire da capo con Analizza. <kbd>Cmd</kbd> + <kbd>Z</kbd> la riporta indietro.</li>
+    <li><strong>Linee di battuta</strong>: nella striscia dei numeri in fondo alla forma d'onda puoi trascinare una battuta, e con lei si spostano le successive; con <kbd>Alt</kbd> (Option sul Mac) si sposta solo lei. Lontano dalle linee, trascinando sposti tutta la griglia. Un clic senza trascinare non sposta niente: un tremolio della mano non cambia più il tempo.</li>
   </ul>
 
   <h4>Quando il tempo cambia a metà brano</h4>
-  <p>Servono più <strong>marcatori di tempo</strong>: rombi sulla striscia delle battute, ognuno valido dalla sua battuta fino al marcatore dopo. Un clic su un rombo apre il pannello «Dalla battuta …» con BPM, battiti per battuta e l'interruttore <strong>graduale</strong>, che fa crescere o calare il tempo per gradi fino al marcatore dopo. <strong>+ Marcatore</strong> ne aggiunge uno sulla battuta del cursore; <strong>Togli</strong>, o un doppio clic sul rombo, lo toglie (il primo resta sempre).</p>
-  <p>Dopo l'analisi, dei segnetti sulla forma d'onda indicano i punti in cui l'analisi è incerta: <kbd>.</kbd> e <kbd>,</kbd> portano il cursore al punto dopo o prima. Per rifare l'analisi solo su un tratto, trascina su un punto vuoto della forma d'onda e premi <strong>Analizza questo tratto</strong>; <strong>BPM dal tratto</strong> calcola il tempo se inizio e fine del tratto sono due battiti forti.</p>
+  <p>Servono più <strong>marcatori di tempo</strong>: rombi sulla striscia delle battute, ognuno valido dalla sua battuta fino al marcatore dopo. Un clic su un rombo apre il pannello «Dalla battuta …» con BPM, battiti per battuta e l'interruttore <strong>graduale</strong>, che fa crescere o calare il tempo per gradi fino al marcatore dopo.</p>
+  <ul>
+    <li><strong>Aggiungere</strong>: <strong>+ Marcatore</strong>, sulla battuta del cursore. Un marcatore nasce solo da qui: un clic sulla striscia delle battute non ne crea.</li>
+    <li><strong>Togliere</strong>: scegli il rombo con un clic e premi <kbd>Canc</kbd>; oppure <strong>Togli</strong>, <kbd>Alt</kbd> + clic o doppio clic sul rombo. Il primo marcatore resta sempre.</li>
+    <li><strong>Punti da controllare</strong>: dopo l'analisi, dei segnetti sulla forma d'onda indicano i punti in cui l'analisi è incerta: <kbd>.</kbd> e <kbd>,</kbd> portano il cursore al punto dopo o prima.</li>
+  </ul>
+
+  <h4>Analizzare solo un tratto</h4>
+  <p>Quando l'analisi sbaglia in un punto, la rifai solo lì: i marcatori cambiano dentro il tratto e restano com'erano fuori.</p>
+  <div class="tabella">
+    <table>
+      <thead><tr><th scope="col">Per scegliere il tratto</th><th scope="col">Fai così</th></tr></thead>
+      <tbody>
+        <tr><td>A mano</td><td class="a-capo">trascina su un punto vuoto della forma d'onda; con <kbd>Maiuscolo</kbd>, senza aggancio alle battute</td></tr>
+        <tr><td>Dal cursore a un punto</td><td class="a-capo"><kbd>Maiuscolo</kbd> + clic: il tratto va dal cursore al punto cliccato</td></tr>
+        <tr><td>Con i numeri</td><td class="a-capo">scrivi inizio e fine, in secondi, nei campi «Tratto da … a …»</td></tr>
+        <tr><td>Una sezione intera</td><td class="a-capo">il pulsante <strong>Analizza la sezione</strong> sulla sua riga della tabella: il tratto va dal suo inizio all'inizio della successiva, e l'analisi parte subito. Serve la griglia accesa.</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>Scelto il tratto, premi <strong>Analizza questo tratto</strong>. <strong>BPM dal tratto</strong> calcola il tempo se inizio e fine del tratto sono due battiti forti.</p>
 
   <h4>Dissolvenze e giro</h4>
   <ul>
@@ -767,14 +795,18 @@ footer.piede { max-width: 46rem; margin: 0 auto; padding-top: 2rem; border-top: 
   </ul>
 
   <h3 id="tasti-editor">Tasti dell'editor</h3>
-  <p>Su Windows, al posto di <kbd>Cmd</kbd> usa <kbd>Ctrl</kbd>; per ripetere va bene anche <kbd>Ctrl</kbd> + <kbd>Y</kbd>. Il tasto <kbd>?</kbd> (o il pulsante «?») mostra l'elenco anche dentro l'editor.</p>
+  <p>Su Windows, al posto di <kbd>Cmd</kbd> usa <kbd>Ctrl</kbd>; per ripetere va bene anche <kbd>Ctrl</kbd> + <kbd>Y</kbd>. Sul Mac <kbd>Alt</kbd> è il tasto Option. Il tasto <kbd>?</kbd> (o il pulsante «?» dell'editor) apre Impostazioni, Scorciatoie, già sui gruppi dell'editor; con <strong>Indietro</strong> torni all'editor, e le modifiche non salvate sono ancora lì.</p>
   <div class="tabella">
     <table>
-      <thead><tr><th scope="col">Tasto</th><th scope="col">Cosa fa</th></tr></thead>
+      <thead><tr><th scope="col">Tasto o gesto</th><th scope="col">Cosa fa</th></tr></thead>
       <tbody>
+        <tr><td><kbd>Spazio</kbd></td><td class="a-capo">play / pausa del brano dell'editor</td></tr>
+        <tr><td>doppio clic sull'onda</td><td class="a-capo">suona da lì in Adaptive</td></tr>
         <tr><td><kbd>N</kbd></td><td class="a-capo">nuova sezione al cursore</td></tr>
         <tr><td><kbd>Invio</kbd></td><td class="a-capo">rinomina la sezione selezionata</td></tr>
-        <tr><td><kbd>Canc</kbd></td><td class="a-capo">elimina la sezione selezionata</td></tr>
+        <tr><td><kbd>Canc</kbd></td><td class="a-capo">elimina la sezione selezionata, oppure il marcatore di tempo scelto</td></tr>
+        <tr><td><kbd>Alt</kbd> + clic o doppio clic su un rombo</td><td class="a-capo">toglie il marcatore di tempo</td></tr>
+        <tr><td><kbd>Maiuscolo</kbd> + clic sull'onda</td><td class="a-capo">tratto dal cursore al punto</td></tr>
         <tr><td><kbd>Alt</kbd> + <kbd>↑</kbd> <kbd>↓</kbd></td><td class="a-capo">seleziona la sezione prima o dopo</td></tr>
         <tr><td><kbd>Alt</kbd> + <kbd>←</kbd> <kbd>→</kbd></td><td class="a-capo">cursore alla battuta prima o dopo; con <kbd>Maiuscolo</kbd>, al battito</td></tr>
         <tr><td><kbd>Maiuscolo</kbd>, trascinando</td><td class="a-capo">sospende l'aggancio alla battuta</td></tr>
@@ -782,7 +814,7 @@ footer.piede { max-width: 46rem; margin: 0 auto; padding-top: 2rem; border-top: 
         <tr><td><kbd>.</kbd> <kbd>,</kbd></td><td class="a-capo">punto incerto dopo o prima</td></tr>
         <tr><td><kbd>Cmd</kbd> + <kbd>S</kbd></td><td class="a-capo">salva</td></tr>
         <tr><td><kbd>Cmd</kbd> + <kbd>Z</kbd></td><td class="a-capo">annulla; con <kbd>Maiuscolo</kbd>, ripete</td></tr>
-        <tr><td><kbd>?</kbd></td><td class="a-capo">mostra o nasconde le scorciatoie dell'editor</td></tr>
+        <tr><td><kbd>?</kbd></td><td class="a-capo">apre tutte le scorciatoie, sui gruppi dell'editor</td></tr>
       </tbody>
     </table>
   </div>
@@ -821,7 +853,8 @@ footer.piede { max-width: 46rem; margin: 0 auto; padding-top: 2rem; border-top: 
   <h3>Crea una soundboard</h3>
   <ol class="passi">
     <li>Apri la pagina <strong>Soundboard</strong> e premi <strong>Nuova soundboard</strong>.</li>
-    <li>Trascina i file audio sulla pagina, oppure premi <strong>Oppure scegli i file…</strong>.</li>
+    <li>Scrivi <strong>Nome</strong> e <strong>Ambientazione</strong>, poi premi <strong>Crea e cerca suoni</strong>: si apre la ricerca su Freesound (vedi <a href="#freesound">Cercare suoni su Freesound</a>).</li>
+    <li>Per usare file tuoi, chiudi la ricerca e trascina i file audio sulla pagina, oppure premi <strong>Oppure scegli i file…</strong>.</li>
   </ol>
   <p>Ogni suono diventa un riquadro, di uno di tre tipi. Bardloop sceglie il tipo dalla durata: un suono più corto di 10 secondi diventa un colpo, uno più lungo un loop. La soglia si cambia in Impostazioni, Soundboard, Colpo o loop; il tipo di un singolo suono si cambia in Modifica.</p>
   <div class="tabella">
@@ -853,27 +886,106 @@ footer.piede { max-width: 46rem; margin: 0 auto; padding-top: 2rem; border-top: 
   <h3>Scene, modifiche e volume</h3>
   <ul>
     <li><strong>Scene</strong>: un gruppo di suoni accesi insieme, come «Tempesta». In <strong>Modifica</strong> accendi i suoni che vuoi e premi <strong>Salva i suoni accesi come scena</strong>; poi un clic sulla scena li accende.</li>
-    <li><strong>Modifica</strong>: nomi, gruppi, ambientazione. Un clic su un riquadro apre tipo, varianti, volume e dissolvenza di quel suono.</li>
+    <li><strong>Modifica</strong>: nomi, gruppi, ambientazione. Un clic su un riquadro apre tipo, varianti, volume e dissolvenza di quel suono, e il suo aspetto (vedi sotto).</li>
     <li><strong>Abbassa la musica sotto i colpi</strong>: mentre suona un colpo la musica scende e poi risale da sola. Quanto scende si regola in Impostazioni, Ascolto, Musica sotto i colpi.</li>
     <li><strong>Striscia della soundboard</strong>, sopra la barra del lettore: dice cosa suona, ha il cursore <strong>Volume soundboard</strong> e il pulsante <strong>Sfuma tutto</strong>.</li>
   </ul>
 
-  <h3>Cercare suoni su Freesound</h3>
-  <p><strong>Cerca suoni</strong> trova e scarica suoni da Freesound, un archivio di suoni online, dentro la soundboard. Servono le chiavi del tuo account Freesound: le chiedi una volta su <a href="https://freesound.org/apiv2/apply">freesound.org/apiv2/apply</a> e le inserisci in Impostazioni, Soundboard.</p>
+  <h3>Riconoscere i suoni a colpo d'occhio</h3>
+  <p>Nel pannello di un suono, in <strong>Modifica</strong>, scegli come appare il suo riquadro.</p>
+  <div class="tabella">
+    <table>
+      <thead><tr><th scope="col">Scelta</th><th scope="col">Come funziona</th></tr></thead>
+      <tbody>
+        <tr><td><strong>Icona</strong></td><td class="a-capo">192 icone a tema gioco di ruolo. Cercale in italiano («cannone», «bosco», «pioggia»); sotto «Dal nome» trovi quelle suggerite dal nome del suono.</td></tr>
+        <tr><td><strong>Colore</strong></td><td class="a-capo">otto colori per il riquadro: rosso, arancio, giallo, verde, azzurro, blu, viola, rosa; oppure nessuno</td></tr>
+        <tr><td><strong>Immagine</strong></td><td class="a-capo"><strong>Scegli un'immagine…</strong> usa una tua immagine al posto dell'icona; <strong>Togli l'immagine</strong> torna all'icona</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <figure class="largo">
+    <img src="immagini/soundboard-aspetto.webp" width="1600" height="1111" loading="lazy" alt="La soundboard Taverna del Drago in modifica: i riquadri hanno un'icona su fondo colorato, il riquadro Lupo ha un'immagine propria e, a destra, il pannello Suono mostra Icona, Colore e Immagine.">
+    <figcaption>I riquadri con icona e colore; il Lupo usa un'immagine propria. A destra il pannello del suono scelto.</figcaption>
+  </figure>
 
   <figure class="largo">
     <img src="immagini/soundboard.webp" width="1600" height="1111" loading="lazy" alt="La soundboard Taverna del Drago: in alto le scene Calma, Tempesta e Notte fuori; sotto i gruppi Ambienti, Colpi e Fuori, con riquadri numerati; in basso la striscia della soundboard con Sfuma tutto e Volume soundboard.">
     <figcaption>Una soundboard con tre scene e tre gruppi di suoni. Ogni riquadro mostra il suo tasto (in alto a sinistra) e il tipo (in alto a destra); i loop accesi sono colorati.</figcaption>
   </figure>
+
+  <h3 id="freesound">Cercare suoni su Freesound</h3>
+  <p><strong>Cerca suoni</strong> trova suoni su Freesound, un archivio di suoni online, e li scarica nella soundboard. Bardloop cerca solo suoni con licenza <strong>Creative Commons 0 (CC0)</strong>, cioè di pubblico dominio.</p>
+  <p>La prima volta colleghi Bardloop al tuo account Freesound, in due tappe:</p>
+  <div class="tabella">
+    <table>
+      <thead><tr><th scope="col">Cosa hai fatto</th><th scope="col">Cosa puoi fare</th><th scope="col">Stato accanto a «Freesound» in Impostazioni</th></tr></thead>
+      <tbody>
+        <tr><td class="a-capo">niente</td><td class="a-capo">niente</td><td>non collegato</td></tr>
+        <tr><td class="a-capo">inserito le chiavi</td><td class="a-capo">cercare e ascoltare le anteprime</td><td>solo ricerca</td></tr>
+        <tr><td class="a-capo">inserito le chiavi e fatto l'accesso</td><td class="a-capo">anche scaricare nella soundboard</td><td>collegato</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h4 id="collegare-freesound">Collegare Freesound</h4>
+  <ol class="passi">
+    <li><strong>Crea un account gratuito</strong> su <a href="https://freesound.org">freesound.org</a> e conferma l'indirizzo email con il messaggio che Freesound ti manda.</li>
+    <li><strong>Chiedi le chiavi.</strong> Con l'account aperto, vai su <a href="https://freesound.org/apiv2/apply">freesound.org/apiv2/apply</a> e compila il modulo:
+      <ul>
+        <li><strong>Name</strong>: un nome a tua scelta, per esempio <code>Bardloop</code>.</li>
+        <li><strong>Description</strong>: a cosa ti servono, per esempio «Uso personale: cerco e scarico suoni per la soundboard di Bardloop».</li>
+        <li><strong>Callback URL</strong>: <code>https://freesound.org/home/app_permissions/permission_granted/</code>. È la pagina di Freesound che al passo 5 ti mostra il codice da copiare. Incollala solo nel modulo: se la apri nel browser, senza codice, mostra «Access has been denied», e non è un errore.</li>
+      </ul>
+      Accetta le condizioni d'uso e invia il modulo.</li>
+    <li><strong>Trova le due chiavi.</strong> Nella stessa pagina compare la tabella delle tue credenziali. Il valore della colonna <strong>Client id</strong> va nel campo <strong>Client id</strong> di Bardloop; quello della colonna <strong>Client secret/Api key</strong> va nel campo <strong>Chiave API</strong>.</li>
+    <li><strong>Inserisci le chiavi.</strong> In Bardloop apri Impostazioni, Soundboard e scendi al riquadro <strong>Freesound</strong>. Alla riga <strong>Chiavi</strong> incolla i due valori nei campi <strong>Client id</strong> e <strong>Chiave API</strong>, poi premi <strong>Salva le chiavi</strong>. Lo stato diventa «solo ricerca».</li>
+    <li><strong>Accedi per scaricare.</strong> Alla riga <strong>Accesso</strong>, comparsa sotto le chiavi, premi <strong>Accedi a Freesound</strong>. Freesound si apre nel browser: premi <strong>Authorize</strong>. Freesound mostra un codice; copialo, torna in Bardloop, incollalo nel campo <strong>Codice mostrato da Freesound</strong> e premi <strong>Conferma</strong>. Compare «Collegato a Freesound» e lo stato diventa «collegato».</li>
+  </ol>
+  <p>Chiavi e accesso restano sul tuo computer, in un file che solo tu puoi leggere.</p>
+
+  <h4>Cercare, ascoltare, scaricare</h4>
+  <ol class="passi">
+    <li><strong>Apri la ricerca</strong>: in una soundboard premi <strong>Cerca suoni</strong>. Una soundboard creata con <strong>Crea e cerca suoni</strong> la apre da sola.</li>
+    <li><strong>Cerca</strong>: scrivi cosa ti serve, per esempio «pioggia», e premi <strong>Cerca</strong>. Il tipo (<strong>Tutti</strong>, <strong>Loop</strong>, <strong>Colpo</strong>, <strong>Sparso</strong>) e la durata restringono i risultati; l'ordine li riordina.</li>
+    <li><strong>Ascolta</strong>: ▶ accanto a un suono fa partire l'anteprima, lo stesso pulsante la ferma.</li>
+    <li><strong>Scegli</strong>: <strong>Scegli</strong> mette il suono tra i suoni scelti, in fondo al pannello, dove ne cambi nome, tipo e gruppo. <strong>Simili</strong> cerca suoni che somigliano a quello; <strong>Altri risultati</strong> mostra la pagina successiva.</li>
+    <li><strong>Scarica</strong>: premi <strong>Aggiungi 1 suono alla soundboard</strong>; con più suoni scelti il pulsante dice quanti, per esempio <strong>Aggiungi 3 suoni alla soundboard</strong>. Bardloop scarica i suoni uno alla volta; ognuno, finito, dice «Aggiunto alla soundboard».</li>
+  </ol>
+  <p>Senza l'accesso del passo 5 puoi cercare e ascoltare, ma il pulsante per aggiungere resta spento.</p>
+
+  <div class="se-non-va">
+    <h3>Se non va</h3>
+    <dl>
+      <dt>«Freesound non è configurato: inserisci client id e chiave API»</dt>
+      <dd>Ripeti i passi 3 e 4 di <a href="#collegare-freesound">Collegare Freesound</a>.</dd>
+      <dt>«Freesound rifiuta la chiave API: controllala nelle Impostazioni»</dt>
+      <dd>Premi <strong>Cambia le chiavi</strong> e incolla di nuovo i due valori: nel campo <strong>Chiave API</strong> va il <strong>Client secret/Api key</strong>.</dd>
+      <dt>«Per scaricare serve l'accesso a Freesound: premi Accedi a Freesound»</dt>
+      <dd>L'accesso manca o è scaduto: ripeti il passo 5. Serve anche dopo <strong>Cambia le chiavi</strong>.</dd>
+      <dt>«Prima premi Accedi a Freesound, poi incolla il codice»</dt>
+      <dd>Premi <strong>Accedi a Freesound</strong>, autorizza di nuovo e incolla il codice nuovo.</dd>
+      <dt>«Freesound non accetta il codice: premi di nuovo Accedi a Freesound»</dt>
+      <dd>Ripeti il passo 5 e copia il codice per intero. Se il messaggio torna, controlla le chiavi.</dd>
+      <dt>«Freesound non raggiungibile: controlla la connessione»</dt>
+      <dd>Controlla di essere collegato a internet e riprova.</dd>
+      <dt>«Troppe richieste a Freesound: riprova tra un minuto»</dt>
+      <dd>Aspetta un minuto e riprova.</dd>
+      <dt>«Nessun suono CC0 per …»</dt>
+      <dd>Prova parole in inglese o togli qualche filtro.</dd>
+      <dt>«…l'originale è in un formato che il motore non legge, aggiunta l'anteprima mp3»</dt>
+      <dd>Non devi fare niente: il suono è nella soundboard, nella versione dell'anteprima.</dd>
+    </dl>
+  </div>
 </section>
 
 <!-- 8 ------------------------------------------------------------------------------ -->
 <section class="capitolo" id="impostazioni" aria-labelledby="t-impostazioni">
   <span class="numero-cap">Capitolo 8</span>
   <h2 id="t-impostazioni">Impostazioni</h2>
-  <p class="esito">Le impostazioni si aprono dalla voce <strong>Impostazioni</strong>, in fondo alla barra a sinistra. L'indice a sinistra della pagina porta alle cinque sezioni.</p>
+  <p class="esito">Le impostazioni si aprono dalla voce <strong>Impostazioni</strong>, in fondo alla barra a sinistra. L'indice a sinistra della pagina porta alle sei sezioni.</p>
   <figure class="largo">
-    <img src="immagini/impostazioni.webp" width="1600" height="1000" loading="lazy" alt="La pagina Impostazioni: a sinistra l'indice con Ascolto, Libreria, Soundboard, Scorciatoie e Avanzate; a destra la sezione Libreria con le cartelle Musica e Schede e playlist, la dissolvenza dei salti nelle schede nuove e il registro.">
+    <img src="immagini/impostazioni.webp" width="1600" height="1000" loading="lazy" alt="La pagina Impostazioni: a sinistra l'indice con Ascolto, Libreria, Soundboard, Temi, Scorciatoie e Avanzate; a destra la sezione Libreria con le cartelle Musica e Schede e playlist, la dissolvenza dei salti nelle schede nuove e il registro.">
     <figcaption>La sezione Libreria. Le cartelle di questa immagine sono quelle della libreria dimostrativa.</figcaption>
   </figure>
   <div class="tabella">
@@ -883,12 +995,39 @@ footer.piede { max-width: 46rem; margin: 0 auto; padding-top: 2rem; border-top: 
         <tr><td><strong>Ascolto</strong></td><td class="a-capo">la <strong>Dissolvenza tra brani</strong>, in secondi, e la <strong>Musica sotto i colpi</strong>, in percentuale. L'uscita audio è quella scelta nel sistema. Sul Mac, se la cambi con l'app aperta, il brano riprende da dov'era sulla nuova uscita; su Windows, se dopo il cambio non senti più niente, premi <strong>Riavvia motore</strong> in Avanzate.</td></tr>
         <tr><td><strong>Libreria</strong></td><td class="a-capo">la cartella <strong>Musica</strong>, la cartella <strong>Schede e playlist</strong> (con <strong>Scegli…</strong>), il <strong>Salto nelle schede nuove</strong>, cioè la dissolvenza tra sezioni di una scheda appena creata, e il <strong>Registro</strong> delle schede salvate, con <strong>Mostra il registro</strong></td></tr>
         <tr><td><strong>Soundboard</strong></td><td class="a-capo">la soglia <strong>Colpo o loop</strong>, il <strong>Volume all'avvio</strong> e le chiavi di Freesound</td></tr>
-        <tr><td><strong>Scorciatoie</strong></td><td class="a-capo">l'elenco dei tasti, del lettore e dell'editor</td></tr>
+        <tr><td><strong>Temi</strong></td><td class="a-capo">l'aspetto dell'app: vedi <a href="#temi">Temi</a> qui sotto</td></tr>
+        <tr><td><strong>Scorciatoie</strong></td><td class="a-capo">l'elenco dei tasti e dei gesti, del lettore e dell'editor, a gruppi e con la ricerca</td></tr>
         <tr><td><strong>Avanzate</strong></td><td class="a-capo">lo stato del <strong>Motore audio</strong> e il pulsante <strong>Riavvia motore</strong>, da usare solo se qualcosa non suona</td></tr>
       </tbody>
     </table>
   </div>
   <p>Una cartella nuova vale dalla prossima apertura di Bardloop: dopo averla scelta, chiudi e riapri l'app.</p>
+
+  <h3 id="temi">Temi</h3>
+  <p>Scegli tra 15 temi, divisi in 5 famiglie. Il tema cambia subito, con un clic.</p>
+  <div class="tabella">
+    <table>
+      <thead><tr><th scope="col">Famiglia</th><th scope="col">Temi</th></tr></thead>
+      <tbody>
+        <tr><td><strong>Essenziale</strong></td><td class="a-capo">Base (il tema di sempre), Personale</td></tr>
+        <tr><td><strong>Steampunk</strong></td><td class="a-capo">Ottone, Cianotipo, Brevetto (fondo chiaro)</td></tr>
+        <tr><td><strong>Fantasy</strong></td><td class="a-capo">Taverna, Pergamena (fondo chiaro), Bosco, Lava</td></tr>
+        <tr><td><strong>Cyberpunk</strong></td><td class="a-capo">Neon, Militech, Afterlife, Manuale (fondo chiaro)</td></tr>
+        <tr><td><strong>Altre ambientazioni</strong></td><td class="a-capo">Roccia, Frontiera</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <ul>
+    <li><strong>Personale</strong>: scegli tu tre colori. <strong>Fondo</strong> è lo sfondo, scuro o chiaro; <strong>Primario</strong> è ciò che suona adesso (brano, sezione, testina); <strong>Secondario</strong> sono le sezioni e gli avvisi. Il resto si ricava da solo. Se un colore non si leggerebbe sul fondo, Bardloop lo ritocca e ti dice quale usa.</li>
+    <li><strong>Decorazioni del tema</strong>: filetti, grane e ornamenti di ogni tema. Se le spegni restano i colori e i caratteri.</li>
+  </ul>
+  <figure class="largo">
+    <img src="immagini/temi.webp" width="1600" height="1511" loading="lazy" alt="La sezione Temi delle Impostazioni: i temi divisi nelle famiglie Essenziale, Steampunk, Fantasy, Cyberpunk e Altre ambientazioni, con Base segnato «in uso» e l'interruttore Decorazioni del tema in fondo.">
+    <figcaption>La sezione Temi, con Base in uso. Ogni riquadro mostra i colori del tema e una riga che lo descrive.</figcaption>
+  </figure>
+
+  <h3>Scorciatoie</h3>
+  <p>La casella in alto cerca per azione o per tasto, per esempio «salva», «Canc» o «rombo». Sul Mac i tasti compaiono come Cmd e Option, su Windows come Ctrl e Alt. Dall'editor della scheda ci arrivi con il pulsante «?» o il tasto <kbd>?</kbd>, già sui gruppi dell'editor.</p>
 </section>
 
 <!-- 9 ------------------------------------------------------------------------------ -->

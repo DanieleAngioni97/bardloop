@@ -253,6 +253,9 @@ def test_login_uses_pkce_and_saves_the_tokens(
     assert url.netloc == "freesound.org" and url.path == "/apiv2/oauth2/authorize/"
     assert query["client_id"] == "client-1" and query["response_type"] == "code"
     assert query["code_challenge_method"] == "S256" and query["state"]
+    # Freesound mostra il codice sulla sua pagina; senza redirect_uri: «Access has been denied»
+    shown_code_page = "https://freesound.org/home/app_permissions/permission_granted/"
+    assert query["redirect_uri"] == shown_code_page
 
     server.on(
         "/apiv2/oauth2/access_token/",
@@ -262,6 +265,7 @@ def test_login_uses_pkce_and_saves_the_tokens(
 
     sent = form(server.last("/apiv2/oauth2/access_token/"))
     assert sent["grant_type"] == "authorization_code" and sent["code"] == "code-1"
+    assert sent["redirect_uri"] == shown_code_page
     challenge = base64.urlsafe_b64encode(hashlib.sha256(sent["code_verifier"].encode()).digest())
     assert challenge.rstrip(b"=").decode() == query["code_challenge"]
     assert fs.status() == {"configurato": True, "collegato": True}
@@ -365,6 +369,21 @@ def test_download_of_a_format_the_engine_cannot_read_takes_the_hq_preview(
         ("../../.hidden/rain.WAV", "wav", "rain.wav"),
         ("", "wav", "Freesound 123.wav"),
         ("x" * 200, "aiff", "x" * 80 + ".aiff"),
+        # names Windows cannot create: forbidden characters, devices, trailing space or dot
+        ("CON?.wav", "wav", "CON_.wav"),
+        ("nul.WAV", "wav", "nul_.wav"),
+        ("com1", "wav", "com1_.wav"),
+        ("LPT9.backup", "wav", "LPT9_.backup.wav"),
+        ("Con .wav", "wav", "Con_.wav"),
+        ("console", "wav", "console.wav"),
+        ("a:b|c.wav", "wav", "a b c.wav"),
+        ('say "hi" <now>*', "wav", "say  hi   now.wav"),
+        ("nome. ", "wav", "nome.wav"),
+        ("nome . . ", "flac", "nome.flac"),
+        ("tab\there\x00\x1f", "wav", "tab here.wav"),
+        ("?*|<>", "wav", "Freesound 123.wav"),
+        ("\x01\x02", "wav", "Freesound 123.wav"),
+        (". .", "wav", "Freesound 123.wav"),
     ],
 )
 def test_download_file_name_is_plain_and_safe(

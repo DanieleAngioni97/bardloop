@@ -42,8 +42,10 @@ Una scheda nuova ha una sola sezione, INTRO, che parte da 0:00, e la fine (END) 
 
 - **Forma d'onda**: il volume del brano nel tempo. Ti aiuta a vedere dove cambia la musica.
 - **Cursore**: un clic sulla forma d'onda lo sposta. **Ascolta dal cursore** fa partire il brano da lì.
-- **Doppio clic**: sposta il cursore; se il brano suona o è in pausa, la musica salta lì.
+- **Play / Pausa**: il pulsante a sinistra della posizione del cursore, oppure Spazio. Ferma e riprende il brano dell'editor; se il lettore sta suonando un altro brano, lo sostituisce con questo.
+- **Doppio clic**: sposta il cursore e fa suonare il brano da lì in Adaptive, con il loop della sezione in cui cade. Se serve, carica il brano e passa ad Adaptive da solo. Suona la scheda salvata, non le modifiche in sospeso.
 - **Zoom**: i pulsanti **Avvicina** e **Allontana**.
+- **Metronomo**: serve solo nell'editor. Si spegne da solo quando chiudi l'editor, cambi pagina o cambi brano.
 
 ### Segnaposti e sezioni
 
@@ -55,6 +57,7 @@ Un **segnaposto** è una linea con un nome sulla forma d'onda: segna dove cominc
 | **Aggiungere** | il pulsante **Nuova sezione al cursore**, oppure il tasto N |
 | **Rinominare** | Invio o doppio clic sul nome; oppure scrivi nella tabella delle sezioni |
 | **Eliminare** | Canc, oppure il cestino nella tabella. Il tratto passa alla sezione precedente. |
+| **Dare i nomi standard** | il pulsante **Nomi standard**: rinomina tutte le sezioni in ordine di inizio, INTRO, A, B, C… La fine resta END. Cmd+Z li riporta indietro. |
 
 La **tabella delle sezioni**, sotto la forma d'onda, ha per ogni sezione:
 
@@ -64,7 +67,7 @@ La **tabella delle sezioni**, sotto la forma d'onda, ha per ogni sezione:
 | Inizio | in secondi e in battute |
 | Pre-sezione | l'interruttore e l'inizio della pre-sezione (vedi [Le regole delle sezioni](#le-regole-delle-sezioni)) |
 | A fine sezione | **si ripete** oppure **prosegue** |
-| Azioni | avanzate, ascolta da dove si entra, elimina |
+| Azioni | analizza la sezione, avanzate, ascolta da dove si entra, elimina |
 
 ### La griglia
 
@@ -73,17 +76,30 @@ La **tabella delle sezioni**, sotto la forma d'onda, ha per ogni sezione:
 - **Frecce della griglia**: spostano tutta la griglia di un movimento (un battito) o di una battuta. Servono per i brani che partono in levare, cioè con qualche nota prima del primo battito forte.
 - **L'uno è qui**: il battito più vicino alla testina (o al cursore, da fermo) diventa il primo della battuta.
 - **×2 e ÷2**: tempo doppio o metà, se l'analisi ha preso il battito alla velocità sbagliata.
-- **Linee di battuta**: nella striscia dei numeri in fondo alla forma d'onda puoi trascinare una battuta; con Alt si sposta solo lei.
+- **Azzera griglia**: tiene solo il primo marcatore e riporta il primo uno a 0 s, per ripartire da capo con Analizza. Cmd+Z la riporta indietro.
+- **Linee di battuta**: nella striscia dei numeri in fondo alla forma d'onda puoi trascinare una battuta, e con lei si spostano le successive; con Alt (Option sul Mac) si sposta solo lei. Lontano dalle linee, trascinando sposti tutta la griglia. Un clic senza trascinare non sposta niente: un tremolio della mano non cambia più il tempo.
 
 ### Marcatori di tempo
 
 Se il tempo cambia a metà brano, servono più **marcatori di tempo**. Ognuno è un rombo sulla striscia delle battute e vale dalla sua battuta fino al marcatore dopo.
 
 - **Scegliere un marcatore**: clic sul rombo. Il pannello «Dalla battuta …» mostra BPM, battiti per battuta e l'interruttore **graduale**: il tempo cresce o cala per gradi fino al marcatore dopo.
-- **Aggiungere**: **+ Marcatore**, sulla battuta del cursore.
-- **Togliere**: **Togli**, oppure doppio clic sul rombo. Il primo marcatore resta sempre.
+- **Aggiungere**: **+ Marcatore**, sulla battuta del cursore. Un marcatore nasce solo da qui: un clic sulla striscia delle battute non ne crea.
+- **Togliere**: scegli il rombo con un clic e premi Canc; oppure **Togli**, Alt+clic o doppio clic sul rombo. Il primo marcatore resta sempre.
 - **Punti da controllare**: dopo l'analisi, dei segnetti sulla forma d'onda indicano dove l'analisi è incerta. I tasti punto (.) e virgola (,) portano il cursore al punto dopo o prima.
-- **Analizzare un tratto**: trascina su un punto vuoto della forma d'onda per selezionare un tratto, poi premi **Analizza questo tratto**. Cambiano solo i marcatori lì. **BPM dal tratto** calcola il tempo se inizio e fine del tratto sono due battiti forti.
+
+### Analizzare solo un tratto
+
+Quando l'analisi sbaglia in un punto, la rifai solo lì: i marcatori cambiano dentro il tratto e restano com'erano fuori.
+
+| Per scegliere il tratto | Fai così |
+|---|---|
+| **A mano** | trascina su un punto vuoto della forma d'onda; con Maiuscolo, senza aggancio alle battute |
+| **Dal cursore a un punto** | Maiuscolo+clic: il tratto va dal cursore al punto cliccato |
+| **Con i numeri** | scrivi inizio e fine del tratto, in secondi, nei campi «Tratto da … a …» |
+| **Una sezione intera** | il pulsante **Analizza la sezione** sulla sua riga della tabella: il tratto va dal suo inizio all'inizio della successiva, e l'analisi parte subito. Serve la griglia accesa. |
+
+Scelto il tratto, premi **Analizza questo tratto**. **BPM dal tratto** calcola il tempo se inizio e fine del tratto sono due battiti forti.
 
 ### Dissolvenze e giro del brano
 
@@ -111,19 +127,27 @@ L'icona resta evidenziata quando la sezione ha una transizione o un giro suoi.
 
 ## Tasti dell'editor
 
-| Tasto | Cosa fa |
+| Tasto o gesto | Cosa fa |
 |---|---|
+| Spazio | play / pausa del brano dell'editor |
+| Doppio clic sull'onda | suona da lì in Adaptive |
+| Alt+freccia sinistra / destra | cursore alla battuta prima / dopo; con Maiuscolo, al battito |
 | N | nuova sezione al cursore |
 | Invio | rinomina la sezione |
-| Canc | elimina la sezione |
+| Canc | elimina la sezione scelta, oppure il marcatore di tempo scelto |
+| Alt+freccia su / giù | sezione prima / dopo |
+| Alt+clic o doppio clic su un rombo | toglie il marcatore di tempo |
+| Maiuscolo+clic sull'onda | tratto dal cursore al punto |
 | Maiuscolo, mentre trascini | sospende l'aggancio alla battuta |
 | Alt, mentre trascini una linea di battuta | sposta solo quella battuta |
 | punto (.) / virgola (,) | punto da controllare dopo / prima |
 | Cmd+S | salva |
 | Cmd+Z / Cmd+Maiuscolo+Z | annulla / ripete |
-| ? | apre e chiude l'elenco delle scorciatoie dell'editor (anche dal pulsante «?») |
+| ? | apre Impostazioni → Scorciatoie, sui gruppi dell'editor (anche dal pulsante «?») |
 
-Su Windows e Linux, al posto di Cmd usa **Ctrl**: Ctrl+S salva, Ctrl+Z annulla, Ctrl+Maiuscolo+Z o Ctrl+Y ripete.
+Su Windows e Linux, al posto di Cmd usa **Ctrl**: Ctrl+S salva, Ctrl+Z annulla, Ctrl+Maiuscolo+Z o Ctrl+Y ripete. Sul Mac Alt è il tasto Option.
+
+Dalle scorciatoie torni all'editor con **Indietro**: le modifiche non salvate sono ancora lì.
 
 ## Le regole delle sezioni
 

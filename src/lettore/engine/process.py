@@ -135,12 +135,16 @@ def _audio_api() -> list[str]:
     return []
 
 
+DEFAULT_AUDIOBUF_MS = 25
+WINDOWS_AUDIOBUF_MS = 80
+
+
 @dataclass(frozen=True)
 class EngineConfig:
     pd_path: Path | None = None
     port: int = 0  # 0: la sceglie il sistema all'avvio
     rate: int = 48000
-    audiobuf_ms: int = 25
+    audiobuf_ms: int | None = None  # None: quello del sistema, vedi `effective_audiobuf_ms`
     no_audio: bool = False
     patch: Path = field(default=DEFAULT_PATCH)
     pid_file: Path | None = None  # se c'è, un Pd rimasto da un'esecuzione precedente si chiude
@@ -154,6 +158,14 @@ class EngineConfig:
             no_audio=environ.get("LETTORE_MOTORE_SENZA_AUDIO", "") == "1",
             pid_file=DEFAULT_PID_FILE,
         )
+
+    def effective_audiobuf_ms(self) -> int:
+        """Il buffer audio di Pd (`-audiobuf`, ms). Su Windows 80 ms, il default di Pd stesso
+        (s_stuff.h: DEFAULTADVANCE): con PortAudio/MME 25 ms vanno in underrun appena la CPU è
+        carica e il buffer ripetuto suona come un ronzio. Altrove 25 ms bastano."""
+        if self.audiobuf_ms is not None:
+            return self.audiobuf_ms
+        return WINDOWS_AUDIOBUF_MS if sys.platform == "win32" else DEFAULT_AUDIOBUF_MS
 
     def resolve_pd(self) -> Path:
         pd = self.pd_path or find_pd()
@@ -182,7 +194,7 @@ class EngineConfig:
             if output is not None:
                 # per numero: per nome (-audioaddoutdev) Pd 0.56 apre il dispositivo sbagliato
                 line += ["-audiooutdev", str(output)]
-        line += ["-r", str(self.rate), "-audiobuf", str(self.audiobuf_ms)]
+        line += ["-r", str(self.rate), "-audiobuf", str(self.effective_audiobuf_ms())]
         line += ["-send", f"motore-porta {port}", str(self.patch)]
         return line
 

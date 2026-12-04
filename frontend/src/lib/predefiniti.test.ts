@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { creaPredefiniti, PREDEFINITI_DI_FABBRICA } from './predefiniti'
+import { creaPredefiniti, PREDEFINITI_DI_FABBRICA, type Predefiniti } from './predefiniti'
 
 const risposta = (corpo: unknown, status = 200) => new Response(JSON.stringify(corpo), { status })
 
@@ -12,6 +12,9 @@ describe('predefiniti', () => {
       soglia_colpo_s: 10,
       volume_soundboard: 1,
       salto_schede_nuove_ms: 1000,
+      tema: 'base',
+      decorazioni: true,
+      colori_personali: { fondo: '#12131f', primario: '#4fe3d6', secondario: '#f2b33d' },
     })
   })
 
@@ -44,5 +47,53 @@ describe('predefiniti', () => {
     const p = creaPredefiniti(vi.fn().mockResolvedValue(risposta({ detail: 'no' }, 422)))
     await expect(p.salva({ ...PREDEFINITI_DI_FABBRICA, musica_sotto_colpi: 2 })).rejects.toThrow()
     expect(p.valori().musica_sotto_colpi).toBe(0.5)
+  })
+
+  describe('modifica', () => {
+    // un server che risponde quando lo decide il test, e che tiene l'ultimo corpo ricevuto
+    const serverLento = () => {
+      const corpi: Predefiniti[] = []
+      const rispondi: (() => void)[] = []
+      const fetch = vi.fn((_url: string, init?: RequestInit) => {
+        const corpo = JSON.parse(String(init?.body)) as Predefiniti
+        corpi.push(corpo)
+        return new Promise<Response>((fine) => rispondi.push(() => fine(risposta(corpo))))
+      })
+      return { fetch, corpi, rispondi }
+    }
+    const lascia = () => new Promise((r) => setTimeout(r, 0))
+
+    it('due cambi ravvicinati: il secondo parte dai valori del primo, non da quelli vecchi', async () => {
+      const { fetch, corpi, rispondi } = serverLento()
+      const p = creaPredefiniti(fetch)
+      const colori = { fondo: '#ffffff', primario: '#111111', secondario: '#222222' }
+
+      const primo = p.modifica({ colori_personali: colori })
+      const secondo = p.modifica({ decorazioni: false })
+      await lascia()
+      expect(fetch).toHaveBeenCalledTimes(1) // il secondo aspetta il primo
+      rispondi[0]()
+      await primo
+      await lascia()
+      rispondi[1]()
+      await secondo
+
+      expect(corpi[1]).toMatchObject({ colori_personali: colori, decorazioni: false })
+      expect(p.valori()).toMatchObject({ colori_personali: colori, decorazioni: false })
+    })
+
+    it('un cambio rifiutato non blocca i successivi', async () => {
+      const fetch = vi
+        .fn()
+        .mockResolvedValueOnce(risposta({ detail: 'no' }, 422))
+        .mockImplementation(async (_u: string, init?: RequestInit) => risposta(JSON.parse(String(init?.body))))
+      const p = creaPredefiniti(fetch)
+
+      await expect(p.modifica({ musica_sotto_colpi: 2 })).rejects.toThrow()
+      await p.modifica({ soglia_colpo_s: 4 })
+
+      expect(p.valori().soglia_colpo_s).toBe(4)
+      expect(p.valori().musica_sotto_colpi).toBe(0.5)
+    })
   })
 })

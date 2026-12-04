@@ -17,7 +17,7 @@ export function StrisciaSoundboard() {
     <div className="striscia-soundboard" role="region" aria-label="Soundboard attiva">
       <button className="striscia-nome" onClick={() => vai({ tipo: 'soundboard', id: tavola.id })} title="Apri la soundboard">
         <span className="segno-griglia" aria-hidden="true" />
-        {tavola.nome}
+        <span className="striscia-titolo">{tavola.nome}</span>
       </button>
       <span className="striscia-accesi" aria-live="polite">
         {sfuma && !qualcosa
@@ -31,6 +31,7 @@ export function StrisciaSoundboard() {
       </span>
       {sb.musicaAbbassata && <span className="striscia-ducking">Musica abbassata</span>}
       <button
+        className="striscia-sfuma"
         onClick={() => sb.fermaTutto()}
         disabled={!qualcosa}
         title="Sfuma tutto in 2 secondi (Esc). Maiuscolo + Esc ferma subito."
@@ -48,7 +49,7 @@ export function StrisciaSoundboard() {
           onChange={(e) => sb.setVolume(Number(e.target.value))}
         />
       </label>
-      <button className="icona" onClick={sb.chiudi} aria-label="Chiudi la soundboard" title="Sfuma e chiudi la soundboard">
+      <button className="icona striscia-chiudi" onClick={sb.chiudi} aria-label="Chiudi la soundboard" title="Sfuma e chiudi la soundboard">
         ×
       </button>
     </div>

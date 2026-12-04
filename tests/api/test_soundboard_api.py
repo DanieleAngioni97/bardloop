@@ -213,6 +213,151 @@ def test_soundboard_file_import_refuses_bad_names(api: Harness, nome: str) -> No
     assert response.status_code == 422
 
 
+def test_soundboard_file_import_refuses_a_backslash_in_the_name(
+    api: Harness, paths: Paths, tmp_path: Path
+) -> None:
+    # su macOS e Linux «\\» non separa le cartelle, ma plain_name poi rifiuterebbe il file
+    source = tmp_path / "porta.wav"
+    write_wav(source, 0.5)
+
+    response = api.client.post(
+        "/api/soundboard/file", params={"nome": "sotto\\Porta.wav"}, content=source.read_bytes()
+    )
+
+    assert response.status_code == 422
+    assert not paths.soundboard_sounds.exists() or not any(paths.soundboard_sounds.iterdir())
+
+
+# nomi che Windows non può creare: device riservati (anche con estensione) e caratteri vietati
+WINDOWS_ONLY_NAMES = [
+    "CON.wav",
+    "nul.wav",
+    "Com1.wav",
+    "LPT9.wav",
+    "aux.tar.wav",
+    "a?b.wav",
+    "a*b.wav",
+    'a"b.wav',
+    "a<b.wav",
+    "a>b.wav",
+    "a|b.wav",
+    "a:b.wav",
+    "a\x01b.wav",
+]
+
+
+@pytest.mark.parametrize("nome", WINDOWS_ONLY_NAMES)
+def test_soundboard_file_import_refuses_names_windows_cannot_write(
+    api: Harness, paths: Paths, tmp_path: Path, nome: str
+) -> None:
+    source = tmp_path / "porta.wav"
+    write_wav(source, 0.5)
+
+    response = api.client.post(
+        "/api/soundboard/file", params={"nome": nome}, content=source.read_bytes()
+    )
+
+    assert response.status_code == 422, response.text
+    assert not paths.soundboard_sounds.exists() or not any(paths.soundboard_sounds.iterdir())
+
+
+# --- immagini dei riquadri ---------------------------------------------------------------
+
+PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
+JPEG = b"\xff\xd8\xff\xe0" + b"\x00" * 64
+WEBP = b"RIFF\x40\x00\x00\x00WEBPVP8 " + b"\x00" * 64
+
+
+def _image(api: Harness, nome: str, data: bytes) -> Any:
+    return api.client.post("/api/soundboard/immagine", params={"nome": nome}, content=data)
+
+
+@pytest.mark.parametrize(
+    ("nome", "data"), [("Cannone.png", PNG), ("Bosco.jpg", JPEG), ("Nebbia.webp", WEBP)]
+)
+def test_soundboard_image_is_copied_next_to_the_sounds(
+    api: Harness, paths: Paths, nome: str, data: bytes
+) -> None:
+    response = _image(api, nome, data)
+
+    assert response.status_code == 200, response.text
+    assert response.json() == {"file": nome}
+    assert (paths.soundboard_sounds / nome).read_bytes() == data
+    served = api.client.get(f"/api/soundboard/file/{nome}")
+    assert served.status_code == 200
+    assert served.headers["content-type"].startswith("image/")
+
+
+def test_soundboard_image_never_overwrites(api: Harness, paths: Paths) -> None:
+    assert _image(api, "Cannone.png", PNG).json() == {"file": "Cannone.png"}
+
+    assert _image(api, "Cannone.png", PNG).json() == {"file": "Cannone 2.png"}
+    assert (paths.soundboard_sounds / "Cannone 2.png").exists()
+
+
+@pytest.mark.parametrize(
+    ("nome", "data"),
+    [
+        ("logo.svg", b"<svg xmlns='http://www.w3.org/2000/svg'><script/></svg>"),
+        ("anim.gif", b"GIF89a" + b"\x00" * 16),
+        ("../fuori.png", PNG),
+        (".nascosta.png", PNG),
+        ("sotto\\Cannone.png", PNG),
+        ("finta.png", b"<svg xmlns='http://www.w3.org/2000/svg'></svg>"),
+        ("vuota.png", b""),
+    ],
+)
+def test_soundboard_image_refuses_what_is_not_a_png_jpg_or_webp(
+    api: Harness, paths: Paths, nome: str, data: bytes
+) -> None:
+    response = _image(api, nome, data)
+
+    assert response.status_code == 422, response.text
+    assert not paths.soundboard_sounds.exists() or not any(paths.soundboard_sounds.iterdir())
+
+
+@pytest.mark.parametrize("nome", [n.replace(".wav", ".png") for n in WINDOWS_ONLY_NAMES])
+def test_soundboard_image_refuses_names_windows_cannot_write(
+    api: Harness, paths: Paths, nome: str
+) -> None:
+    response = _image(api, nome, PNG)
+
+    assert response.status_code == 422, response.text
+    assert not paths.soundboard_sounds.exists() or not any(paths.soundboard_sounds.iterdir())
+
+
+def test_soundboard_image_takes_the_extension_of_its_content(api: Harness, paths: Paths) -> None:
+    # una foto JPEG salvata come .png: si tiene, con l'estensione giusta
+    response = _image(api, "Scambiata.png", JPEG)
+
+    assert response.json() == {"file": "Scambiata.jpg"}
+    assert (paths.soundboard_sounds / "Scambiata.jpg").read_bytes() == JPEG
+
+
+def test_soundboard_image_over_2_mb_is_refused(api: Harness, paths: Paths) -> None:
+    response = _image(api, "Enorme.png", PNG + b"\x00" * (2 * 1024 * 1024))
+
+    assert response.status_code == 413
+    assert not (paths.soundboard_sounds / "Enorme.png").exists()
+
+
+def test_soundboard_saves_the_look_of_a_sound(api: Harness, paths: Paths) -> None:
+    _sounds_dir(paths, "Sparo 1.wav")
+    look = {"icona": "cannon", "colore": "rosso", "immagine": "Cannone.png"}
+
+    board = _create(api, [_sound("sparo", "Sparo 1.wav", **look)])
+
+    saved = api.client.get(f"/api/soundboard/{board['id']}").json()
+    assert {k: saved["suoni"][0][k] for k in look} == look
+
+
+def test_soundboard_refuses_a_color_outside_the_palette(api: Harness) -> None:
+    board = api.client.post("/api/soundboard", json={"nome": "Taverna"}).json()
+    board["suoni"] = [_sound("sparo", "Sparo 1.wav", colore="#ff0000")]
+
+    assert api.client.put(f"/api/soundboard/{board['id']}", json=board).status_code == 422
+
+
 def test_soundboard_examples_are_seeded_on_start(paths: Paths, tmp_path: Path) -> None:
     _sounds_dir(paths, "Sparo 1.wav")
     for api in make_harness(paths, tmp_path):

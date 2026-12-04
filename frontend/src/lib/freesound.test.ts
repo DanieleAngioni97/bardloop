@@ -163,6 +163,8 @@ describe('conAvanzamento', () => {
   })
 
   it('uno scaricamento fallito azzera l\'avanzamento e passa l\'errore', async () => {
+    // timer finti: il ciclo di lettura parte comunque e non deve restare un timer vero dopo il test
+    vi.useFakeTimers()
     const visti: (Avanzamento | null)[] = []
     const scarica = async (_id: number): Promise<Variante> => {
       throw new Error('Freesound ha risposto 500')

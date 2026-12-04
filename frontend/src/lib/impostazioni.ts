@@ -5,6 +5,7 @@ export const SEZIONI_IMPOSTAZIONI = [
   { id: 'imp-ascolto', nome: 'Ascolto' },
   { id: 'imp-libreria', nome: 'Libreria' },
   { id: 'imp-soundboard', nome: 'Soundboard' },
+  { id: 'imp-temi', nome: 'Temi' },
   { id: 'imp-scorciatoie', nome: 'Scorciatoie' },
   { id: 'imp-avanzate', nome: 'Avanzate' },
 ] as const

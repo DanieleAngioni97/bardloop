@@ -24,9 +24,12 @@ const IN_FONDO: Voce[] = [
 
 type Props = { pagina: Pagina | null; inCoda: number; collegato: boolean; esci: (() => void) | null }
 
-// dentro una soundboard resta evidenziata la voce Soundboard, come un album sotto Album
+// dentro una soundboard resta evidenziata la voce Soundboard, come un album sotto Album;
+// Impostazioni resta evidenziata anche sul gruppo di scorciatoie aperto dall'editor
 const stessa = (a: Pagina | null, b: Pagina) =>
-  JSON.stringify(a) === JSON.stringify(b) || (a?.tipo === 'soundboard' && b.tipo === 'soundboard-tutte')
+  JSON.stringify(a) === JSON.stringify(b) ||
+  (a?.tipo === 'soundboard' && b.tipo === 'soundboard-tutte') ||
+  (a?.tipo === 'impostazioni' && b.tipo === 'impostazioni')
 
 export function Sidebar({ pagina, inCoda, collegato, esci }: Props) {
   const { vai, avviso } = useComandi()

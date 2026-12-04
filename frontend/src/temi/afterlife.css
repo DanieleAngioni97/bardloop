@@ -1,0 +1,176 @@
+/* Afterlife: il bar dei mercenari di Night City, dal tema Obsidian «cyberpunk» di kb-cyberpunk.
+   Sala color vinaccia in penombra; ciò che è acceso adesso brilla come un tubo al neon rosa,
+   ciò che aspetta la battuta ha la luce ambra del bancone.
+   Segno: i titoli sono insegne al neon (nucleo chiaro, alone rosa) sopra un tubo a tre colori
+   rosa, ambra, verde acqua, lo stesso che il tema Obsidian mette sotto i titoli.
+
+   Ruoli: primario (--ciano) = rosa neon #ff7aa8: attivo, adaptive, testina.
+          secondario (--ambra) = ambra #ffb547: sezioni in attesa, avvisi.
+          errore = vermiglio #ff6a45: più giallo e più scuro del rosa, lontano anche dall'ambra.
+          Il verde acqua #5fd4c4 compare solo nel tubo dei titoli, senza significato.
+
+   Contrasti WCAG 2.x (calcolati):
+     testo #f3e6dc   su notte 15,0 · asfalto 13,5 · asfalto-alto 12,1
+     tenue #bba3a3   su notte 7,8 · asfalto 7,0 · asfalto-alto 6,3
+     primario        su notte 7,5 · asfalto-alto 6,1 · ciano-scuro 5,5
+     secondario      su notte 10,5 · asfalto-alto 8,4 · ambra-scuro 6,7
+     errore          su notte 6,5 · asfalto-alto 5,2
+     linea-forte #8c6472 su notte 3,7 · onda #8f7580 su notte 4,4
+     notte su primario (testo dei pulsanti pieni) 7,5
+
+   Carattere: quello del tema Obsidian. Barlow Condensed pesante e maiuscolo per le insegne,
+   Barlow per il corpo. */
+
+@import '@fontsource/barlow-condensed/latin-600.css';
+@import '@fontsource/barlow-condensed/latin-700.css';
+@import '@fontsource/barlow-condensed/latin-800.css';
+@import '@fontsource/barlow/latin-400.css';
+@import '@fontsource/barlow/latin-500.css';
+@import '@fontsource/barlow/latin-600.css';
+@import '@fontsource/barlow/latin-700.css';
+
+[data-tema='afterlife'] {
+  color-scheme: dark;
+
+  --notte: #1c1116;
+  --asfalto: #2a1a21;
+  --asfalto-alto: #36222a;
+  --linea: #4a3039;
+  --linea-forte: #8c6472;
+  --onda: #8f7580;
+  --testo: #f3e6dc;
+  --tenue: #bba3a3;
+  --ciano: #ff7aa8;
+  --ciano-scuro: #4d1f33;
+  --ambra: #ffb547;
+  --ambra-scuro: #4a3317;
+  --errore: #ff6a45;
+  --raggio: 3px;
+
+  --primario: var(--ciano);
+  --secondario: var(--ambra);
+
+  --corpo: 'Barlow', 'Helvetica Neue', system-ui, sans-serif;
+  --insegna: 'Barlow Condensed', 'Arial Narrow', sans-serif;
+
+  /* il terzo neon dell'insegna: solo decorazione, nessun significato */
+  --afterlife-acqua: #5fd4c4;
+}
+
+/* --- carattere: insegne condensate e maiuscole ------------------------------------------- */
+
+[data-tema='afterlife'] :is(.vista-testa h1, .intestazione h1, .imp-sezione h2) {
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+[data-tema='afterlife'] .vista-testa h1 {
+  font-size: 2.15rem;
+  line-height: 1.05;
+}
+
+[data-tema='afterlife'] :is(.sezione .nome, .gruppo-suoni h2, .riquadro-nome, .imp-gruppo h3) {
+  letter-spacing: 0.02em;
+}
+
+/* i pulsanti pieni del colore attivo: testo scuro, come il resto dell'app */
+[data-tema='afterlife'] button.primario {
+  color: var(--notte);
+}
+
+/* l'onda dei loop nei riquadri: nel CSS comune ha i colori del tema di base scritti nel disegno */
+[data-tema='afterlife'] .vita-onda {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 14'%3E%3Cpath d='M0 7q7-6 14 0t14 0' fill='none' stroke='%238c6472' stroke-width='2'/%3E%3C/svg%3E");
+}
+
+[data-tema='afterlife'] .riquadro.acceso .vita-onda {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 14'%3E%3Cpath d='M0 7q7-6 14 0t14 0' fill='none' stroke='%23ff7aa8' stroke-width='2'/%3E%3C/svg%3E");
+}
+
+[data-tema='afterlife'] ::selection {
+  background: color-mix(in srgb, var(--ciano) 38%, transparent);
+}
+
+/* --- decorazioni ------------------------------------------------------------------------- */
+
+/* luce della sala: un riflesso caldo dall'alto a destra, sopra lo spazio libero dei titoli */
+[data-tema='afterlife']:not([data-decorazioni='no']) .contenuto {
+  background:
+    radial-gradient(48rem 20rem at 85% -6rem, rgb(232 67 58 / 0.13), transparent 70%) no-repeat,
+    var(--notte);
+}
+
+/* insegna: nucleo chiaro e alone rosa, come un tubo al neon fotografato di notte */
+[data-tema='afterlife']:not([data-decorazioni='no'])
+  :is(.vista-testa h1, .intestazione h1) {
+  text-shadow:
+    0 0 0.25em color-mix(in srgb, var(--ciano) 75%, transparent),
+    0 0 0.9em color-mix(in srgb, var(--ciano) 35%, transparent);
+}
+
+/* il tubo a tre colori sotto il titolo di ogni pagina */
+[data-tema='afterlife']:not([data-decorazioni='no']) .vista-testa::after {
+  content: '';
+  flex: 1 0 100%;
+  order: 99;
+  height: 3px;
+  margin-top: -0.25rem;
+  border-radius: 2px;
+  background: linear-gradient(
+    90deg,
+    var(--ciano),
+    var(--ambra) 45%,
+    var(--afterlife-acqua) 80%,
+    transparent
+  );
+  box-shadow: 0 0 10px color-mix(in srgb, var(--ciano) 45%, transparent);
+}
+
+/* voce attiva della barra laterale: un tubo verticale acceso */
+[data-tema='afterlife']:not([data-decorazioni='no']) .voce.attiva {
+  box-shadow: inset 14px 0 12px -12px color-mix(in srgb, var(--ciano) 75%, transparent);
+}
+
+/* la testina del lettore è un filo di neon */
+[data-tema='afterlife']:not([data-decorazioni='no']) .testina {
+  box-shadow: 0 0 6px var(--ciano);
+}
+
+/* accensione della sezione che parte: il tubo sfarfalla una volta, così il salto si vede
+   anche con la coda dell'occhio. Solo opacità di un alone interno, mai sotto il nome. */
+[data-tema='afterlife']:not([data-decorazioni='no']) .sezione.corrente::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  box-shadow: inset 0 0 14px color-mix(in srgb, var(--ciano) 55%, transparent);
+  opacity: 0.6;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-tema='afterlife']:not([data-decorazioni='no']) .sezione.corrente::after {
+    animation: afterlife-accensione 420ms linear;
+  }
+}
+
+@keyframes afterlife-accensione {
+  0% {
+    opacity: 0;
+  }
+  18% {
+    opacity: 1;
+  }
+  30% {
+    opacity: 0.15;
+  }
+  46% {
+    opacity: 1;
+  }
+  58% {
+    opacity: 0.35;
+  }
+  100% {
+    opacity: 0.6;
+  }
+}

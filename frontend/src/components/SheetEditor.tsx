@@ -1,13 +1,19 @@
 import { Fragment, useCallback, useEffect, useMemo, useImperativeHandle, useRef, useState, type Ref } from 'react'
 import { api, type Sospetto, type StatoLettore } from '../api'
-import { fraseAiuto, SCORCIATOIE_EDITOR, zonaAiuto, type ZonaAiuto } from '../lib/aiuto'
+import { fraseAiuto, zonaAiuto, type ZonaAiuto } from '../lib/aiuto'
+import { sistemaDa } from '../lib/scorciatoie'
 import { annulla, corrente, fai, inizia, ripeti, vaiA as tornaA, type Cronologia } from '../lib/cronologia'
+import { tastoSceglieMarcatore } from '../lib/gesti-battuta'
 import { comandoEditor, staScrivendo } from '../lib/shortcuts'
 import {
   aggancia,
   aggiungiSezione,
   battuteNelTratto,
+  bersaglioCanc,
   cambiaFine,
+  conConfineTratto,
+  confiniSezione,
+  conGrigliaAzzerata,
   conGrigliaProposta,
   conSospettiDelTratto,
   conSalto,
@@ -15,6 +21,8 @@ import {
   derivaSezioni,
   eliminaSezione,
   errori,
+  ETICHETTA_AZZERA_GRIGLIA,
+  etichettaTolto,
   GRIGLIA_INIZIALE,
   grigliaPerIlClic,
   impostaDissolvenzaSezione,
@@ -22,15 +30,19 @@ import {
   impostaGiroSezione,
   impostaPre,
   leggiIntero,
+  senzaMarcatore,
   transizioneSezione,
   passoCursore,
+  playEditor,
   rinomina,
-  saltaAlDoppioClic,
   selezioneVicina,
   sezioneCheSuona,
   sospettoVicino,
   saltoNetto,
   spostaSegnaposto,
+  suonaDaPunto,
+  TRATTO_MINIMO_S,
+  trattoTra,
   type Scheda,
 } from '../lib/editor'
 import {
@@ -47,7 +59,6 @@ import {
   spostaBattuta,
   spostaDiBattiti,
   spostaGriglia,
-  togliMarcatore,
   unoQui,
   type Griglia,
 } from '../lib/tempo'
@@ -70,12 +81,17 @@ import {
   IconaFine,
   IconaNetto,
   IconaNuovaSezione,
+  IconaPausa,
   IconaProsegue,
   IconaRipete,
   IconaSalto,
 } from './Icone'
+import { CampoNumero } from './CampoNumero'
 import { Metronomo } from './Metronomo'
+import { clicSeEditorNonAttivo, clicUscendoDallEditor } from '../lib/clic-editor'
+import { rinominaStandard } from '../lib/nomi-sezioni'
 import { Onda } from './Onda'
+import { RigaAiuto } from './RigaAiuto'
 import { Waveform } from './Waveform'
 
 const ANALISI = 'Analizzo il brano (qualche secondo)'
@@ -89,6 +105,10 @@ type Props = {
   avviso: (testo: string) => void
   onSporco: (sporco: boolean) => void
   onChiudi: () => void
+  /** Apre le scorciatoie in Impostazioni; l'editor resta in memoria, con le modifiche non salvate */
+  onScorciatoie: () => void
+  /** Falso mentre l'editor è nascosto (si guardano le scorciatoie): i suoi tasti stanno fermi */
+  attivo: boolean
   /** I tasti dell'editor, letti dall'App prima delle scorciatoie del lettore */
   tasti: Ref<TastiEditor>
   /** Il salvataggio, per chi deve salvare la scheda prima di riavviare l'app; vero se non c'è più niente da salvare */
@@ -104,7 +124,18 @@ const CODA_MINIMA_S = 0.1
 
 const secondi = (t: number) => t.toFixed(3)
 
-export function SheetEditor({ branoId, stato, azione, avviso, onSporco, onChiudi, tasti, salvataggio }: Props) {
+export function SheetEditor({
+  branoId,
+  stato,
+  azione,
+  avviso,
+  onSporco,
+  onChiudi,
+  onScorciatoie,
+  attivo,
+  tasti,
+  salvataggio,
+}: Props) {
   const [originale, setOriginale] = useState<Scheda | null>(null)
   const [nuova, setNuova] = useState(false)
   // ogni modifica della bozza passa dalla cronologia: annulla, ripeti e registro (Q11, Q22)
@@ -138,7 +169,7 @@ export function SheetEditor({ branoId, stato, azione, avviso, onSporco, onChiudi
   const [rinominando, setRinominando] = useState<number | null>(null)
   const [zona, setZona] = useState<ZonaAiuto | null>(null)
   // pannelli chiusi di default: l'editor resta pulito (Q22)
-  const [pannello, setPannello] = useState<'aiuto' | 'registro' | null>(null)
+  const [pannello, setPannello] = useState<'registro' | null>(null)
   const daAscoltare = useRef<number | null>(null)
   const [lavoro, setLavoro] = useState<string | null>(null)
   // la dissolvenza del salto prima di passare a «netto»: tornando indietro riprende quella
@@ -211,11 +242,27 @@ export function SheetEditor({ branoId, stato, azione, avviso, onSporco, onChiudi
     [avviso],
   )
 
+  const scegliMarcatore = useCallback((n: number | null) => {
+    setMarcatoreScelto(n)
+    if (n !== null) setSelezionata(null)
+  }, [])
+  // un marcatore che non c'è o è il primo lascia la bozza com'è: niente voce nel registro
+  const togliMarcatoreN = useCallback(
+    (n: number) => {
+      modifica((b) => senzaMarcatore(b, n), etichettaTolto(n))
+      setMarcatoreScelto(null)
+    },
+    [modifica],
+  )
+
   // App chiama questa funzione prima delle scorciatoie del lettore: un tasto preso qui non va oltre
   useImperativeHandle(
     tasti,
     () => (e: KeyboardEvent) => {
+      if (!attivo) return false
       const bersaglio = e.target as HTMLElement
+      // su un rombo a fuoco Invio e Spazio lo scelgono (ci pensa il rombo): non suonano né rinominano
+      if (tastoSceglieMarcatore(e.key) && bersaglio.closest?.('[data-rombo]')) return true
       const comando = comandoEditor({
         key: e.key,
         scrivendo: staScrivendo({
@@ -232,8 +279,12 @@ export function SheetEditor({ branoId, stato, azione, avviso, onSporco, onChiudi
       if (comando === 'annulla') setCronologia((c) => (c ? annulla(c) : c))
       else if (comando === 'ripeti') setCronologia((c) => (c ? ripeti(c) : c))
       else if (comando === 'salva') void salva()
-      else if (comando === 'aiuto') setPannello((p) => (p === 'aiuto' ? null : 'aiuto'))
-      else if (!bozza) return false
+      else if (comando === 'aiuto') onScorciatoie()
+      else if (comando === 'play-pausa') {
+        // lo stesso del pulsante: sul brano dell'editor come lo Spazio del lettore, su un altro lo carica
+        const { chiamata } = playEditor(stato, branoId)
+        if (chiamata) azione(chiamata.azione, chiamata.corpo)
+      } else if (!bozza) return false
       else if (comando === 'nuova-sezione') {
         const nuova = aggiungiSezione(bozza, cursore)
         if (nuova === bozza) avviso('Qui non può iniziare una sezione: sposta il cursore')
@@ -242,6 +293,11 @@ export function SheetEditor({ branoId, stato, azione, avviso, onSporco, onChiudi
           setSelezionata(nuova.sezioni.findIndex((s) => s.inizio_s === cursore))
         }
       } else if (comando === 'elimina-sezione') {
+        // scegliere un marcatore deseleziona la sezione, e viceversa: Canc ha un solo bersaglio
+        if (selezionata === null && bersaglioCanc(bozza.griglia, marcatoreScelto, selezionata) === 'marcatore' && marcatoreScelto !== null) {
+          togliMarcatoreN(marcatoreScelto)
+          return true
+        }
         if (typeof selezionata !== 'number' || bozza.sezioni.length <= 1) return false
         modifica((b) => eliminaSezione(b, selezionata), `Eliminata ${bozza.sezioni[selezionata].nome}`)
         setSelezionata(Math.max(0, selezionata - 1))
@@ -267,7 +323,7 @@ export function SheetEditor({ branoId, stato, azione, avviso, onSporco, onChiudi
       }
       return true
     },
-    [salva, bozza, cursore, selezionata, modifica, avviso, sospetti, vaiAlSospetto],
+    [attivo, onScorciatoie, salva, bozza, cursore, selezionata, marcatoreScelto, togliMarcatoreN, modifica, avviso, sospetti, vaiAlSospetto, stato, branoId, azione],
   )
 
   // il clic segue la griglia della bozza mentre la si corregge; chiudendo torna quella salvata
@@ -290,6 +346,23 @@ export function SheetEditor({ branoId, stato, azione, avviso, onSporco, onChiudi
         .catch((e: Error) => avviso(e.message))
     },
     [branoId, avviso],
+  )
+  // il metronomo serve solo qui: chiudendo l'editor, cambiando schermata o brano, o nascondendolo per
+  // le scorciatoie (resta montato), si spegne anche nel motore
+  const clicAdesso = useRef(stato.clic)
+  useEffect(() => {
+    clicAdesso.current = stato.clic
+  }, [stato.clic])
+  useEffect(() => {
+    const corpo = clicSeEditorNonAttivo(attivo, clicAdesso.current)
+    if (corpo) api.azione('clic', corpo).catch((e: Error) => avviso(e.message))
+  }, [attivo, avviso])
+  useEffect(
+    () => () => {
+      const corpo = clicUscendoDallEditor(clicAdesso.current)
+      if (corpo) api.azione('clic', corpo).catch((e: Error) => avviso(e.message))
+    },
+    [avviso],
   )
 
   // R5.4: il lettore va sul brano, poi alla posizione da ascoltare
@@ -339,16 +412,16 @@ export function SheetEditor({ branoId, stato, azione, avviso, onSporco, onChiudi
     }
   }
 
-  const doppioClic = async (t: number, libero: boolean) => {
+  // doppio clic sull'onda: il cursore va lì e il brano suona da lì in adaptive, da fermo, in pausa,
+  // in caricamento o con un altro brano nel lettore; l'aggancio è quello dei clic
+  const doppioClic = (t: number, libero: boolean) => {
     const punto = aggancia(t, g, agganciaAttivo && !libero)
     setCursore(punto)
-    if (!saltaAlDoppioClic(stato, branoId)) return
-    try {
-      await api.azione('posizione', { secondi: punto })
-    } catch (e) {
-      avviso((e as Error).message)
-    }
+    const { azione: nome, corpo } = suonaDaPunto(branoId, punto)
+    azione(nome, corpo)
   }
+
+  const play = playEditor(stato, branoId)
 
   const analizza = async () => {
     setLavoro(ANALISI)
@@ -375,15 +448,15 @@ export function SheetEditor({ branoId, stato, azione, avviso, onSporco, onChiudi
   const pre = (i: number, t: number, libero: boolean) =>
     modifica((b) => impostaPre(b, i, aggancia(t, b.griglia, agganciaAttivo && !libero)), `Pre-sezione di ${nomeDi(i)}`, gesto('pre'))
   const setGriglia = (griglia: Griglia, etichetta: string, gestoGriglia: string | null = null) =>
-    modifica((b) => ({ ...b, griglia }), etichetta, gestoGriglia)
+    modifica((b) => (b.griglia === griglia ? b : { ...b, griglia }), etichetta, gestoGriglia)
   const nomeTratto = (t: { da: number; a: number }) => `${formatMinutiSecondi(t.da)}–${formatMinutiSecondi(t.a)}`
-  const analizzaTratto = async (t: { da: number; a: number }) => {
+  const analizzaTratto = async (t: { da: number; a: number }, etichetta = `Analisi del tratto ${nomeTratto(t)}`) => {
     if (!bozza?.griglia) return
     setLavoro(ANALISI_TRATTO)
     try {
       const richiestaTratto = { griglia: bozza.griglia, da_s: t.da, a_s: t.a, sezioni: bozza.sezioni }
       const { scheda: analisi, sospetti: trovati } = await api.analizza(branoId, richiestaTratto)
-      if (analisi.griglia) setGriglia(analisi.griglia, `Analisi del tratto ${nomeTratto(t)}`)
+      if (analisi.griglia) setGriglia(analisi.griglia, etichetta)
       setSospetti((vecchi) => conSospettiDelTratto(vecchi, trovati, t.da, t.a))
       setGrigliaProposta(true)
     } catch (e) {
@@ -393,6 +466,17 @@ export function SheetEditor({ branoId, stato, azione, avviso, onSporco, onChiudi
     }
   }
 
+  // «Analizza la sezione»: il tratto è esattamente tra i suoi confini, senza aggancio
+  const analizzaSezione = (i: number) => {
+    const confini = confiniSezione(bozza, i)
+    setTratto(confini)
+    setBattuteTratto(null)
+    void analizzaTratto(confini, `Analisi della sezione ${nomeDi(i)}`)
+  }
+  const cambiaEstremoTratto = (estremo: 'da' | 'a', valore: number) => {
+    setTratto((t) => t && conConfineTratto(t, estremo, valore, bozza.durata_s))
+    setBattuteTratto(null)
+  }
   const cambiaPrimoUno = (valore: number) => {
     modifica((b) => ({ ...b, griglia: { ...(b.griglia ?? GRIGLIA_INIZIALE), prima_battuta_s: valore } }), 'Primo uno', gesto('prima_battuta_s'))
     setGrigliaProposta(false)
@@ -517,10 +601,9 @@ export function SheetEditor({ branoId, stato, azione, avviso, onSporco, onChiudi
         </button>
         <button
           className="icona aiuto"
-          aria-pressed={pannello === 'aiuto'}
-          aria-label="Scorciatoie dell'editor"
-          title="Scorciatoie dell'editor (?)"
-          onClick={() => setPannello(pannello === 'aiuto' ? null : 'aiuto')}
+          aria-label="Scorciatoie"
+          title="Tutte le scorciatoie, in Impostazioni (?)"
+          onClick={onScorciatoie}
         >
           ?
         </button>
@@ -542,20 +625,6 @@ export function SheetEditor({ branoId, stato, azione, avviso, onSporco, onChiudi
                 </li>
               ))}
             </ol>
-          </div>
-        )}
-        {pannello === 'aiuto' && (
-          <div className="pannello-editor" role="dialog" aria-label="Scorciatoie dell'editor">
-            <table className="scorciatoie-editor">
-              <tbody>
-                {SCORCIATOIE_EDITOR.map((v) => (
-                  <tr key={`${v.comando}-${v.descrizione}`}>
-                    <th scope="row">{v.comando}</th>
-                    <td>{v.descrizione}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
           </div>
         )}
       </header>
@@ -648,6 +717,17 @@ export function SheetEditor({ branoId, stato, azione, avviso, onSporco, onChiudi
                 </button>
               </span>
               <button
+                disabled={lavoro !== null || conGrigliaAzzerata(bozza) === bozza}
+                title="Toglie tutti i marcatori tranne il primo e riporta il primo uno a 0 s: poi puoi rilanciare Analizza. Cmd/Ctrl+Z la riporta indietro"
+                onClick={() => {
+                  modifica(conGrigliaAzzerata, ETICHETTA_AZZERA_GRIGLIA)
+                  setMarcatoreScelto(null)
+                  setGrigliaProposta(false)
+                }}
+              >
+                Azzera griglia
+              </button>
+              <button
                 className="icona"
                 aria-pressed={agganciaAttivo}
                 aria-label="aggancio alle battute"
@@ -699,11 +779,8 @@ export function SheetEditor({ branoId, stato, azione, avviso, onSporco, onChiudi
             </label>
             <button
               disabled={marcatore.battuta === 0}
-              title={marcatore.battuta === 0 ? 'Il primo marcatore resta: dà il tempo dall\'inizio' : 'Toglie il marcatore: continua il tempo di quello prima (anche doppio clic sul rombo)'}
-              onClick={() => {
-                setGriglia(togliMarcatore(g, marcatore.battuta), `Tolto il marcatore della battuta ${marcatore.battuta}`)
-                setMarcatoreScelto(null)
-              }}
+              title={marcatore.battuta === 0 ? 'Il primo marcatore resta: dà il tempo dall\'inizio' : 'Toglie il marcatore scelto (o quello al cursore): continua il tempo di quello prima. Anche Canc, Alt+clic o doppio clic sul rombo'}
+              onClick={() => togliMarcatoreN(marcatore.battuta)}
             >
               Togli
             </button>
@@ -712,7 +789,7 @@ export function SheetEditor({ branoId, stato, azione, avviso, onSporco, onChiudi
               onClick={() => {
                 const n = Math.max(1, battutaIn(g, cursore))
                 setGriglia(aggiungiMarcatore(g, n), `Marcatore sulla battuta ${n}`)
-                setMarcatoreScelto(n)
+                scegliMarcatore(n)
               }}
             >
               + Marcatore
@@ -821,9 +898,10 @@ export function SheetEditor({ branoId, stato, azione, avviso, onSporco, onChiudi
         }}
         onRinomina={(i, nome) => modifica((b) => rinomina(b, i, nome), `Rinominata in ${nome}`, gesto(`nome-${i}`))}
         onFineRinomina={() => setRinominando(null)}
-        onTogliMarcatore={(n) => bozza.griglia && setGriglia(togliMarcatore(bozza.griglia, n), `Tolto il marcatore della battuta ${n}`)}
+        onTogliMarcatore={togliMarcatoreN}
         marcatoreScelto={marcatore?.battuta ?? null}
-        onScegliMarcatore={setMarcatoreScelto}
+        marcatoreSelezionato={selezionata === null ? marcatoreScelto : null}
+        onScegliMarcatore={scegliMarcatore}
         cursore={cursore}
         testina={testina}
         selezionata={selezionata}
@@ -834,6 +912,12 @@ export function SheetEditor({ branoId, stato, azione, avviso, onSporco, onChiudi
           setMarcatoreScelto(null)
         }}
         tratto={tratto}
+        onEstendiTratto={(t) => {
+          setTratto(trattoTra(cursore, t, g, agganciaAttivo))
+          setBattuteTratto(null)
+          // si lavora sul tratto: Canc non deve togliere un marcatore scelto prima
+          setMarcatoreScelto(null)
+        }}
         onTratto={(nuovo, libero) => {
           setTratto(nuovo && { da: aggancia(nuovo.da, g, agganciaAttivo && !libero), a: aggancia(nuovo.a, g, agganciaAttivo && !libero) })
           setBattuteTratto(null)
@@ -847,6 +931,24 @@ export function SheetEditor({ branoId, stato, azione, avviso, onSporco, onChiudi
       />
 
       <div className="cursore-azioni">
+        <button
+          className={`icona play-editor${play.mostra === 'carico' ? ' in-caricamento' : ''}`}
+          onClick={() => play.chiamata && azione(play.chiamata.azione, play.chiamata.corpo)}
+          disabled={play.chiamata === null}
+          aria-label={play.mostra === 'pausa' ? 'Pausa' : play.mostra === 'carico' ? 'Carico il brano' : 'Play'}
+          title={
+            play.mostra === 'pausa'
+              ? 'Pausa (Spazio)'
+              : play.mostra === 'carico'
+                ? 'Carico il brano'
+                : stato.brano?.id === branoId
+                  ? 'Play (Spazio)'
+                  : 'Play (Spazio): carica questo brano nel lettore'
+          }
+          data-aiuto="play"
+        >
+          {play.mostra === 'carico' ? <Onda etichetta="Carico il brano" /> : play.mostra === 'pausa' ? <IconaPausa /> : <IconaAscolta />}
+        </button>
         <span className="lettura-cursore" aria-label="Cursore">
           <span className="tempo">{formatMinutiSecondi(cursore)}</span>
           {g && <span className="artista">battuta {formatBattute(cursore, g)}</span>}
@@ -862,9 +964,35 @@ export function SheetEditor({ branoId, stato, azione, avviso, onSporco, onChiudi
         >
           <IconaNuovaSezione />
         </button>
+        <button
+          disabled={rinominaStandard(bozza) === bozza}
+          onClick={() => modifica(rinominaStandard, 'Sezioni rinominate INTRO, A, B…')}
+          title="Rinomina tutte le sezioni in ordine di inizio: INTRO, A, B, C… (Cmd/Ctrl+Z la riporta indietro)"
+        >
+          Nomi standard
+        </button>
         {tratto && (
           <span className="tratto-azioni" role="group" aria-label="Tratto selezionato" data-aiuto="tratto">
-            <span className="artista">Tratto {nomeTratto(tratto)}</span>
+            <span className="artista">Tratto da</span>
+            <CampoNumero
+              valore={Math.round(tratto.da * 1000) / 1000}
+              min={0}
+              max={Math.max(0, tratto.a - TRATTO_MINIMO_S)}
+              step={0.001}
+              unita="s"
+              etichetta="inizio del tratto (s)"
+              onSalva={(n) => cambiaEstremoTratto('da', n)}
+            />
+            <span className="artista">a</span>
+            <CampoNumero
+              valore={Math.round(tratto.a * 1000) / 1000}
+              min={tratto.da + TRATTO_MINIMO_S}
+              max={bozza.durata_s}
+              step={0.001}
+              unita="s"
+              etichetta="fine del tratto (s)"
+              onSalva={(n) => cambiaEstremoTratto('a', n)}
+            />
             <button disabled={!g || lavoro !== null} onClick={() => analizzaTratto(tratto)} title="L'analisi propone i marcatori solo qui; le battute fuori restano dove sono">
               Analizza questo tratto
             </button>
@@ -898,272 +1026,282 @@ export function SheetEditor({ branoId, stato, azione, avviso, onSporco, onChiudi
         )}
       </div>
 
-      <table className="sezioni-editor" data-aiuto="lista">
-        <thead>
-          <tr>
-            <th>Sezione</th>
-            <th>Inizio</th>
-            <th>Pre-sezione</th>
-            <th>A fine sezione</th>
-            <th aria-label="Azioni" />
-          </tr>
-        </thead>
-        <tbody>
-          {bozza.sezioni.map((s, i) => (
-            <Fragment key={i}>
-            <tr className={classiRiga(i)} onClick={() => setSelezionata(i)}>
+      {/* la tabella scorre da sola quando la finestra è stretta, la pagina no */}
+      <div className="sezioni-scorri">
+        <table className="sezioni-editor" data-aiuto="lista">
+          <thead>
+            <tr>
+              <th>Sezione</th>
+              <th>Inizio</th>
+              <th>Pre-sezione</th>
+              <th>A fine sezione</th>
+              <th aria-label="Azioni" />
+            </tr>
+          </thead>
+          <tbody>
+            {bozza.sezioni.map((s, i) => (
+              <Fragment key={i}>
+              <tr className={classiRiga(i)} onClick={() => setSelezionata(i)}>
+                <td>
+                  {suona === i && (
+                    <span className="in-riproduzione" role="img" aria-label="In riproduzione" title="In riproduzione">
+                      <IconaAscolta size={12} />
+                    </span>
+                  )}
+                  <input className="nome" value={s.nome} aria-label="Nome della sezione" onChange={(e) => modifica((b) => rinomina(b, i, e.target.value), `Rinominata in ${e.target.value}`, gesto(`nome-${i}`))} />
+                  {derivate[i].vuota && (
+                    <span className="avviso-vuota" title="La pre-sezione dopo copre tutto il corpo: questa sezione non va in loop">
+                      corpo vuoto
+                    </span>
+                  )}
+                </td>
+                <td>
+                  <span className="campo">
+                    <input
+                      type="number"
+                      step="0.001"
+                      value={secondi(s.inizio_s)}
+                      aria-label={`Inizio di ${s.nome}`}
+                      onChange={(e) => modifica((b) => spostaSegnaposto(b, i, Number(e.target.value)), `Spostato l'inizio di ${s.nome}`, gesto(`inizio-${i}`))}
+                    />
+                    <span>s</span>
+                  </span>
+                  {g && <span className="battuta">batt. {formatBattute(s.inizio_s, g)}</span>}
+                </td>
+                <td>
+                  <span className="pre">
+                    <label className="interruttore" title="Un crescendo prima della sezione, che le appartiene">
+                      <input
+                        type="checkbox"
+                        checked={s.pre_s !== null}
+                        onChange={(e) =>
+                          modifica(
+                            (b) => impostaPre(b, i, e.target.checked ? s.inizio_s - (g ? lunghezzaBattuta(g, s.inizio_s) : 2) : null),
+                            e.target.checked ? `Pre-sezione di ${s.nome}` : `Tolta la pre-sezione di ${s.nome}`,
+                          )
+                        }
+                        aria-label={`Pre-sezione di ${s.nome}`}
+                      />
+                    </label>
+                    {s.pre_s !== null && (
+                      <span className="campo">
+                        <input
+                          type="number"
+                          step="0.001"
+                          value={secondi(s.pre_s)}
+                          aria-label={`Inizio della pre-sezione di ${s.nome}`}
+                          onChange={(e) => modifica((b) => impostaPre(b, i, Number(e.target.value)), `Pre-sezione di ${s.nome}`, gesto(`pre-${i}`))}
+                        />
+                        <span>s</span>
+                      </span>
+                    )}
+                  </span>
+                </td>
+                <td>
+                  <span className="segmenti" role="radiogroup" aria-label={`Che cosa fa ${s.nome} alla fine`}>
+                    {(['loop', 'prosegui'] as const).map((valore) => (
+                      <button
+                        key={valore}
+                        role="radio"
+                        aria-checked={s.a_fine === valore}
+                        onClick={() => modifica((b) => cambiaFine(b, i, valore), `${s.nome} ${valore === 'loop' ? 'si ripete' : 'prosegue'}`)}
+                        title={valore === 'loop' ? 'Si ripete finché non scegli un\'altra sezione' : 'Prosegue nella sezione dopo'}
+                      >
+                        {valore === 'loop' ? <IconaRipete /> : <IconaProsegue />}
+                        {valore === 'loop' ? 'si ripete' : 'prosegue'}
+                      </button>
+                    ))}
+                  </span>
+                </td>
+                <td className="azioni">
+                  <button
+                    className="icona"
+                    disabled={!g || lavoro !== null}
+                    onClick={() => analizzaSezione(i)}
+                    aria-label={`Analizza la sezione ${s.nome}`}
+                    title={g ? 'Analizza la sezione: dal suo inizio all\'inizio della successiva; i marcatori cambiano solo lì' : 'Accendi la griglia per analizzare la sezione'}
+                  >
+                    <IconaAnalizza />
+                  </button>
+                  <button
+                    className={`icona avanzate-apri${s.giro_battute !== undefined || s.dissolvenza_ms !== undefined ? ' con-valori' : ''}`}
+                    onClick={() => apriAvanzate(i)}
+                    aria-expanded={avanzate.has(i)}
+                    aria-controls={`avanzate-${i}`}
+                    aria-label={`Impostazioni avanzate di ${s.nome}`}
+                    title={
+                      s.giro_battute !== undefined || s.dissolvenza_ms !== undefined
+                        ? 'Avanzate: questa sezione ha una transizione o un giro suoi'
+                        : 'Avanzate: transizione e giro di questa sezione'
+                    }
+                  >
+                    <IconaAvanzate />
+                  </button>
+                  <button
+                    className="icona"
+                    onClick={() => ascolta(derivate[i].pre_s)}
+                    aria-label={`Ascolta ${s.nome}`}
+                    title="Ascolta da dove si entra in questa sezione"
+                  >
+                    <IconaAscolta />
+                  </button>
+                  <button
+                    className="icona pericolo"
+                    onClick={() => modifica((b) => eliminaSezione(b, i), `Eliminata ${s.nome}`)}
+                    disabled={bozza.sezioni.length <= 1}
+                    aria-label={`Elimina ${s.nome}`}
+                    title={`Elimina ${s.nome}`}
+                  >
+                    <IconaElimina />
+                  </button>
+                </td>
+              </tr>
+              {avanzate.has(i) && (
+                <tr id={`avanzate-${i}`} className={`avanzate ${classiRiga(i)}`} onClick={() => setSelezionata(i)}>
+                  <td colSpan={5}>
+                    <div className="avanzate-corpo">
+                      <div className="avanzate-gruppo">
+                        <span className="avanzate-nome" title="Come si entra in questa sezione e come gira il suo loop">
+                          Transizione
+                        </span>
+                        <span className="segmenti" role="radiogroup" aria-label={`Transizione di ${s.nome}`}>
+                          {(
+                            [
+                              ['brano', 'come il brano', 'Vale la dissolvenza del brano'],
+                              ['netta', 'netta', 'Cambio netto sulla battuta, senza click'],
+                              ['dissolvenza', 'dissolvenza', 'La sezione entra mentre quella di prima sfuma'],
+                            ] as const
+                          ).map(([tipo, testo, aiuto]) => (
+                            <button
+                              key={tipo}
+                              role="radio"
+                              aria-checked={transizioneSezione(s) === tipo}
+                              title={aiuto}
+                              onClick={() =>
+                                modifica(
+                                  (b) =>
+                                    impostaDissolvenzaSezione(
+                                      b,
+                                      i,
+                                      tipo === 'brano' ? null : tipo === 'netta' ? 0 : dissolvenzaDiPartenza(b),
+                                    ),
+                                  `Transizione di ${s.nome}: ${testo}`,
+                                )
+                              }
+                            >
+                              {testo}
+                            </button>
+                          ))}
+                        </span>
+                        {s.dissolvenza_ms === undefined ? (
+                          <span className="artista">
+                            {saltoNetto(bozza.dissolvenze_ms.salto) ? 'netta' : `${bozza.dissolvenze_ms.salto} ms`}
+                          </span>
+                        ) : (
+                          s.dissolvenza_ms > 0 && (
+                            <label className="campo" title="Durata della dissolvenza di questa sezione">
+                              <input
+                                type="number"
+                                min="1"
+                                step="1"
+                                value={s.dissolvenza_ms}
+                                aria-label={`Dissolvenza di ${s.nome} (ms)`}
+                                onChange={(e) => {
+                                  const ms = leggiIntero(e.target.value, 1)
+                                  if (ms !== null)
+                                    modifica((b) => impostaDissolvenzaSezione(b, i, ms), `Dissolvenza di ${s.nome}`, gesto(`diss-${i}`))
+                                }}
+                              />
+                              <span>ms</span>
+                            </label>
+                          )
+                        )}
+                      </div>
+                      <div className="avanzate-gruppo">
+                        <span className="avanzate-nome" title="I cambi aspettano ogni N battute, contate dall'inizio di questa sezione">
+                          Giro
+                        </span>
+                        <span className="segmenti" role="radiogroup" aria-label={`Giro di ${s.nome}`}>
+                          <button
+                            role="radio"
+                            aria-checked={s.giro_battute === undefined}
+                            title="Vale il giro del brano"
+                            onClick={() => modifica((b) => impostaGiroSezione(b, i, null), `Giro di ${s.nome}: come il brano`)}
+                          >
+                            come il brano
+                          </button>
+                          <button
+                            role="radio"
+                            aria-checked={s.giro_battute !== undefined}
+                            title="Un giro solo per questa sezione"
+                            onClick={() =>
+                              s.giro_battute === undefined &&
+                              modifica((b) => impostaGiroSezione(b, i, b.giro_battute ?? 1), `Giro proprio di ${s.nome}`)
+                            }
+                          >
+                            ogni N battute
+                          </button>
+                        </span>
+                        {s.giro_battute === undefined ? (
+                          <span className="artista">{giroBrano === 1 ? '1 battuta' : `${giroBrano} battute`}</span>
+                        ) : (
+                          <label className="campo stretto" title="I cambi aspettano ogni N battute, contate dall'inizio della sezione">
+                            <input
+                              type="number"
+                              min="1"
+                              step="1"
+                              value={s.giro_battute}
+                              aria-label={`Giro di ${s.nome} (battute)`}
+                              onChange={(e) => {
+                                const n = leggiIntero(e.target.value, 1)
+                                if (n !== null) modifica((b) => impostaGiroSezione(b, i, n), `Giro di ${s.nome}`, gesto(`giro-${i}`))
+                              }}
+                            />
+                            <span>{s.giro_battute === 1 ? 'battuta' : 'battute'}</span>
+                          </label>
+                        )}
+                      </div>
+                    </div>
+                  </td>
+                </tr>
+              )}
+              </Fragment>
+            ))}
+            <tr className={`fine ${classiRiga('fine')}`} onClick={() => setSelezionata('fine')}>
               <td>
-                {suona === i && (
-                  <span className="in-riproduzione" role="img" aria-label="In riproduzione" title="In riproduzione">
-                    <IconaAscolta size={12} />
-                  </span>
-                )}
-                <input className="nome" value={s.nome} aria-label="Nome della sezione" onChange={(e) => modifica((b) => rinomina(b, i, e.target.value), `Rinominata in ${e.target.value}`, gesto(`nome-${i}`))} />
-                {derivate[i].vuota && (
-                  <span className="avviso-vuota" title="La pre-sezione dopo copre tutto il corpo: questa sezione non va in loop">
-                    corpo vuoto
-                  </span>
-                )}
+                <span className="nome-fine">
+                  <IconaFine /> END
+                </span>
               </td>
               <td>
                 <span className="campo">
                   <input
                     type="number"
                     step="0.001"
-                    value={secondi(s.inizio_s)}
-                    aria-label={`Inizio di ${s.nome}`}
-                    onChange={(e) => modifica((b) => spostaSegnaposto(b, i, Number(e.target.value)), `Spostato l'inizio di ${s.nome}`, gesto(`inizio-${i}`))}
+                    value={secondi(bozza.fine_s)}
+                    aria-label="Fine (END)"
+                    onChange={(e) => modifica((b) => spostaSegnaposto(b, 'fine', Number(e.target.value)), 'Spostata la fine', gesto('fine'))}
                   />
                   <span>s</span>
                 </span>
-                {g && <span className="battuta">batt. {formatBattute(s.inizio_s, g)}</span>}
               </td>
-              <td>
-                <span className="pre">
-                  <label className="interruttore" title="Un crescendo prima della sezione, che le appartiene">
-                    <input
-                      type="checkbox"
-                      checked={s.pre_s !== null}
-                      onChange={(e) =>
-                        modifica(
-                          (b) => impostaPre(b, i, e.target.checked ? s.inizio_s - (g ? lunghezzaBattuta(g, s.inizio_s) : 2) : null),
-                          e.target.checked ? `Pre-sezione di ${s.nome}` : `Tolta la pre-sezione di ${s.nome}`,
-                        )
-                      }
-                      aria-label={`Pre-sezione di ${s.nome}`}
-                    />
-                  </label>
-                  {s.pre_s !== null && (
-                    <span className="campo">
-                      <input
-                        type="number"
-                        step="0.001"
-                        value={secondi(s.pre_s)}
-                        aria-label={`Inizio della pre-sezione di ${s.nome}`}
-                        onChange={(e) => modifica((b) => impostaPre(b, i, Number(e.target.value)), `Pre-sezione di ${s.nome}`, gesto(`pre-${i}`))}
-                      />
-                      <span>s</span>
-                    </span>
-                  )}
-                </span>
-              </td>
-              <td>
-                <span className="segmenti" role="radiogroup" aria-label={`Che cosa fa ${s.nome} alla fine`}>
-                  {(['loop', 'prosegui'] as const).map((valore) => (
-                    <button
-                      key={valore}
-                      role="radio"
-                      aria-checked={s.a_fine === valore}
-                      onClick={() => modifica((b) => cambiaFine(b, i, valore), `${s.nome} ${valore === 'loop' ? 'si ripete' : 'prosegue'}`)}
-                      title={valore === 'loop' ? 'Si ripete finché non scegli un\'altra sezione' : 'Prosegue nella sezione dopo'}
-                    >
-                      {valore === 'loop' ? <IconaRipete /> : <IconaProsegue />}
-                      {valore === 'loop' ? 'si ripete' : 'prosegue'}
-                    </button>
-                  ))}
-                </span>
+              <td colSpan={2} className="artista">
+                {coda
+                  ? `La coda fino a ${formatMinutiSecondi(bozza.durata_s)} è la sezione END: suona e chiude il brano.`
+                  : 'Fine del brano. Spostala prima per fare della coda una sezione.'}
               </td>
               <td className="azioni">
-                <button
-                  className={`icona avanzate-apri${s.giro_battute !== undefined || s.dissolvenza_ms !== undefined ? ' con-valori' : ''}`}
-                  onClick={() => apriAvanzate(i)}
-                  aria-expanded={avanzate.has(i)}
-                  aria-controls={`avanzate-${i}`}
-                  aria-label={`Impostazioni avanzate di ${s.nome}`}
-                  title={
-                    s.giro_battute !== undefined || s.dissolvenza_ms !== undefined
-                      ? 'Avanzate: questa sezione ha una transizione o un giro suoi'
-                      : 'Avanzate: transizione e giro di questa sezione'
-                  }
-                >
-                  <IconaAvanzate />
-                </button>
-                <button
-                  className="icona"
-                  onClick={() => ascolta(derivate[i].pre_s)}
-                  aria-label={`Ascolta ${s.nome}`}
-                  title="Ascolta da dove si entra in questa sezione"
-                >
-                  <IconaAscolta />
-                </button>
-                <button
-                  className="icona pericolo"
-                  onClick={() => modifica((b) => eliminaSezione(b, i), `Eliminata ${s.nome}`)}
-                  disabled={bozza.sezioni.length <= 1}
-                  aria-label={`Elimina ${s.nome}`}
-                  title={`Elimina ${s.nome}`}
-                >
-                  <IconaElimina />
-                </button>
+                {coda && (
+                  <button className="icona" onClick={() => ascolta(bozza.fine_s)} aria-label="Ascolta END" title="Ascolta la coda">
+                    <IconaAscolta />
+                  </button>
+                )}
               </td>
             </tr>
-            {avanzate.has(i) && (
-              <tr id={`avanzate-${i}`} className={`avanzate ${classiRiga(i)}`} onClick={() => setSelezionata(i)}>
-                <td colSpan={5}>
-                  <div className="avanzate-corpo">
-                    <div className="avanzate-gruppo">
-                      <span className="avanzate-nome" title="Come si entra in questa sezione e come gira il suo loop">
-                        Transizione
-                      </span>
-                      <span className="segmenti" role="radiogroup" aria-label={`Transizione di ${s.nome}`}>
-                        {(
-                          [
-                            ['brano', 'come il brano', 'Vale la dissolvenza del brano'],
-                            ['netta', 'netta', 'Cambio netto sulla battuta, senza click'],
-                            ['dissolvenza', 'dissolvenza', 'La sezione entra mentre quella di prima sfuma'],
-                          ] as const
-                        ).map(([tipo, testo, aiuto]) => (
-                          <button
-                            key={tipo}
-                            role="radio"
-                            aria-checked={transizioneSezione(s) === tipo}
-                            title={aiuto}
-                            onClick={() =>
-                              modifica(
-                                (b) =>
-                                  impostaDissolvenzaSezione(
-                                    b,
-                                    i,
-                                    tipo === 'brano' ? null : tipo === 'netta' ? 0 : dissolvenzaDiPartenza(b),
-                                  ),
-                                `Transizione di ${s.nome}: ${testo}`,
-                              )
-                            }
-                          >
-                            {testo}
-                          </button>
-                        ))}
-                      </span>
-                      {s.dissolvenza_ms === undefined ? (
-                        <span className="artista">
-                          {saltoNetto(bozza.dissolvenze_ms.salto) ? 'netta' : `${bozza.dissolvenze_ms.salto} ms`}
-                        </span>
-                      ) : (
-                        s.dissolvenza_ms > 0 && (
-                          <label className="campo" title="Durata della dissolvenza di questa sezione">
-                            <input
-                              type="number"
-                              min="1"
-                              step="1"
-                              value={s.dissolvenza_ms}
-                              aria-label={`Dissolvenza di ${s.nome} (ms)`}
-                              onChange={(e) => {
-                                const ms = leggiIntero(e.target.value, 1)
-                                if (ms !== null)
-                                  modifica((b) => impostaDissolvenzaSezione(b, i, ms), `Dissolvenza di ${s.nome}`, gesto(`diss-${i}`))
-                              }}
-                            />
-                            <span>ms</span>
-                          </label>
-                        )
-                      )}
-                    </div>
-                    <div className="avanzate-gruppo">
-                      <span className="avanzate-nome" title="I cambi aspettano ogni N battute, contate dall'inizio di questa sezione">
-                        Giro
-                      </span>
-                      <span className="segmenti" role="radiogroup" aria-label={`Giro di ${s.nome}`}>
-                        <button
-                          role="radio"
-                          aria-checked={s.giro_battute === undefined}
-                          title="Vale il giro del brano"
-                          onClick={() => modifica((b) => impostaGiroSezione(b, i, null), `Giro di ${s.nome}: come il brano`)}
-                        >
-                          come il brano
-                        </button>
-                        <button
-                          role="radio"
-                          aria-checked={s.giro_battute !== undefined}
-                          title="Un giro solo per questa sezione"
-                          onClick={() =>
-                            s.giro_battute === undefined &&
-                            modifica((b) => impostaGiroSezione(b, i, b.giro_battute ?? 1), `Giro proprio di ${s.nome}`)
-                          }
-                        >
-                          ogni N battute
-                        </button>
-                      </span>
-                      {s.giro_battute === undefined ? (
-                        <span className="artista">{giroBrano === 1 ? '1 battuta' : `${giroBrano} battute`}</span>
-                      ) : (
-                        <label className="campo stretto" title="I cambi aspettano ogni N battute, contate dall'inizio della sezione">
-                          <input
-                            type="number"
-                            min="1"
-                            step="1"
-                            value={s.giro_battute}
-                            aria-label={`Giro di ${s.nome} (battute)`}
-                            onChange={(e) => {
-                              const n = leggiIntero(e.target.value, 1)
-                              if (n !== null) modifica((b) => impostaGiroSezione(b, i, n), `Giro di ${s.nome}`, gesto(`giro-${i}`))
-                            }}
-                          />
-                          <span>{s.giro_battute === 1 ? 'battuta' : 'battute'}</span>
-                        </label>
-                      )}
-                    </div>
-                  </div>
-                </td>
-              </tr>
-            )}
-            </Fragment>
-          ))}
-          <tr className={`fine ${classiRiga('fine')}`} onClick={() => setSelezionata('fine')}>
-            <td>
-              <span className="nome-fine">
-                <IconaFine /> END
-              </span>
-            </td>
-            <td>
-              <span className="campo">
-                <input
-                  type="number"
-                  step="0.001"
-                  value={secondi(bozza.fine_s)}
-                  aria-label="Fine (END)"
-                  onChange={(e) => modifica((b) => spostaSegnaposto(b, 'fine', Number(e.target.value)), 'Spostata la fine', gesto('fine'))}
-                />
-                <span>s</span>
-              </span>
-            </td>
-            <td colSpan={2} className="artista">
-              {coda
-                ? `La coda fino a ${formatMinutiSecondi(bozza.durata_s)} è la sezione END: suona e chiude il brano.`
-                : 'Fine del brano. Spostala prima per fare della coda una sezione.'}
-            </td>
-            <td className="azioni">
-              {coda && (
-                <button className="icona" onClick={() => ascolta(bozza.fine_s)} aria-label="Ascolta END" title="Ascolta la coda">
-                  <IconaAscolta />
-                </button>
-              )}
-            </td>
-          </tr>
-        </tbody>
-      </table>
-      <p className="riga-aiuto" aria-live="off">
-        {fraseAiuto(zona)}
-      </p>
+          </tbody>
+        </table>
+      </div>
+      <RigaAiuto frase={fraseAiuto(zona, sistemaDa(navigator.userAgent))} />
     </section>
   )
 }

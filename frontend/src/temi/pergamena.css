@@ -1,0 +1,147 @@
+/* Pergamena: la mappa della campagna aperta sul tavolo. Carta di pergamena, inchiostro bruno
+   per i testi, verde foresta per ciò che suona, ocra per sezioni e avvisi, ceralacca per l'errore.
+   È l'unico tema chiaro della famiglia: si legge anche di giorno, con la luce della stanza accesa.
+   Segno: il contenuto sta dentro la cornice graduata della mappa (filetto doppio a tacche sui
+   margini e sopra il lettore), la rosa dei venti nel vuoto della barra laterale.
+
+   Contrasti WCAG 2.x (calcolati sui token qui sotto):
+   testo/notte 12,5; testo/asfalto-alto 14,1; tenue/asfalto 5,4; tenue/asfalto-alto 6,9
+   su asfalto-alto: primario 6,2, secondario 6,2, errore 6,5; su asfalto: primario 4,8, secondario 4,8, errore 5,1
+   primario/ciano-scuro 5,1; secondario/ambra-scuro 5,3; notte su primario 5,5
+   su notte: linea-forte 3,4, onda 3,5 */
+
+@import '@fontsource/im-fell-english-sc/400.css';
+@import '@fontsource/alegreya-sans/400.css';
+@import '@fontsource/alegreya-sans/500.css';
+@import '@fontsource/alegreya-sans/700.css';
+
+[data-tema='pergamena'] {
+  color-scheme: light;
+
+  --notte: #efe0bc;
+  --asfalto: #e6d3a6;
+  --asfalto-alto: #f7eed6;
+  --linea: #d0ba8c;
+  --linea-forte: #8c7352;
+  --onda: #8a7052;
+  --testo: #2b1d11;
+  --tenue: #634d36;
+  --ciano: #2b6338;
+  --ciano-scuro: #d3dfb3;
+  --ambra: #7a4f04;
+  --ambra-scuro: #f3dc9e;
+  --errore: #a3212d;
+  --primario: var(--ciano);
+  --secondario: var(--ambra);
+  /* ombre color seppia e leggere: sul chiaro il nero pieno pesa */
+  --ombra: #4a3418;
+  --ombra-forza: 0.55;
+  --raggio: 3px;
+
+  --corpo: 'Alegreya Sans', 'Avenir Next', system-ui, sans-serif;
+  --insegna: 'IM Fell English SC', Georgia, serif;
+
+  font-variant-numeric: lining-nums;
+  font-synthesis-weight: none;
+}
+
+/* IM Fell ha un solo peso: le lettere incise della mappa, un po' spaziate */
+[data-tema='pergamena'] h1,
+[data-tema='pergamena'] h2 {
+  font-weight: 400;
+  letter-spacing: 0.03em;
+}
+
+/* su carta chiara un alone verde sporca: la sezione che suona ha il bordo doppio invece del bagliore */
+[data-tema='pergamena'] .sezione.corrente {
+  box-shadow: inset 0 0 0 1px var(--ciano);
+}
+
+/* l'intestazione sfuma il colore della copertina nella carta, non nel buio: il testo resta inchiostro */
+[data-tema='pergamena'] .intestazione {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--tinta) 30%, var(--notte)) 0%,
+    color-mix(in srgb, var(--tinta) 12%, var(--notte)) 70%,
+    var(--notte) 100%
+  );
+}
+
+/* i veli della base sono la carta stessa: su un tema chiaro non staccano la finestra dal resto */
+[data-tema='pergamena'] .agg-velo,
+[data-tema='pergamena'] .finestra-nuova::backdrop {
+  background: rgb(43 29 17 / 0.45);
+}
+
+/* --- decorazioni ------------------------------------------------------------------------ */
+
+/* la cornice della mappa: filetto doppio con le tacche alternate, nei margini del contenuto
+   (12–19 px dal bordo; il testo comincia a 32 px). Resta ferma mentre il contenuto scorre */
+[data-tema='pergamena']:not([data-decorazioni='no']) .contenuto {
+  background:
+    linear-gradient(90deg, #8c7352 0 1px, transparent 1px 6px, #8c7352 6px 7px) left 12px top / 7px 100% no-repeat,
+    repeating-linear-gradient(180deg, #a68c66 0 40px, transparent 40px 80px) left 13px top / 5px 100% no-repeat,
+    linear-gradient(90deg, #8c7352 0 1px, transparent 1px 6px, #8c7352 6px 7px) right 12px top / 7px 100% no-repeat,
+    repeating-linear-gradient(180deg, transparent 0 40px, #a68c66 40px 80px) right 13px top / 5px 100% no-repeat,
+    var(--notte);
+}
+
+/* barra in alto e intestazione restano dentro la cornice invece di coprirne i margini */
+[data-tema='pergamena']:not([data-decorazioni='no']) .barra-alta {
+  margin-inline: 0;
+  padding-inline: 0;
+  background: var(--notte);
+  backdrop-filter: none;
+  /* la fascia del titolo, chiusa da un filetto doppio come il cartiglio di una mappa */
+  border-bottom: 3px double var(--linea-forte);
+}
+
+[data-tema='pergamena']:not([data-decorazioni='no']) .intestazione {
+  margin-inline: 0;
+  padding-inline: 1.5rem;
+}
+
+/* sopra il lettore la stessa cornice corre in orizzontale, come la scala di una mappa */
+[data-tema='pergamena']:not([data-decorazioni='no']) .player-bar {
+  position: relative;
+  border-top: none;
+  padding-top: calc(0.75rem + 7px);
+}
+
+[data-tema='pergamena']:not([data-decorazioni='no']) .player-bar::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 7px;
+  pointer-events: none;
+  background:
+    linear-gradient(180deg, #8c7352 0 1px, transparent 1px 6px, #8c7352 6px 7px),
+    repeating-linear-gradient(90deg, #a68c66 0 40px, transparent 40px 80px) 0 1px / 100% 5px no-repeat;
+}
+
+/* la rosa dei venti nello spazio vuoto sotto le playlist: rimpicciolisce e sparisce
+   quando le playlist lo occupano, così non finisce mai sotto un testo */
+/* solo sopra i 760 px: sotto, le playlist sono nascoste e devono restarlo */
+@media (min-width: 761px) {
+  [data-tema='pergamena']:not([data-decorazioni='no']) .raccolte {
+    display: flex;
+    flex-direction: column;
+  }
+}
+
+[data-tema='pergamena']:not([data-decorazioni='no']) .raccolte::after {
+  content: '';
+  flex: 1 1 0;
+  min-height: 0;
+  margin-top: 1rem;
+  pointer-events: none;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-60 -70 120 130'%3E%3Cg fill='none' stroke='%238c7352'%3E%3Ccircle r='40' stroke-width='1.2'/%3E%3Ccircle r='35' stroke-width='0.8'/%3E%3Ccircle r='37.5' stroke-width='4' stroke-dasharray='0.8 5.09'/%3E%3C/g%3E%3Cg stroke='%238c7352' stroke-width='1' stroke-linejoin='round'%3E%3Cg transform='rotate(45)'%3E%3Cpath d='M0-30L-5-5 0 0Z' fill='%238c7352'/%3E%3Cpath d='M0-30L5-5 0 0Z' fill='%23f3e8cc'/%3E%3C/g%3E%3Cg transform='rotate(135)'%3E%3Cpath d='M0-30L-5-5 0 0Z' fill='%238c7352'/%3E%3Cpath d='M0-30L5-5 0 0Z' fill='%23f3e8cc'/%3E%3C/g%3E%3Cg transform='rotate(225)'%3E%3Cpath d='M0-30L-5-5 0 0Z' fill='%238c7352'/%3E%3Cpath d='M0-30L5-5 0 0Z' fill='%23f3e8cc'/%3E%3C/g%3E%3Cg transform='rotate(315)'%3E%3Cpath d='M0-30L-5-5 0 0Z' fill='%238c7352'/%3E%3Cpath d='M0-30L5-5 0 0Z' fill='%23f3e8cc'/%3E%3C/g%3E%3Cpath d='M0-52L-8-8 0 0Z' fill='%238c7352'/%3E%3Cpath d='M0-52L8-8 0 0Z' fill='%23f3e8cc'/%3E%3Cg transform='rotate(90)'%3E%3Cpath d='M0-52L-8-8 0 0Z' fill='%238c7352'/%3E%3Cpath d='M0-52L8-8 0 0Z' fill='%23f3e8cc'/%3E%3C/g%3E%3Cg transform='rotate(180)'%3E%3Cpath d='M0-52L-8-8 0 0Z' fill='%238c7352'/%3E%3Cpath d='M0-52L8-8 0 0Z' fill='%23f3e8cc'/%3E%3C/g%3E%3Cg transform='rotate(270)'%3E%3Cpath d='M0-52L-8-8 0 0Z' fill='%238c7352'/%3E%3Cpath d='M0-52L8-8 0 0Z' fill='%23f3e8cc'/%3E%3C/g%3E%3C/g%3E%3Ccircle r='3' fill='%23f3e8cc' stroke='%238c7352'/%3E%3Cpath d='M-4.5-57V-67L4.5-57V-67' fill='none' stroke='%238c7352' stroke-width='1.6' stroke-linejoin='round' stroke-linecap='round'/%3E%3C/svg%3E")
+    50% 30% / auto min(8rem, 100%) no-repeat;
+}
+
+/* sotto i 760 px i margini del contenuto scendono a 16 px: la cornice laterale non ci sta più */
+@media (max-width: 760px) {
+  [data-tema='pergamena']:not([data-decorazioni='no']) .contenuto {
+    background: var(--notte);
+  }
+}

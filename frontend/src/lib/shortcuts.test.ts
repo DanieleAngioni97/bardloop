@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ELENCO_SCORCIATOIE, shortcutFor } from './shortcuts'
+import { shortcutFor, tastoDelRadio } from './shortcuts'
 
 const key = (k: string, extra: Partial<Parameters<typeof shortcutFor>[0]> = {}) =>
   shortcutFor({ key: k, scrivendo: false, ctrl: false, meta: false, alt: false, ...extra })
@@ -22,11 +22,6 @@ describe('shortcutFor', () => {
     expect(key('ArrowLeft', { shift: true })).toBe('sezione-precedente')
     expect(key('ArrowRight', { scrivendo: true })).toBeNull()
     expect(key('ArrowLeft', { alt: true })).toBeNull()
-  })
-
-  it('le frecce del lettore compaiono in Impostazioni', () => {
-    const comandi = ELENCO_SCORCIATOIE.filter((s) => s.dove === 'Lettore ed editor, brano adaptive').map((s) => s.comando)
-    expect(comandi).toEqual(['Freccia destra / sinistra', 'Maiuscolo + freccia destra / sinistra'])
   })
 
   it('spazio è sempre play/pausa, come nelle DAW, anche con un pulsante selezionato', () => {
@@ -60,19 +55,6 @@ describe('staScrivendo', async () => {
     expect(staScrivendo({ tag: 'INPUT', type: 'checkbox', editable: false })).toBe(false)
     expect(staScrivendo({ tag: 'INPUT', type: 'range', editable: false })).toBe(false)
     expect(staScrivendo({ tag: 'SELECT', type: '', editable: false })).toBe(false)
-  })
-})
-
-describe('ELENCO_SCORCIATOIE', () => {
-  it('descrive ogni tasto che shortcutFor riconosce, così Impostazioni non resta indietro', () => {
-    const tastiera = ELENCO_SCORCIATOIE.filter((s) => s.tasto !== undefined)
-    for (const s of tastiera) expect(key(s.tasto!)).toBe(s.azione)
-    const azioni = new Set(tastiera.map((s) => s.azione))
-    for (const k of [' ', 'm', 'ArrowUp', 'ArrowDown', 's', 'n']) expect(azioni.has(key(k)!)).toBe(true)
-  })
-
-  it('elenca anche il doppio clic dell\'editor', () => {
-    expect(ELENCO_SCORCIATOIE.some((s) => s.comando === 'Doppio clic' && s.dove === 'Editor della scheda')).toBe(true)
   })
 })
 
@@ -126,6 +108,17 @@ describe('comandoEditor', async () => {
     expect(tasto('ArrowRight', { shift: true })).toBeNull()
   })
 
+  it('Spazio è play/pausa del brano dell\'editor, con o senza Maiuscolo, non scrivendo e senza altri modificatori', () => {
+    expect(tasto(' ')).toBe('play-pausa')
+    // Maiuscolo+Spazio non deve cadere sul lettore: nell'editor suona il brano dell'editor
+    expect(tasto(' ', { shift: true })).toBe('play-pausa')
+    expect(tasto(' ', { scrivendo: true })).toBeNull()
+    expect(tasto(' ', { ctrl: true })).toBeNull()
+    expect(tasto(' ', { meta: true })).toBeNull()
+    expect(tasto(' ', { alt: true })).toBeNull()
+    expect(tasto(' ', { scrivendo: true, shift: true })).toBeNull()
+  })
+
   it('? apre e chiude il pannello delle scorciatoie', () => {
     expect(tasto('?', { shift: true })).toBe('aiuto')
     expect(tasto('?', { shift: true, scrivendo: true })).toBeNull()
@@ -140,20 +133,22 @@ describe('comandoEditor', async () => {
     expect(tasto('z')).toBeNull()
     expect(tasto('z', { alt: true })).toBeNull()
   })
-
-  it('compare tra le scorciatoie dell\'editor in Impostazioni', () => {
-    const editor = ELENCO_SCORCIATOIE.filter((s) => s.dove === 'Editor della scheda').map((s) => s.descrizione)
-    expect(editor).toContain('Annulla l\'ultima modifica')
-    expect(editor).toContain('Ripete la modifica annullata')
-    expect(editor).toContain('Salva la scheda')
-    expect(editor).toContain('Nuova sezione al cursore')
-    expect(editor).toContain('Elimina la sezione selezionata')
-  })
 })
 
-describe('ELENCO_SCORCIATOIE della soundboard', () => {
-  it('elenca i tasti dei riquadri ed Esc, che la soundboard gestisce da sé', () => {
-    const soundboard = ELENCO_SCORCIATOIE.filter((s) => s.dove.startsWith('Soundboard')).map((s) => s.comando)
-    expect(soundboard).toEqual(['Tasto sul riquadro', 'Esc', 'Maiuscolo + Esc'])
+describe('tastoDelRadio', () => {
+  const radio = { tag: 'INPUT', type: 'radio' }
+
+  it('con un radio a fuoco frecce e Spazio sono suoi: muovono la scelta', () => {
+    for (const k of ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' ']) expect(tastoDelRadio(radio, k)).toBe(true)
+  })
+
+  it("gli altri tasti restano all'app, anche sul radio", () => {
+    for (const k of ['m', 'n', 's', 'Escape', 'Delete', 'Enter']) expect(tastoDelRadio(radio, k)).toBe(false)
+  })
+
+  it('su tutto ciò che non è un radio nessun tasto è suo', () => {
+    expect(tastoDelRadio({ tag: 'BUTTON', type: 'button' }, ' ')).toBe(false)
+    expect(tastoDelRadio({ tag: 'INPUT', type: 'checkbox' }, 'ArrowLeft')).toBe(false)
+    expect(tastoDelRadio({ tag: 'DIV', type: '' }, 'ArrowUp')).toBe(false)
   })
 })

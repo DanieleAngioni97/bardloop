@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import logging
 from collections.abc import Iterator
 from dataclasses import replace
 from pathlib import Path
@@ -95,6 +96,36 @@ def test_play_track_converts_then_loads_and_plays(api: Harness, paths: Paths) ->
     assert [t["id"] for t in state["coda"]] == [WITHOUT_SHEET] and state["indice_coda"] == 0
 
 
+def test_engine_loaded_event_is_logged_with_deck_and_duration(
+    api: Harness, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.INFO, logger="lettore.api.service")
+    api.act("suona-brano", {"id": WITHOUT_SHEET})
+    api.wait(lambda s: s["trasporto"] == "caricamento")
+
+    api.emit(p.Loaded(0, 144_000, 48_000))
+    api.wait(lambda s: s["trasporto"] == "suona")
+
+    [record] = [r for r in caplog.records if "caricato" in r.getMessage()]
+    assert record.levelno == logging.INFO
+    assert "deck 0" in record.getMessage() and "3.0 s" in record.getMessage()
+
+
+def test_engine_load_error_is_logged_as_a_warning(
+    api: Harness, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.INFO, logger="lettore.api.service")
+    api.act("suona-brano", {"id": WITHOUT_SHEET})
+    api.wait(lambda s: s["trasporto"] == "caricamento")
+
+    api.emit(p.LoadFailed(0))
+    api.wait(lambda s: s["trasporto"] != "caricamento")
+
+    [record] = [r for r in caplog.records if "carica" in r.getMessage()]
+    assert record.levelno == logging.WARNING
+    assert "deck 0" in record.getMessage()
+
+
 def start_adaptive(api: Harness) -> None:
     api.act("modalita", {"modalita": "adaptive"})
     api.act("suona-brano", {"id": WITH_SHEET})
@@ -178,6 +209,68 @@ def test_track_section_shows_handover_until_the_other_deck_plays(api: Harness) -
     state = api.wait(lambda s: s["passaggio"] is None)
     assert state["brano"]["id"] == WITH_SHEET and state["sezione"] == 2
     assert api.engine.sent[-2:] == [p.Stop(0, 3000), p.Play(1, 72_000, 3000)]
+
+
+def test_play_from_a_point_starts_the_stopped_player_in_adaptive_at_the_rounded_sample(
+    api: Harness,
+) -> None:
+    api.act("suona-da", {"id": WITH_SHEET, "secondi": 2.5504166})
+
+    state = api.wait(lambda s: s["trasporto"] == "caricamento")
+    assert state["modalita"] == "adaptive" and state["brano"]["id"] == WITH_SHEET
+
+    api.emit(p.Loaded(0, 192_000, 48_000))
+    state = api.wait(lambda s: s["trasporto"] == "suona")
+    # 2,5504166 s = 122_419,9968 campioni: il motore riceve il campione tondo, nella sezione B
+    assert api.engine.sent[-2:] == [p.SetLoop(0, 96_000, 192_000), p.Play(0, 122_420, 20)]
+    assert state["sezione"] == 2 and state["modalita"] == "adaptive"
+
+
+def test_play_from_a_point_on_the_playing_plain_track_switches_mode_and_seeks(api: Harness) -> None:
+    api.act("modalita", {"modalita": "plain"})
+    api.act("suona-brano", {"id": WITH_SHEET})
+    api.wait(lambda s: s["trasporto"] == "caricamento")
+    api.emit(p.Loaded(0, 192_000, 48_000))
+    api.wait(lambda s: s["trasporto"] == "suona")
+
+    api.act("suona-da", {"id": WITH_SHEET, "secondi": 1.25})
+
+    state = api.wait(lambda s: s["modalita"] == "adaptive")
+    assert api.engine.sent[-2:] == [p.SetLoop(0, 48_000, 72_000), p.Play(0, 60_000, 30)]
+    assert state["trasporto"] == "suona"
+
+
+def test_play_from_a_point_on_the_paused_track_plays_from_there(api: Harness) -> None:
+    start_adaptive(api)
+    api.act("pausa")
+    api.wait(lambda s: s["trasporto"] == "pausa")
+
+    api.act("suona-da", {"id": WITH_SHEET, "secondi": 3.0})
+
+    state = api.wait(lambda s: s["trasporto"] == "suona")
+    assert api.engine.sent[-1] == p.Play(0, 144_000, 20) and state["sezione"] == 2
+
+
+def test_play_from_a_point_loads_the_editor_track_when_another_one_plays(api: Harness) -> None:
+    api.act("suona-brano", {"id": WITHOUT_SHEET})
+    api.wait(lambda s: s["trasporto"] == "caricamento")
+    api.emit(p.Loaded(0, 144_000, 48_000))
+    api.wait(lambda s: s["trasporto"] == "suona")
+
+    api.act("suona-da", {"id": WITH_SHEET, "secondi": 1.25})
+    state = api.wait(lambda s: s["passaggio"] is not None)
+    assert state["passaggio"]["brano"] == WITH_SHEET
+
+    api.emit(p.Loaded(1, 192_000, 48_000))
+    state = api.wait(lambda s: s["passaggio"] is None)
+    assert state["brano"]["id"] == WITH_SHEET and state["modalita"] == "adaptive"
+    assert api.engine.sent[-2:] == [p.Stop(0, 3000), p.Play(1, 60_000, 3000)]
+
+
+def test_play_from_a_point_rejects_unknown_track_and_negative_seconds(api: Harness) -> None:
+    post = api.client.post
+    assert post("/api/lettore/suona-da", json={"id": "boh", "secondi": 1}).status_code == 404
+    assert post("/api/lettore/suona-da", json={"id": WITH_SHEET, "secondi": -1}).status_code == 422
 
 
 def test_track_section_rejects_unknown_track_and_negative_index(api: Harness) -> None:

@@ -3,14 +3,17 @@ import { api, type Cartelle, type Modifica, type StatoLettore } from '../api'
 import { useComandi } from '../comandi'
 import { CampoNumero } from './CampoNumero'
 import { FreesoundImpostazioni } from './FreesoundImpostazioni'
+import { TemiImpostazioni } from './TemiImpostazioni'
 import { EtichettaStato, RigaImpostazione } from './RigaImpostazione'
 import { apiDesktop, scegliCartella, type ImpostazioneCartella } from '../lib/desktop'
 import { riassuntoRegistro, SEZIONI_IMPOSTAZIONI, uscitaAudio } from '../lib/impostazioni'
 import { predefiniti, type Predefiniti } from '../lib/predefiniti'
-import { ELENCO_SCORCIATOIE } from '../lib/shortcuts'
+import { ScorciatoieImpostazioni } from './ScorciatoieImpostazioni'
 
 type Props = {
   stato: StatoLettore
+  /** Il gruppo di scorciatoie da portare in alto, se si arriva dall'icona dell'editor */
+  gruppoScorciatoie?: string
 }
 
 const STATO_MOTORE = {
@@ -20,7 +23,6 @@ const STATO_MOTORE = {
 } as const
 
 const USCITA_AUDIO = uscitaAudio(navigator.userAgent)
-const LUOGHI_SCORCIATOIE = [...new Set(ELENCO_SCORCIATOIE.map((s) => s.dove))]
 
 const VOCI_CARTELLE: { chiave: ImpostazioneCartella; nome: string }[] = [
   { chiave: 'libreria', nome: 'Musica' },
@@ -45,7 +47,7 @@ function vaiA(id: string) {
   document.getElementById(id)?.scrollIntoView({ behavior: fermo ? 'auto' : 'smooth', block: 'start' })
 }
 
-export function SettingsView({ stato }: Props) {
+export function SettingsView({ stato, gruppoScorciatoie }: Props) {
   const { avviso } = useComandi()
   const [registro, setRegistro] = useState<Modifica[]>([])
   const [registroAperto, setRegistroAperto] = useState(false)
@@ -65,7 +67,7 @@ export function SettingsView({ stato }: Props) {
 
   const salva = (cambio: Partial<Predefiniti>) =>
     predefiniti
-      .salva({ ...valori, ...cambio })
+      .modifica(cambio)
       .then(setValori)
       .catch((e: Error) => avviso(e.message))
 
@@ -236,20 +238,12 @@ export function SettingsView({ stato }: Props) {
             <FreesoundImpostazioni />
           </Sezione>
 
+          <Sezione id="imp-temi">
+            <TemiImpostazioni valori={valori} salva={salva} />
+          </Sezione>
+
           <Sezione id="imp-scorciatoie">
-            {LUOGHI_SCORCIATOIE.map((dove) => (
-              <div key={dove} className="imp-gruppo">
-                <h3>{dove}</h3>
-                <div className="imp-griglia">
-                  {ELENCO_SCORCIATOIE.filter((s) => s.dove === dove).map((s) => (
-                    <RigaImpostazione key={s.comando} etichetta={<kbd>{s.comando}</kbd>}>
-                      {s.descrizione}
-                    </RigaImpostazione>
-                  ))}
-                </div>
-              </div>
-            ))}
-            <p className="imp-nota">I tasti non funzionano mentre scrivi in un campo di testo.</p>
+            <ScorciatoieImpostazioni gruppo={gruppoScorciatoie} />
           </Sezione>
 
           <Sezione id="imp-avanzate">

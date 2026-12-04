@@ -143,6 +143,12 @@ class PlayerService:
         self._scan: asyncio.Task[None] | None = None
         self._listeners: set[asyncio.Queue[dict[str, Any]]] = set()
         self._convert_locks: dict[str, asyncio.Lock] = {}
+        self._load_sent_at: dict[int, float] = {}  # deck → istante del comando `carica`
+        # conversioni anticipate: una alla volta, in sottofondo, dopo quella del brano da
+        # suonare (su Windows, lenta: dieci insieme saturano la CPU)
+        self._prefetch_queue: asyncio.Queue[str] | None = None
+        self._prefetch_pending: set[str] = set()
+        self._prefetch_worker: asyncio.Task[None] | None = None
 
     # --- ciclo di vita -----------------------------------------------------------------
 
@@ -154,6 +160,8 @@ class PlayerService:
             logger.warning("soundboard di esempio non scritte: %s", exc)
         self._queue = asyncio.Queue()
         self._worker = asyncio.create_task(self._run())
+        self._prefetch_queue = asyncio.Queue()
+        self._prefetch_worker = asyncio.create_task(self._run_prefetch(self._prefetch_queue))
         # la scansione non blocca l'avvio: macOS la può tenere ferma col dialogo dei permessi
         self._scan = asyncio.create_task(self._first_scan())
         await self._start_engine()
@@ -205,6 +213,8 @@ class PlayerService:
             self._scan.cancel()
         if self._output_watch is not None:
             self._output_watch.cancel()
+        if self._prefetch_worker is not None:
+            self._prefetch_worker.cancel()
         if self._sb_wakeup is not None:
             self._sb_wakeup.cancel()
         self._cancel_sound_loads()
@@ -214,6 +224,11 @@ class PlayerService:
                 await self._worker
             except asyncio.CancelledError:
                 logger.debug("coda delle azioni chiusa")
+        if self._prefetch_worker is not None:
+            try:
+                await self._prefetch_worker
+            except asyncio.CancelledError:
+                logger.debug("coda delle conversioni anticipate chiusa")
         # anche in "errore" (audio perso) Pd può essere vivo: va fermato comunque
         await self.engine.stop()
         self.engine_status = "spento"
@@ -329,19 +344,38 @@ class PlayerService:
         if require_engine and self.engine_status != "attivo":
             raise EngineDown(self.engine_message or "motore spento")
         assert self._queue is not None
+        if isinstance(action, d.PlayQueue):
+            # una coda nuova: le conversioni anticipate rimaste sono della vecchia
+            self._drop_queued_prefetch()
         future: asyncio.Future[None] = asyncio.get_running_loop().create_future()
         self._queue.put_nowait((action, future))
-        if isinstance(action, d.PlayQueue | d.Enqueue):
-            tracks = action.tracks if isinstance(action, d.PlayQueue) else (action.track,)
-            for ref in tracks:
-                asyncio.create_task(self._prefetch(ref.id))
         await future
+        # solo dopo l'azione: il brano da suonare ha già avuto la sua conversione
+        if isinstance(action, d.PlayQueue):
+            # il brano scelto l'ha convertito il carica; gli altri, dal successivo in poi
+            for ref in action.tracks[action.index + 1 :] + action.tracks[: action.index]:
+                self._schedule_prefetch(ref.id)
+        elif isinstance(action, d.Enqueue):
+            self._schedule_prefetch(action.track.id)
 
     def _on_engine_event(self, event: p.Event) -> None:
         """Chiamata dal client del motore; sicura anche da un altro thread."""
+        self._log_load_event(event)
         if self._loop is None or self._queue is None:
             return
         self._loop.call_soon_threadsafe(self._queue.put_nowait, (event, None))
+
+    def _log_load_event(self, event: p.Event) -> None:
+        """Il registro dice quando Pd ha finito di caricare un brano (o non ci è riuscito)."""
+        if not isinstance(event, p.Loaded | p.LoadFailed):
+            return
+        sent = self._load_sent_at.pop(event.deck, None)
+        took = f" dopo {time.monotonic() - sent:.2f} s dal comando" if sent is not None else ""
+        if isinstance(event, p.Loaded):
+            seconds = event.frames / event.rate if event.rate else 0.0
+            logger.info("caricato: deck %d, %.1f s%s", event.deck, seconds, took)
+        else:
+            logger.warning("errore di carica del motore: deck %d%s", event.deck, took)
 
     async def _run(self) -> None:
         assert self._queue is not None
@@ -401,6 +435,7 @@ class PlayerService:
                     assert self._queue is not None
                     self._queue.put_nowait((p.LoadFailed(command.deck), None))
                     continue
+                self._load_sent_at[command.deck] = time.monotonic()
             batch.append(command)
         if batch:
             await self.engine.send(*batch)
@@ -469,6 +504,30 @@ class PlayerService:
         async with lock:
             await asyncio.to_thread(self.cache.wav_for, track, self.paths.library)
 
+    def _schedule_prefetch(self, track_id: str) -> None:
+        if self._prefetch_queue is None or track_id in self._prefetch_pending:
+            return
+        self._prefetch_pending.add(track_id)
+        self._prefetch_queue.put_nowait(track_id)
+
+    def _drop_queued_prefetch(self) -> None:
+        """Toglie le conversioni anticipate ancora in attesa; quella in corso finisce da sé."""
+        if self._prefetch_queue is None:
+            return
+        while True:
+            try:
+                track_id = self._prefetch_queue.get_nowait()
+            except asyncio.QueueEmpty:
+                return
+            self._prefetch_pending.discard(track_id)
+
+    async def _run_prefetch(self, queue: asyncio.Queue[str]) -> None:
+        """Converte in anticipo i brani della coda, uno alla volta, dopo quello da suonare."""
+        while True:
+            track_id = await queue.get()
+            await self._prefetch(track_id)
+            self._prefetch_pending.discard(track_id)
+
     async def _prefetch(self, track_id: str) -> None:
         track = self.tracks.get(track_id)
         if track is None:
@@ -477,6 +536,9 @@ class PlayerService:
             await self._convert(track)
         except ConversionError as exc:
             logger.warning("conversione anticipata fallita: %s", exc)
+        except Exception:
+            # un errore imprevisto (disco pieno) non deve fermare le conversioni seguenti
+            logger.exception("conversione anticipata fallita: %s", track_id)
 
     # --- stato verso l'interfaccia ------------------------------------------------------
 

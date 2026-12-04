@@ -376,3 +376,30 @@ def test_command_line_of_on_macos_still_uses_ps(monkeypatch: pytest.MonkeyPatch)
 
     assert process_module.command_line_of(7) == "pd -nogui x.pd"
     assert calls == [["ps", "-p", "7", "-o", "command="]]
+
+
+# --- buffer audio per sistema ---
+
+
+def audiobuf_of(line: list[str]) -> str:
+    return line[line.index("-audiobuf") + 1]
+
+
+def test_command_line_on_windows_uses_an_80_ms_audio_buffer(windows: None) -> None:
+    # MME con 25 ms va in underrun appena la CPU è carica e ripete il buffer: un ronzio
+    assert audiobuf_of(EngineConfig().command_line(Path("pd.exe"), 3010)) == "80"
+
+
+@pytest.mark.parametrize("platform", ["darwin", "linux"])
+def test_command_line_elsewhere_keeps_the_25_ms_audio_buffer(
+    platform: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(sys, "platform", platform)
+
+    assert audiobuf_of(EngineConfig().command_line(Path("/bin/pd"), 3010)) == "25"
+
+
+def test_command_line_honours_an_explicit_audio_buffer_on_windows(windows: None) -> None:
+    line = EngineConfig(audiobuf_ms=40).command_line(Path("pd.exe"), 3010)
+
+    assert audiobuf_of(line) == "40"

@@ -15,6 +15,7 @@ describe('SEZIONI_IMPOSTAZIONI', () => {
       'Ascolto',
       'Libreria',
       'Soundboard',
+      'Temi',
       'Scorciatoie',
       'Avanzate',
     ])

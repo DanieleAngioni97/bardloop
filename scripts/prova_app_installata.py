@@ -21,7 +21,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from installa_app import INSTALLATA, app_aperta, chiudi_app, istanze
-from playwright.sync_api import Page, Route, sync_playwright
+from playwright.sync_api import Locator, Page, Route, expect, sync_playwright
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
 logger = logging.getLogger("prova_app")
@@ -168,6 +168,19 @@ def prova_anteprima(pagina: Page, cartella: Path, brani: list[dict]) -> Esito:
     if con_box != attesi:
         errori.append(f"{con_box} righe con striscia, attese {attesi}")
     return ("anteprima sezioni", not errori, "; ".join(errori) or f"{attesi} brani con striscia")
+
+
+def pausa_barra(pagina: Page) -> Locator:
+    """«Pausa» della barra del lettore: con l'editor aperto ce n'è un'altra, quella dell'editor."""
+    return pagina.locator(".player-bar").get_by_role("button", name="Pausa")
+
+
+def alza_striscia(pagina: Page) -> None:
+    """Scorre la pagina dell'editor: la riga di aiuto resta incollata in basso e, mostrando la
+    frase della striscia delle battute, si allunga fin sopra la striscia stessa, che non si
+    lascia più premere (sulla striscia a 1400×860 il puntatore passa da lei alla riga, a ogni
+    mossa). Un po' più in alto la striscia sta libera."""
+    pagina.locator(".contenuto").evaluate("e => e.scrollBy(0, 200)")
 
 
 def aspetta_stato(pagina: Page, condizione: str, attesa_s: float = ATTESA_S) -> dict | None:
@@ -456,13 +469,19 @@ def prova_altezza_onda(pagina: Page, cartella: Path, titolo: str) -> Esito:
         assert box is not None
         return box["height"]
 
+    def box_maniglia() -> dict:
+        # in fondo alla pagina: alla quota di partenza la maniglia sta sotto la barra del lettore
+        pagina.locator(".contenuto").evaluate("e => { e.scrollTop = e.scrollHeight }")
+        box = maniglia.bounding_box()
+        assert box is not None
+        return box
+
+    maniglia = pagina.get_by_role("separator", name="Altezza della forma d'onda")
     pagina.get_by_role("button", name="Brani", exact=True).click()
     try:
         apri()
         prima = altezza()
-        maniglia = pagina.get_by_role("separator", name="Altezza della forma d'onda")
-        box = maniglia.bounding_box()
-        assert box is not None
+        box = box_maniglia()
         x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
         pagina.mouse.move(x, y)
         pagina.mouse.down()
@@ -476,8 +495,7 @@ def prova_altezza_onda(pagina: Page, cartella: Path, titolo: str) -> Esito:
         pagina.wait_for_timeout(600)
         salvata = _preferenze(pagina).get("lettore.altezzaOnda")
         # rimessa com'era: la preferenza ora sopravvive alle prove
-        box = maniglia.bounding_box()
-        assert box is not None
+        box = box_maniglia()
         x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
         pagina.mouse.move(x, y)
         pagina.mouse.down()
@@ -526,8 +544,11 @@ def prova_muto(pagina: Page, cartella: Path) -> Esito:
     return ("muto", True, "icona disegnata, muto attivato e tolto")
 
 
-def prova_doppio_clic(pagina: Page, cartella: Path, titolo: str) -> Esito:
-    """Doppio clic sulla forma d'onda in pausa: la testina va dove va il cursore, come Reaper."""
+def prova_doppio_clic(pagina: Page, cartella: Path, base: str, titolo: str) -> Esito:
+    """Doppio clic sulla forma d'onda dell'editor, col brano in pausa: il cursore va dove si è
+    cliccato (aggancio compreso) e il brano parte da lì in adaptive e continua ad avanzare."""
+    modalita_prima = leggi(f"{base}/api/lettore")["modalita"]  # type: ignore[index]
+    pagina.get_by_role("button", name="Brani", exact=True).click()
     riga = pagina.locator(".elenco-brani .riga:not(.testa)").filter(has_text=titolo).first
     riga.click(button="right")
     pagina.get_by_role("menuitem", name="Modifica scheda adaptive").click()
@@ -536,27 +557,53 @@ def prova_doppio_clic(pagina: Page, cartella: Path, titolo: str) -> Esito:
         pagina.get_by_role("button", name="Ascolta dal cursore").click()
         if not aspetta_stato(pagina, f"s.trasporto === 'suona' && s.brano?.titolo === {titolo!r}"):
             return ("doppio clic", False, f"{titolo} non arriva a «suona»")
-        pagina.get_by_role("button", name="Pausa").click()
+        pausa_barra(pagina).click()
         aspetta_stato(pagina, "s.trasporto === 'pausa'")
         vista = pagina.locator(".onda-scorri").bounding_box()
         assert vista is not None
         pagina.mouse.dblclick(vista["x"] + vista["width"] * 0.6, vista["y"] + vista["height"] * 0.7)
-        scadenza = time.monotonic() + ATTESA_S
-        cursore = testina = ""
-        while time.monotonic() < scadenza:
-            cursore = pagina.locator(".onda-piano .cursore").evaluate("e => e.style.left")
-            testina = pagina.locator(".testina-onda").evaluate("e => e.style.left")
-            if abs(float(cursore[:-2]) - float(testina[:-2])) < 2:
-                break
-            time.sleep(0.2)
-        else:
-            return ("doppio clic", False, f"in pausa: cursore {cursore}, testina {testina}")
+        stato = aspetta_stato(pagina, "s.trasporto === 'suona' && s.modalita === 'adaptive'")
+        if not stato:
+            return _fallita(pagina, cartella, base, "doppio clic", f"{titolo}: in pausa non parte")
+        # il cursore è dove si è cliccato, già agganciato: il brano parte da lì
+        piano = pagina.locator(".onda-piano").bounding_box()
+        assert piano is not None
+        durata = leggi(f"{base}/api/schede/{stato['brano']['id']}")["durata_s"]  # type: ignore[index]
+        cursore_px = pagina.locator(".onda-piano .cursore").evaluate("e => e.style.left")
+        cursore_s = float(cursore_px[:-2]) * durata / piano["width"]
+        partenza = stato["posizione_s"]
+        # la prima lettura arriva poco dopo l'avvio: mai prima del cursore, mai molto dopo
+        if not (cursore_s - 0.3 <= partenza <= cursore_s + 2):
+            return _fallita(
+                pagina,
+                cartella,
+                base,
+                "doppio clic",
+                f"{titolo}: cursore a {cursore_s:.1f} s, parte da {partenza:.1f} s",
+            )
+        if not aspetta_stato(
+            pagina, f"s.trasporto === 'suona' && s.posizione_s > {partenza + 0.5}"
+        ):
+            return _fallita(
+                pagina,
+                cartella,
+                base,
+                "doppio clic",
+                f"{titolo}: parte da {partenza:.1f} s ma non avanza",
+            )
     except PlaywrightTimeout as exc:
         return ("doppio clic", False, f"{titolo}: {exc.message.splitlines()[0]}")
     finally:
         pagina.screenshot(path=cartella / "doppio-clic.png")
+        _azione(pagina, "stop")
+        _azione(pagina, "modalita", {"modalita": modalita_prima})
+        aspetta_stato(pagina, f"s.modalita === {modalita_prima!r}")
     pagina.get_by_role("button", name="Chiudi").click()
-    return ("doppio clic", True, f"{titolo}: in pausa la testina segue il cursore")
+    return (
+        "doppio clic",
+        True,
+        f"{titolo}: dal punto cliccato ({cursore_s:.1f} s) il brano parte in adaptive e avanza",
+    )
 
 
 def prova_playlist(pagina: Page, base: str) -> Esito:
@@ -890,7 +937,7 @@ def _frecce_nell_editor(pagina: Page, brano: dict) -> str | None:
     pagina.evaluate("document.activeElement?.blur()")
     pagina.keyboard.press(tasto)
     cambia = aspetta_stato(pagina, f"s.in_attesa != null || s.sezione !== {da}")
-    pagina.get_by_role("button", name="Pausa").click()
+    pausa_barra(pagina).click()
     pagina.evaluate(imposta_modalita, prima)
     aspetta_stato(pagina, f"s.modalita === {prima!r}")
     if not cambia:
@@ -899,8 +946,9 @@ def _frecce_nell_editor(pagina: Page, brano: dict) -> str | None:
 
 
 def prova_aiuto(pagina: Page, cartella: Path, titolo: str) -> Esito:
-    """La riga di aiuto cambia con ciò che punta il mouse; ? apre le scorciatoie; il registro
-    elenca le modifiche e un clic sulla prima torna alla scheda aperta. La prova non salva."""
+    """La riga di aiuto cambia con ciò che punta il mouse; il registro elenca le modifiche e un
+    clic sulla prima torna alla scheda aperta. La prova non salva. «?» e le scorciatoie hanno la
+    loro prova (prova_scorciatoie_editor)."""
     pagina.get_by_role("button", name="Brani", exact=True).click()
     riga = pagina.locator(".elenco-brani .riga:not(.testa)").filter(has_text=titolo).first
     riga.click(button="right")
@@ -920,14 +968,6 @@ def prova_aiuto(pagina: Page, cartella: Path, titolo: str) -> Esito:
         if len(set(frasi.values())) != 3:
             esito = ("aiuto", False, f"la riga di aiuto non cambia: {frasi}")
         pagina.mouse.move(5, 5)
-        pagina.keyboard.press("?")
-        pannello = pagina.get_by_role("dialog", name="Scorciatoie dell'editor")
-        pannello.wait_for(timeout=ATTESA_S * 1000)
-        if esito is None and "Nuova sezione al cursore" not in pannello.inner_text():
-            esito = ("aiuto", False, "il pannello ? non elenca le scorciatoie dell'editor")
-        pagina.screenshot(path=cartella / "aiuto-scorciatoie.png")
-        pagina.keyboard.press("?")
-        pannello.wait_for(state="detached", timeout=ATTESA_S * 1000)
         prima_uno = pagina.get_by_label("prima battuta (s)")
         prima = prima_uno.input_value()
         sposta = pagina.get_by_role("group", name="Sposta la griglia")
@@ -951,7 +991,7 @@ def prova_aiuto(pagina: Page, cartella: Path, titolo: str) -> Esito:
     if pagina.get_by_role("button", name="Annulla modifiche").is_enabled():
         pagina.get_by_role("button", name="Annulla modifiche").click()
     pagina.get_by_role("button", name="Chiudi").click()
-    return esito or ("aiuto", True, f"{titolo}: riga di aiuto, pannello ?, registro")
+    return esito or ("aiuto", True, f"{titolo}: riga di aiuto e registro")
 
 
 def prova_evidenziazioni(pagina: Page, cartella: Path, base: str, brani: list[dict]) -> Esito:
@@ -1067,6 +1107,8 @@ def prova_sposta_griglia(pagina: Page, cartella: Path, brano: dict) -> Esito:
         for _ in range(2):
             sposta.get_by_role("button", name="−1 movimento").click()
         tornata = float(prima_uno.input_value())
+        # senza scorrere la pagina: la riga di aiuto, sempre alta due righe, sta sopra il basso
+        # della striscia a questa altezza, e il mouse deve attraversarla
         striscia = pagina.get_by_role(
             "slider", name="Griglia delle battute: trascina per spostarla"
         )
@@ -1113,9 +1155,11 @@ def prova_sposta_battuta(pagina: Page, cartella: Path, base: str, brano: dict) -
     rombi = pagina.locator(".ancora")
     try:
         pagina.locator(".editor canvas").first.wait_for(timeout=ATTESA_S * 1000)
+        alza_striscia(pagina)
         prima_uno = pagina.get_by_label("prima battuta (s)")
         prima = float(prima_uno.input_value())
         battuta = 60 / float(pagina.get_by_label("BPM").input_value())
+        battito = battuta
         battuta *= int(pagina.get_by_label("battiti per battuta").input_value())
         striscia = pagina.get_by_role(
             "slider", name="Griglia delle battute: trascina per spostarla"
@@ -1142,9 +1186,12 @@ def prova_sposta_battuta(pagina: Page, cartella: Path, base: str, brano: dict) -
                 pagina.keyboard.up("Alt")
 
         all_inizio = rombi.count()
-        trascina_battuta(5, 2, alt=True)
+        # un battito e un quinto: sotto SOGLIA_TRASCINAMENTO_PX (3) è un clic fermo, e uno
+        # spostamento sotto mezzo battito torna all'aggancio di prima
+        passo = max(4.0, 1.2 * battito * dove()[2])
+        trascina_battuta(5, passo, alt=True)
         dopo_sola = rombi.count() - all_inizio
-        trascina_battuta(10, 2, alt=False)
+        trascina_battuta(10, passo, alt=False)
         dopo_cascata = rombi.count() - all_inizio
         pagina.screenshot(path=cartella / "sposta-battuta.png")
         rb = pagina.locator(
@@ -1441,7 +1488,7 @@ def prova_cerca_suoni(pagina: Page, cartella: Path, base: str) -> Esito:
     return ("cerca suoni", True, f"pannello aperto ({atteso}); Freesound nelle Impostazioni")
 
 
-SEZIONI_IMPOSTAZIONI = ["Ascolto", "Libreria", "Soundboard", "Scorciatoie", "Avanzate"]
+SEZIONI_IMPOSTAZIONI = ["Ascolto", "Libreria", "Soundboard", "Temi", "Scorciatoie", "Avanzate"]
 
 
 def prova_impostazioni(pagina: Page, cartella: Path, base: str) -> Esito:
@@ -1486,7 +1533,7 @@ def prova_impostazioni(pagina: Page, cartella: Path, base: str) -> Esito:
     except PlaywrightTimeout as exc:
         pagina.screenshot(path=cartella / "impostazioni.png")
         return ("impostazioni", False, exc.message.splitlines()[0])
-    return ("impostazioni", True, f"indice a 5 sezioni, Avanzate raggiunta; {dettaglio}")
+    return ("impostazioni", True, f"indice a 6 sezioni, Avanzate raggiunta; {dettaglio}")
 
 
 def prova_predefiniti(pagina: Page, cartella: Path, base: str) -> Esito:
@@ -1735,6 +1782,634 @@ def prova_griglia_proposta(pagina: Page, cartella: Path, base: str, brani: list[
     return ("griglia proposta", True, f"{titolo}: {bpm} BPM dall'analisi")
 
 
+def _messaggio(exc: Exception) -> str:
+    """La causa in una riga: per un `expect` fallito anche il valore trovato."""
+    if isinstance(exc, PlaywrightTimeout):
+        return exc.message.splitlines()[0]
+    righe = [r.strip() for r in str(exc).splitlines() if r.strip()]
+    return " ".join(righe[:2]) if righe else repr(exc)
+
+
+def _fallita(pagina: Page, cartella: Path, base: str, nome: str, dettaglio: str) -> Esito:
+    """Una prova nuova che non riesce: screenshot e stato del lettore, per leggere la causa."""
+    pagina.screenshot(path=cartella / f"{nome.replace(' ', '-')}.png")
+    return (nome, False, f"{dettaglio}; {riassunto(leggi(f'{base}/api/lettore'))}")  # type: ignore[arg-type]
+
+
+def _json(base: str, percorso: str, metodo: str = "GET", corpo: object = None) -> object:
+    richiesta = urllib.request.Request(
+        f"{base}{percorso}",
+        data=None if corpo is None else json.dumps(corpo).encode(),
+        headers={"Content-Type": "application/json"},
+        method=metodo,
+    )
+    with urllib.request.urlopen(richiesta, timeout=10) as risposta:
+        return json.load(risposta)
+
+
+def _azione(pagina: Page, nome: str, corpo: dict | None = None) -> None:
+    pagina.evaluate(
+        "([nome, corpo]) => fetch('/api/lettore/' + nome, {method: 'POST', headers: "
+        "{'Content-Type': 'application/json'}, body: JSON.stringify(corpo)})",
+        [nome, corpo or {}],
+    )
+
+
+def _apri_scheda(pagina: Page, titolo: str) -> None:
+    pagina.get_by_role("button", name="Brani", exact=True).click()
+    riga = pagina.locator(".elenco-brani .riga:not(.testa)").filter(
+        has=pagina.get_by_text(titolo, exact=True)
+    )
+    riga.first.click(button="right")
+    pagina.get_by_role("menuitem", name="Modifica scheda adaptive").click()
+    pagina.locator(".editor canvas").first.wait_for(timeout=ATTESA_S * 1000)
+
+
+def _chiudi_scheda(pagina: Page) -> None:
+    """Chiude l'editor senza salvare: prima si annullano le modifiche, o chiederebbe conferma."""
+    if not pagina.locator(".editor").count():
+        return
+    if pagina.get_by_role("heading", name="Impostazioni", level=1).count():
+        pagina.get_by_label("Indietro").click()  # l'editor era nascosto dalle scorciatoie
+    if pagina.get_by_role("button", name="Annulla modifiche").is_enabled():
+        pagina.get_by_role("button", name="Annulla modifiche").click()
+    pagina.get_by_role("button", name="Chiudi").click()
+
+
+def _scorri_su(pagina: Page) -> None:
+    pagina.locator(".contenuto").evaluate("e => { e.scrollTop = 0 }")
+
+
+def _punto_libero(pagina: Page, x: float, y: float) -> float:
+    """Sposta `x` di lato finché sotto non c'è un segnaposto, una maniglia o un rombo."""
+    for _ in range(8):
+        occupato = pagina.evaluate(
+            "([x, y]) => !!document.elementFromPoint(x, y)?.closest("
+            "'.segnaposto, .maniglia-pre, .sospetto, .ancora, .striscia-battute')",
+            [x, y],
+        )
+        if not occupato:
+            return x
+        x += 14
+    return x
+
+
+def prova_marcatori_selezione(pagina: Page, cartella: Path, base: str, brani: list[dict]) -> Esito:
+    """Come in Reaper, su ogni brano con griglia: un clic fermo su una linea di battuta non crea
+    marcatori; il clic sul rombo di uno nuovo lo seleziona e Canc lo toglie; Maiuscolo+clic
+    sull'onda sceglie un tratto e i campi numerici ne mostrano inizio e fine; «Azzera griglia»
+    lascia un solo marcatore e Cmd/Ctrl+Z lo riporta. La prova non salva."""
+    nome = "marcatori selezione"
+    righe = []
+    for brano in brani:
+        scheda = leggi(f"{base}/api/schede/{brano['id']}")
+        griglia = scheda["griglia"]  # type: ignore[index]
+        if not griglia:
+            continue
+        titolo = brano["titolo"]
+        durata = scheda["durata_s"]  # type: ignore[index]
+        primo = griglia["marcatori"][0]
+        battuta = 60 / primo["bpm"] * primo["battiti"]
+        # la linea provata sta prima del secondo marcatore: lì il tempo è quello del primo
+        seguenti = [m["battuta"] for m in griglia["marcatori"] if m["battuta"] > 0]
+        k = min(3, (min(seguenti) if seguenti else 8) - 1)
+        if k < 1:
+            return (nome, False, f"{titolo}: il secondo marcatore sta sulla battuta 1")
+        tolleranza = max(60 / m["bpm"] * m["battiti"] for m in griglia["marcatori"]) / 2 + 0.02
+        _apri_scheda(pagina, titolo)
+        rombi = pagina.locator(".ancora")
+        uno = pagina.get_by_label("prima battuta (s)")
+        try:
+            prima, uno_prima = rombi.count(), uno.input_value()
+            etichette_prima = {r.get_attribute("aria-label") for r in rombi.all()}
+            # 1. clic fermo su una linea senza marcatore
+            alza_striscia(pagina)
+            striscia = pagina.get_by_role(
+                "slider", name="Griglia delle battute: trascina per spostarla"
+            )
+            box = striscia.bounding_box()
+            assert box is not None
+            x = box["x"] + (griglia["prima_battuta_s"] + k * battuta) * box["width"] / durata
+            pagina.mouse.click(x, box["y"] + box["height"] / 2)
+            fermo = rombi.count() - prima
+            _scorri_su(pagina)
+            # 2. un marcatore nuovo, il clic sul suo rombo lo seleziona, Canc lo toglie
+            pagina.get_by_role("button", name="+ Marcatore").click()
+            expect(rombi).to_have_count(prima + 1)
+            nuova = next(
+                r.get_attribute("aria-label")
+                for r in rombi.all()
+                if r.get_attribute("aria-label") not in etichette_prima
+            )
+            rombo = pagina.locator(f".ancora[aria-label='{nuova}']")
+            alza_striscia(pagina)
+            r = rombo.bounding_box()
+            assert r is not None
+            pagina.mouse.click(r["x"] + r["width"] / 2, r["y"] + r["height"] / 2)
+            expect(rombo).to_have_class(re.compile(r"\bselezionato\b"))
+            expect(rombo).to_have_attribute("aria-pressed", "true")
+            pagina.screenshot(path=cartella / "marcatori-selezione.png")
+            pagina.keyboard.press("Delete")
+            expect(rombi).to_have_count(prima)
+            # 3. un tratto con Maiuscolo+clic: i campi mostrano inizio e fine
+            _scorri_su(pagina)
+            piano = pagina.locator(".onda-piano")
+            vista = pagina.locator(".onda-scorri").bounding_box()
+            pb = piano.bounding_box()
+            assert vista is not None and pb is not None
+            pixel = pb["width"] / durata
+            y = pb["y"] + 150
+            x1 = _punto_libero(pagina, pb["x"] + 0.3 * vista["width"], y)
+            x2 = _punto_libero(pagina, pb["x"] + 0.6 * vista["width"], y)
+            pagina.mouse.click(x1, y)
+            pagina.keyboard.down("Shift")
+            pagina.mouse.click(x2, y)
+            pagina.keyboard.up("Shift")
+            da = float(pagina.get_by_label("inizio del tratto (s)").input_value())
+            a = float(pagina.get_by_label("fine del tratto (s)").input_value())
+            t1, t2 = (x1 - pb["x"]) / pixel, (x2 - pb["x"]) / pixel
+            # 4. Azzera griglia lascia un solo marcatore, Cmd/Ctrl+Z li riporta
+            pagina.get_by_role("button", name="+ Marcatore").click()
+            n_marcatori = rombi.count()
+            pagina.get_by_role("button", name="Azzera griglia").click()
+            expect(rombi).to_have_count(1)
+            azzerato = uno.input_value()
+            pagina.keyboard.press("ControlOrMeta+z")
+            expect(rombi).to_have_count(n_marcatori)
+            ripreso = uno.input_value()
+        except (PlaywrightTimeout, AssertionError, StopIteration) as exc:
+            return _fallita(pagina, cartella, base, nome, f"{titolo}: {_messaggio(exc)}")
+        finally:
+            _chiudi_scheda(pagina)
+        problemi = []
+        if fermo != 0:
+            problemi.append(f"il clic fermo sulla battuta {k} crea {fermo} marcatori")
+        if not (a > da and abs(da - t1) <= tolleranza and abs(a - t2) <= tolleranza):
+            problemi.append(f"tratto {da}–{a} s per i clic a {t1:.2f} e {t2:.2f} s")
+        if n_marcatori < 2 or float(azzerato) != 0 or ripreso != uno_prima:
+            problemi.append(
+                f"azzera: uno {uno_prima} → {azzerato} → {ripreso}, {n_marcatori} rombi"
+            )
+        righe.append(
+            f"{titolo} {'NO ' + '; '.join(problemi) if problemi else 'ok'} "
+            f"(battuta {k} ferma, rombo {nuova} scelto e tolto, tratto {da}–{a} s, "
+            f"azzera {n_marcatori} → 1 → {n_marcatori})"
+        )
+        if problemi:
+            return (nome, False, "; ".join(righe))
+    return (nome, bool(righe), "; ".join(righe) or "nessun brano con griglia")
+
+
+def _nomi_standard(quante: int) -> list[str]:
+    """INTRO, A, B, …, Z, AA, AB, …: come lettere di colonna, senza lo zero."""
+
+    def lettere(n: int) -> str:
+        nome = ""
+        k = n + 1
+        while k > 0:
+            nome = chr(65 + (k - 1) % 26) + nome
+            k = (k - 1) // 26
+        return nome
+
+    return ["INTRO", *(lettere(i - 1) for i in range(1, quante))]
+
+
+def prova_nomi_standard(pagina: Page, cartella: Path, base: str, brani: list[dict]) -> Esito:
+    """Su ogni brano con scheda, «Nomi standard» rinomina le sezioni INTRO, A, B… e si spegne;
+    Cmd/Ctrl+Z riporta i nomi di prima. La prova non salva."""
+    nome = "nomi standard"
+    for brano in brani:
+        titolo = brano["titolo"]
+        _apri_scheda(pagina, titolo)
+        nomi = pagina.get_by_label("Nome della sezione")
+        pulsante = pagina.get_by_role("button", name="Nomi standard")
+        try:
+            atteso = _nomi_standard(nomi.count())
+            if [n.input_value() for n in nomi.all()] == atteso:
+                # già standard (pulsante spento): se ne cambia uno, così c'è da rinominare
+                nomi.last.fill("PROVA")
+            prima = [n.input_value() for n in nomi.all()]
+            pulsante.click()
+            dopo = [n.input_value() for n in nomi.all()]
+            pagina.screenshot(path=cartella / "nomi-standard-dopo.png")
+            spento = pulsante.is_disabled()
+            pagina.keyboard.press("ControlOrMeta+z")
+            tornati = [n.input_value() for n in nomi.all()]
+        except PlaywrightTimeout as exc:
+            return _fallita(pagina, cartella, base, nome, f"{titolo}: {_messaggio(exc)}")
+        finally:
+            _chiudi_scheda(pagina)
+        if dopo != atteso or not spento or tornati != prima:
+            return _fallita(
+                pagina,
+                cartella,
+                base,
+                nome,
+                f"{titolo}: {prima} → {dopo} (attesi {atteso}, pulsante spento {spento}) → "
+                f"annulla {tornati}",
+            )
+    return (nome, True, f"{len(brani)} brani: INTRO, A, B… e Cmd/Ctrl+Z riporta i nomi")
+
+
+def prova_clic_uscendo(pagina: Page, cartella: Path, base: str, brani: list[dict]) -> Esito:
+    """Il metronomo acceso nell'editor si spegne uscendo (stato `clic` del lettore); le scelte
+    dell'utente (acceso, suono, volume) tornano com'erano alla fine."""
+    nome = "clic uscendo dall'editor"
+    con_griglia = [b for b in brani if leggi(f"{base}/api/schede/{b['id']}")["griglia"]]  # type: ignore[index]
+    if not con_griglia:
+        return (nome, False, "nessuna scheda con griglia")
+    titolo = con_griglia[0]["titolo"]
+    prima = leggi(f"{base}/api/lettore")["clic"]  # type: ignore[index]
+    _apri_scheda(pagina, titolo)
+    try:
+        clic = pagina.get_by_role("button", name="clic sui battiti", exact=True)
+        if not prima["acceso"]:
+            clic.click()
+        if not aspetta_stato(pagina, "s.clic.acceso === true"):
+            return _fallita(pagina, cartella, base, nome, f"{titolo}: l'icona non accende il clic")
+        pagina.screenshot(path=cartella / "clic-uscendo.png")
+        pagina.get_by_role("button", name="Chiudi").click()
+        if not aspetta_stato(pagina, "s.clic.acceso === false"):
+            return _fallita(pagina, cartella, base, nome, f"{titolo}: uscendo il clic resta acceso")
+    except PlaywrightTimeout as exc:
+        return _fallita(pagina, cartella, base, nome, f"{titolo}: {_messaggio(exc)}")
+    finally:
+        _chiudi_scheda(pagina)
+        pagina.evaluate(
+            "c => fetch('/api/lettore/clic', {method: 'POST', headers: {'Content-Type': "
+            "'application/json'}, body: JSON.stringify(c)})",
+            prima,
+        )
+    return (nome, True, f"{titolo}: acceso nell'editor, spento uscendo; scelte di prima rimesse")
+
+
+def prova_scorciatoie_editor(pagina: Page, cartella: Path, base: str, titolo: str) -> Esito:
+    """L'icona «?» dell'editor (e il tasto ?) apre Impostazioni → Scorciatoie sul gruppo
+    dell'editor; Indietro torna all'editor con le modifiche non salvate. La prova non salva."""
+    nome = "scorciatoie dell'editor"
+    _apri_scheda(pagina, titolo)
+    titolo_pagina = pagina.get_by_role("heading", name="Impostazioni", level=1)
+    gruppo = pagina.locator("#imp-scorciatoie-editor-onda")
+    come = "modifica"
+    try:
+        pagina.get_by_label("loop (ms)").fill("37")
+        pagina.locator(".non-salvata").wait_for(timeout=ATTESA_S * 1000)
+        for come in ("icona", "tasto ?"):
+            if come == "icona":
+                pagina.get_by_role("button", name="Scorciatoie", exact=True).click()
+            else:
+                pagina.mouse.move(5, 5)
+                pagina.evaluate("document.activeElement?.blur()")
+                pagina.keyboard.press("?")
+            titolo_pagina.wait_for(timeout=ATTESA_S * 1000)
+            expect(gruppo).to_have_attribute("data-arrivo", "")
+            pagina.wait_for_function(
+                "g => g.getBoundingClientRect().top < innerHeight / 3",
+                arg=gruppo.element_handle(),
+                timeout=ATTESA_S * 1000,
+            )
+            pagina.screenshot(path=cartella / "scorciatoie-editor.png")
+            pagina.get_by_label("Indietro").click()
+            pagina.locator(".editor canvas").first.wait_for(timeout=ATTESA_S * 1000)
+            expect(pagina.locator(".non-salvata")).to_be_visible()
+            expect(titolo_pagina).to_have_count(0)
+    except (PlaywrightTimeout, AssertionError) as exc:
+        return _fallita(pagina, cartella, base, nome, f"{titolo} ({come}): {_messaggio(exc)}")
+    finally:
+        _chiudi_scheda(pagina)
+    return (nome, True, f"{titolo}: icona e tasto ? sul gruppo dell'editor, Indietro riprende")
+
+
+def prova_play_editor(pagina: Page, cartella: Path, base: str, brani: list[dict]) -> Esito:
+    """Su ogni brano con scheda, nell'editor: il pulsante Play/Pausa suona e ferma il brano
+    dell'editor (da fermo, e con un altro brano nel lettore); il doppio clic sull'onda lo fa
+    suonare in adaptive da lì, nella sezione cliccata, entro la tolleranza dell'aggancio."""
+    nome = "play nell'editor"
+    modalita_prima = leggi(f"{base}/api/lettore")["modalita"]  # type: ignore[index]
+    righe = []
+    try:
+        for i, brano in enumerate(brani):
+            titolo, id_ = brano["titolo"], brano["id"]
+            scheda = leggi(f"{base}/api/schede/{id_}")
+            sezioni = scheda["sezioni"]  # type: ignore[index]
+            durata = scheda["durata_s"]  # type: ignore[index]
+            if i == 0:
+                _azione(pagina, "stop")
+                aspetta_stato(pagina, "s.trasporto === 'fermo'")
+            # dal secondo brano il lettore ha ancora il brano di prima (in pausa)
+            _apri_scheda(pagina, titolo)
+            play = pagina.locator(".play-editor")
+            play.click()
+            if not aspetta_stato(pagina, f"s.trasporto === 'suona' && s.brano?.id === {id_!r}"):
+                return _fallita(pagina, cartella, base, nome, f"{titolo}: Play non lo fa suonare")
+            expect(play).to_have_attribute("aria-label", "Pausa")
+            play.click()
+            if not aspetta_stato(pagina, "s.trasporto === 'pausa'"):
+                return _fallita(pagina, cartella, base, nome, f"{titolo}: Pausa non lo ferma")
+            expect(play).to_have_attribute("aria-label", "Play")
+            # doppio clic a metà della sezione più lunga, partendo da plain
+            _azione(pagina, "modalita", {"modalita": "plain"})
+            aspetta_stato(pagina, "s.modalita === 'plain'")
+            fini = [s["inizio_s"] for s in sezioni[1:]] + [scheda["fine_s"]]  # type: ignore[index]
+            j = max(range(len(sezioni)), key=lambda n: fini[n] - sezioni[n]["inizio_s"])
+            t = (sezioni[j]["inizio_s"] + fini[j]) / 2
+            piano = pagina.locator(".onda-piano")
+            box = piano.bounding_box()
+            assert box is not None
+            pixel = box["width"] / durata
+            for s in sezioni:
+                for limite in (s["inizio_s"], s["pre_s"]):
+                    if limite is not None and abs(limite - t) * pixel < 12:
+                        t += 20 / pixel
+            pagina.locator(".onda-scorri").evaluate(
+                "(e, x) => { e.scrollLeft = x }", max(0, t * pixel - 400)
+            )
+            box = piano.bounding_box()
+            assert box is not None
+            pagina.mouse.dblclick(box["x"] + t * pixel, box["y"] + box["height"] * 0.7)
+            # l'aggancio porta il punto alla battuta più vicina: al massimo mezza battuta
+            griglia = scheda["griglia"]  # type: ignore[index]
+            barre = [60 / m["bpm"] * m["battiti"] for m in griglia["marcatori"]] if griglia else [0]
+            tolleranza = max(barre) / 2 + 0.3
+            stato = aspetta_stato(
+                pagina,
+                f"s.trasporto === 'suona' && s.brano?.id === {id_!r} && s.modalita === 'adaptive'",
+            )
+            if not stato:
+                return _fallita(pagina, cartella, base, nome, f"{titolo}: il doppio clic non suona")
+            pagina.screenshot(path=cartella / "play-editor.png")
+            if not (t - tolleranza <= stato["posizione_s"] <= t + tolleranza + ATTESA_S):
+                return _fallita(
+                    pagina,
+                    cartella,
+                    base,
+                    nome,
+                    f"{titolo}: cliccato a {t:.1f} s (±{tolleranza:.1f}), suona da "
+                    f"{stato['posizione_s']:.1f} s",
+                )
+            if stato["sezione"] != j:
+                return _fallita(
+                    pagina,
+                    cartella,
+                    base,
+                    nome,
+                    f"{titolo}: suona la sezione {stato['sezione']}, non {j}",
+                )
+            expect(play).to_have_attribute("aria-label", "Pausa")
+            play.click()
+            aspetta_stato(pagina, "s.trasporto === 'pausa'")
+            _chiudi_scheda(pagina)
+            righe.append(f"{titolo} da {t:.1f} s in {sezioni[j]['nome']}")
+    except (PlaywrightTimeout, AssertionError) as exc:
+        return _fallita(pagina, cartella, base, nome, _messaggio(exc))
+    finally:
+        _chiudi_scheda(pagina)
+        _azione(pagina, "stop")
+        _azione(pagina, "modalita", {"modalita": modalita_prima})
+        aspetta_stato(pagina, f"s.modalita === {modalita_prima!r}")
+    return (nome, bool(righe), "; ".join(righe) or "nessun brano con scheda")
+
+
+def prova_temi(pagina: Page, cartella: Path, base: str) -> Esito:
+    """Impostazioni → Temi: ogni tema scelto mette il suo `data-tema` su <html> (e lo salva sul
+    server), la scelta sopravvive a una ricarica, l'interruttore delle decorazioni mette
+    `data-decorazioni="no"`, il tema Personale ha tre colori. Alla fine le preferenze dell'utente
+    tornano com'erano."""
+    nome = "temi"
+    prima = leggi(f"{base}/api/predefiniti")
+    attributo = "document.documentElement.getAttribute"
+    region = pagina.get_by_role("region", name="Temi")
+    schede = region.locator("button.tema-scheda")
+
+    def sul_server(chiave: str, valore: object) -> bool:
+        scadenza = time.monotonic() + ATTESA_S
+        while time.monotonic() < scadenza:
+            if leggi(f"{base}/api/predefiniti")[chiave] == valore:  # type: ignore[index]
+                return True
+            time.sleep(0.2)
+        return False
+
+    def apri_temi() -> None:
+        pagina.get_by_role("button", name="Impostazioni", exact=True).click()
+        pagina.get_by_role("navigation", name="Sezioni delle impostazioni").get_by_role(
+            "link", name="Temi"
+        ).click()
+        schede.first.wait_for(timeout=ATTESA_S * 1000)
+
+    try:
+        apri_temi()
+        visti: dict[str, str] = {}
+        sfondi = set()
+        for i in range(schede.count()):
+            scheda = schede.nth(i)
+            etichetta = scheda.locator(".tema-nome").inner_text().split("\n")[0].strip()
+            scheda.click()
+            expect(scheda).to_have_attribute("aria-pressed", "true")
+            tema = pagina.evaluate(f"{attributo}('data-tema')")
+            sfondi.add(
+                pagina.evaluate(
+                    "getComputedStyle(document.documentElement).getPropertyValue('--notte').trim()"
+                )
+            )
+            if tema in visti.values() or not sul_server("tema", tema):
+                return _fallita(
+                    pagina, cartella, base, nome, f"«{etichetta}» dà data-tema={tema} ({visti})"
+                )
+            visti[etichetta] = tema
+            pagina.screenshot(path=cartella / f"tema-{tema}.png")
+        if len(sfondi) < 2:
+            return _fallita(
+                pagina, cartella, base, nome, f"tutti i temi hanno lo stesso sfondo {sfondi}"
+            )
+        # sopravvive a una ricarica
+        scelto = pagina.evaluate(f"{attributo}('data-tema')")
+        pagina.reload()
+        pagina.wait_for_load_state("networkidle")
+        pagina.wait_for_function(
+            "t => document.documentElement.getAttribute('data-tema') === t",
+            arg=scelto,
+            timeout=ATTESA_S * 1000,
+        )
+        # decorazioni: spente mettono data-decorazioni="no", accese lo tolgono
+        apri_temi()
+        decorazioni = region.get_by_role("checkbox")
+        for acceso in (not decorazioni.is_checked(), decorazioni.is_checked()):
+            decorazioni.set_checked(acceso)
+            atteso = None if acceso else "no"
+            try:
+                pagina.wait_for_function(
+                    f"a => {attributo}('data-decorazioni') === a",
+                    arg=atteso,
+                    timeout=ATTESA_S * 1000,
+                )
+            except PlaywrightTimeout:
+                trovato = pagina.evaluate(f"{attributo}('data-decorazioni')")
+                return _fallita(
+                    pagina,
+                    cartella,
+                    base,
+                    nome,
+                    f"decorazioni {'accese' if acceso else 'spente'}: data-decorazioni "
+                    f"{trovato!r} invece di {atteso!r}",
+                )
+            if not sul_server("decorazioni", acceso):
+                return _fallita(pagina, cartella, base, nome, f"decorazioni={acceso} non salvate")
+        # tema personale: tre colori che cambiano i token
+        region.locator("button.tema-scheda", has_text="Personale").first.click()
+        token = "getComputedStyle(document.documentElement).getPropertyValue('--notte').trim()"
+        letti = []
+        for fondo in ("#0f1a2b", "#2b0f1a"):
+            region.get_by_label("Colore fondo del tema Personale").fill(fondo)
+            pagina.wait_for_timeout(300)
+            letti.append(pagina.evaluate(token))
+        region.get_by_label("Colore primario del tema Personale").fill("#ff00aa")
+        region.get_by_label("Colore secondario del tema Personale").fill("#00ffaa")
+        pagina.screenshot(path=cartella / "tema-personale.png")
+        if (
+            pagina.evaluate(f"{attributo}('data-tema')") != "personale"
+            or len(set(letti)) != 2
+            or not pagina.evaluate("document.getElementById('tema-personale')?.textContent")
+        ):
+            return _fallita(pagina, cartella, base, nome, f"Personale: --notte {letti}")
+        if not sul_server(
+            "colori_personali", {"fondo": "#2b0f1a", "primario": "#ff00aa", "secondario": "#00ffaa"}
+        ):
+            return _fallita(pagina, cartella, base, nome, "i tre colori personali non sono salvati")
+    except (PlaywrightTimeout, AssertionError) as exc:
+        return _fallita(pagina, cartella, base, nome, _messaggio(exc))
+    finally:
+        pagina.wait_for_timeout(
+            800
+        )  # un salvataggio dei colori ancora in attesa non deve battere il ripristino
+        _json(base, "/api/predefiniti", "PUT", prima)
+        pagina.reload()
+        pagina.wait_for_load_state("networkidle")
+    try:
+        pagina.wait_for_function(
+            "t => document.documentElement.getAttribute('data-tema') === t",
+            arg=prima["tema"],  # type: ignore[index]
+            timeout=ATTESA_S * 1000,
+        )
+    except PlaywrightTimeout:
+        return _fallita(pagina, cartella, base, nome, "il tema dell'utente non torna dopo la prova")
+    return (
+        nome,
+        True,
+        f"{len(visti)} temi ({', '.join(visti.values())}), ricarica, decorazioni, Personale a "
+        f"tre colori; tema «{prima['tema']}» rimesso",  # type: ignore[index]
+    )
+
+
+NOME_PROVA_ICONE = "Prova icone suoni"
+
+
+def prova_icone_soundboard(pagina: Page, cartella: Path, base: str) -> Esito:
+    """Una soundboard di prova (creata ed eliminata dalla prova, le soundboard dell'utente non si
+    toccano) con un suono «Lupi nel bosco»: in Modifica la ricerca «lupo» trova icone, sceglierne
+    una fa comparire il gettone sul riquadro e la salva; «Togli l'icona» lo toglie."""
+    nome = "icone soundboard"
+    id_ = None
+    riquadro = pagina.locator(".riquadro", has_text="Lupi nel bosco")
+    gettone = riquadro.locator(".gettone")
+    try:
+        tavola = _json(
+            base, "/api/soundboard", "POST", {"nome": NOME_PROVA_ICONE, "ambientazione": "Prova"}
+        )
+        id_ = tavola["id"]  # type: ignore[index]
+        tavola["suoni"] = [  # type: ignore[index]
+            {
+                "id": "lupi",
+                "nome": "Lupi nel bosco",
+                "tipo": "loop",
+                "gruppo": "Suoni",
+                "varianti": [],
+                "volume": 0.8,
+                "dissolvenza_ms": 0,
+                "intervallo_s": None,
+                "icona": None,
+                "colore": None,
+                "immagine": None,
+            }
+        ]
+        _json(base, f"/api/soundboard/{id_}", "PUT", tavola)
+        pagina.reload()  # l'interfaccia rilegge le soundboard solo all'avvio
+        pagina.wait_for_load_state("networkidle")
+        pagina.locator(".sidebar").get_by_role("button", name="Soundboard", exact=True).click(
+            timeout=ATTESA_S * 1000
+        )
+        pagina.locator(".vista .griglia").get_by_role("button", name=NOME_PROVA_ICONE).first.click(
+            timeout=ATTESA_S * 1000
+        )
+        pagina.get_by_role("button", name="Modifica", exact=True).click()
+        riquadro.get_by_role("button").first.click()
+        pannello = pagina.get_by_role("complementary", name="Impostazioni di Lupi nel bosco")
+        expect(gettone).to_have_count(0)
+        cerca = pannello.get_by_label("Cerca un'icona")
+        cerca.fill("xyzqw")
+        expect(pannello.get_by_text("Nessuna icona per")).to_be_visible()
+        cerca.fill("lupo")
+        icone = pannello.get_by_role("radiogroup", name="Icone").locator("label.icona-scelta")
+        expect(icone.first).to_be_visible()
+        quante = icone.count()
+        pagina.screenshot(path=cartella / "icone-soundboard.png")
+        icone.first.click()
+        expect(gettone).to_have_count(1)
+        expect(riquadro).to_have_class(re.compile(r"\bcon-gettone\b"))
+        scelta = None
+        for _ in range(15):  # il salvataggio sul server segue la scelta di un attimo
+            scelta = _json(base, f"/api/soundboard/{id_}")["suoni"][0]["icona"]  # type: ignore[index]
+            if scelta:
+                break
+            time.sleep(0.2)
+        pagina.screenshot(path=cartella / "icone-soundboard.png")
+        pannello.get_by_role("button", name="Togli l'icona").click()
+        expect(gettone).to_have_count(0)
+    except (PlaywrightTimeout, AssertionError) as exc:
+        return _fallita(pagina, cartella, base, nome, _messaggio(exc))
+    finally:
+        if id_:
+            _json(base, f"/api/soundboard/{id_}", "DELETE")
+        pagina.reload()
+        pagina.wait_for_load_state("networkidle")
+    if not scelta:
+        return _fallita(pagina, cartella, base, nome, "l'icona scelta non arriva al server")
+    return (
+        nome,
+        True,
+        f"«lupo» trova {quante} icone, scelta {scelta}: gettone sul riquadro e sul server",
+    )
+
+
+def prova_swipe(pagina: Page, cartella: Path, base: str, album: str) -> Esito:
+    """Un evento rotella con deltaX deciso, fuori dall'onda, va indietro nella navigazione; il
+    contrario va avanti; uno piccolo non fa niente."""
+    nome = "swipe"
+    pagina.get_by_role("button", name="Album", exact=True).first.click()
+    indietro, avanti = pagina.get_by_label("Indietro"), pagina.get_by_label("Avanti")
+    titolo = pagina.locator("h1", has_text=album)
+    try:
+        pagina.get_by_role("button", name=album).first.click()
+        titolo.wait_for(timeout=ATTESA_S * 1000)
+        expect(indietro).to_be_enabled()
+        pagina.mouse.move(800, 400)
+        pagina.mouse.wheel(-20, 0)
+        pagina.wait_for_timeout(500)
+        piccolo = titolo.count()
+        pagina.wait_for_timeout(400)
+        pagina.mouse.wheel(-160, 0)
+        expect(titolo).to_have_count(0)
+        expect(avanti).to_be_enabled()
+        pagina.screenshot(path=cartella / "swipe.png")
+        pagina.wait_for_timeout(500)
+        pagina.mouse.wheel(160, 0)
+        titolo.wait_for(timeout=ATTESA_S * 1000)
+    except (PlaywrightTimeout, AssertionError) as exc:
+        return _fallita(pagina, cartella, base, nome, f"{album}: {_messaggio(exc)}")
+    if not piccolo:
+        return _fallita(pagina, cartella, base, nome, f"{album}: un deltaX di 20 px ha navigato")
+    return (nome, True, f"{album}: -160 px indietro, +160 px avanti, 20 px niente")
+
+
 def main(cartella: Path) -> int:
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     # le LETTORE_* dello sviluppo (.claude/settings.json) arriverebbero all'app attraverso
@@ -1789,7 +2464,7 @@ def main(cartella: Path) -> int:
                 esiti.append(prova_modalita(pagina, cartella, con_scheda[0]))
                 esiti.append(prova_scheda_corrente(pagina, cartella, con_scheda[0]))
                 esiti.append(prova_vai_da_brano(pagina, cartella, base, con_scheda[0]))
-                esiti.append(prova_doppio_clic(pagina, cartella, adaptive[0]))
+                esiti.append(prova_doppio_clic(pagina, cartella, base, adaptive[0]))
                 esiti.append(prova_altezza_onda(pagina, cartella, adaptive[0]))
                 esiti.append(prova_griglia_proposta(pagina, cartella, base, con_scheda))
                 esiti.append(prova_metronomo(pagina, cartella, base, con_scheda))
@@ -1803,18 +2478,26 @@ def main(cartella: Path) -> int:
                 esiti.append(prova_sposta_griglia(pagina, cartella, con_scheda[0]))
                 esiti.append(prova_sposta_battuta(pagina, cartella, base, con_scheda[0]))
                 esiti.append(prova_marcatori(pagina, cartella, base, con_scheda))
+                esiti.append(prova_marcatori_selezione(pagina, cartella, base, con_scheda))
+                esiti.append(prova_nomi_standard(pagina, cartella, base, con_scheda))
+                esiti.append(prova_clic_uscendo(pagina, cartella, base, con_scheda))
+                esiti.append(prova_scorciatoie_editor(pagina, cartella, base, adaptive[0]))
+                esiti.append(prova_play_editor(pagina, cartella, base, con_scheda))
                 esiti.append(prova_tratto(pagina, cartella, base, con_scheda))
                 esiti.append(prova_sezioni(pagina, cartella, con_scheda))
                 esiti.append(prova_frecce(pagina, cartella, con_scheda))
                 esiti.append(prova_passaggio(pagina, cartella, con_scheda))
             esiti.append(prova_playlist(pagina, base))
+            esiti.append(prova_swipe(pagina, cartella, base, titoli[0]))
             # in fondo: cambia pagina, e le prove sopra contano su quella lasciata da prova_suona
             esiti.append(prova_soundboard(pagina, cartella))
             esiti.append(prova_soundboard_tutte(pagina, cartella, base))
             esiti.append(prova_impostazioni(pagina, cartella, base))
             esiti.append(prova_predefiniti(pagina, cartella, base))
+            esiti.append(prova_temi(pagina, cartella, base))
             esiti.append(prova_cerca_suoni(pagina, cartella, base))
             esiti.append(prova_scaricamento_freesound(pagina, cartella))
+            esiti.append(prova_icone_soundboard(pagina, cartella, base))
             esiti.append(prova_nuova_soundboard(pagina, cartella, base))
             browser.close()
     finally:
@@ -1850,7 +2533,7 @@ def sviluppo(base: str, nomi: list[str], cartella: Path) -> int:
         "frecce": lambda pg: prova_frecce(pg, cartella, con_scheda),
         "passaggio": lambda pg: prova_passaggio(pg, cartella, con_scheda),
         "anteprima": lambda pg: prova_anteprima(pg, cartella, leggi(f"{base}/api/brani")),  # type: ignore[arg-type]
-        "doppio-clic": lambda pg: prova_doppio_clic(pg, cartella, con_scheda[0]["titolo"]),
+        "doppio-clic": lambda pg: prova_doppio_clic(pg, cartella, base, con_scheda[0]["titolo"]),
         "metronomo": lambda pg: prova_metronomo(pg, cartella, base, con_scheda),
         "salto-netto": lambda pg: prova_salto_netto(pg, cartella, con_scheda[0]["titolo"]),
         "avanzate": lambda pg: prova_avanzate(pg, cartella, con_scheda[0]["titolo"]),
@@ -1863,6 +2546,21 @@ def sviluppo(base: str, nomi: list[str], cartella: Path) -> int:
         "sposta-battuta": lambda pg: prova_sposta_battuta(pg, cartella, base, con_scheda[0]),
         "marcatori": lambda pg: prova_marcatori(pg, cartella, base, con_scheda),
         "tratto": lambda pg: prova_tratto(pg, cartella, base, con_scheda),
+        "marcatori-selezione": lambda pg: prova_marcatori_selezione(pg, cartella, base, con_scheda),
+        "nomi-standard": lambda pg: prova_nomi_standard(pg, cartella, base, con_scheda),
+        "clic-uscendo": lambda pg: prova_clic_uscendo(pg, cartella, base, con_scheda),
+        "scorciatoie-editor": lambda pg: prova_scorciatoie_editor(
+            pg, cartella, base, con_scheda[0]["titolo"]
+        ),
+        "play-editor": lambda pg: prova_play_editor(pg, cartella, base, con_scheda),
+        "temi": lambda pg: prova_temi(pg, cartella, base),
+        "icone-soundboard": lambda pg: prova_icone_soundboard(pg, cartella, base),
+        "swipe": lambda pg: prova_swipe(
+            pg,
+            cartella,
+            base,
+            leggi(f"{base}/api/album")[0]["titolo"],  # type: ignore[index]
+        ),
     }
     esiti: list[Esito] = []
     with sync_playwright() as p:

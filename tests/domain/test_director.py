@@ -18,6 +18,7 @@ from lettore.domain.director import (
     PlayerState,
     PlayQueue,
     PlayTrack,
+    PlayTrackAt,
     PlayTrackSection,
     PreviewGrid,
     PreviousSection,
@@ -1123,3 +1124,228 @@ def test_turn_at_48k_with_real_grid_and_section_beyond_2_pow_23() -> None:
             0, round(260.0 * rate), 1000, round(260.0 * rate), round(300.0 * rate), boundary
         )
     ]
+
+
+# --- suona da un punto in adaptive: il doppio clic sull'onda dell'editor ----------------
+
+AT_S = 25.5  # nella sezione B (entra da 18 s, loop 20-40 s)
+B_LOOP = (20_000, 40_000)
+
+
+def test_play_track_at_from_stopped_loads_then_starts_at_the_point_in_adaptive() -> None:
+    state, commands = run(PlayerState(rate=RATE), PlayTrackAt(T3, AT_S))
+
+    assert commands[0] == p.Load(0, Path("/c/t3.wav")) and state.mode == "adaptive"
+
+    state, commands = run(state, p.Loaded(0, 100_000, RATE))
+    assert commands == [p.SetLoop(0, *B_LOOP), p.Play(0, 25_500, 20)]
+    assert state.transport is Transport.PLAYING and state.section == 2
+
+
+def test_play_track_at_with_another_track_paused_stops_it_and_starts_at_the_point() -> None:
+    state, _ = run(playing(mode="adaptive", position=12_000), Pause())
+
+    state, commands = run(state, PlayTrackAt(T3, AT_S))
+    assert commands[0] == p.Stop(0, 0)
+
+    state, commands = run(state, p.Loaded(0, 100_000, RATE))
+    assert commands == [p.SetLoop(0, *B_LOOP), p.Play(0, 25_500, 20)]
+
+
+def test_play_track_at_with_another_track_playing_crossfades_at_once_at_the_point() -> None:
+    state = playing(T2, position=5_000)
+
+    state, commands = run(state, PlayTrackAt(T3, AT_S))
+    assert commands[0] == p.Load(1, Path("/c/t3.wav"))
+    assert state.transition is not None and not state.transition.wait_bar
+
+    state, commands = run(state, p.Loaded(1, 100_000, RATE))
+    assert commands == [p.SetLoop(1, *B_LOOP), p.Stop(0, 3000), p.Play(1, 25_500, 3000)]
+    assert state.active == 1 and state.mode == "adaptive" and state.section == 2
+
+
+def test_play_track_at_does_not_leave_the_old_track_in_adaptive_while_loading() -> None:
+    state = playing(T1, position=5_000)
+
+    state, _ = run(state, PlayTrackAt(T3, AT_S))
+
+    assert state.mode == "plain" and state.section is None
+
+
+def test_play_track_at_cancels_pending_jump_on_the_old_deck() -> None:
+    state = playing(mode="adaptive", position=12_000)
+    state, _ = run(state, SelectSection(2))
+
+    state, commands = run(state, PlayTrackAt(T3, AT_S))
+
+    assert commands[0] == p.CancelJump(0) and state.pending is None
+
+
+def test_play_track_at_second_click_while_the_track_is_loading_wins() -> None:
+    state, _ = run(playing(position=12_000), PlayTrackAt(T3, AT_S))
+
+    state, commands = run(state, PlayTrackAt(T3, 45.0))
+    assert commands == []
+
+    state, commands = run(state, p.Loaded(1, 100_000, RATE))
+    assert commands[-1] == p.Play(1, 45_000, 3000) and state.section == 3
+
+
+def test_play_track_at_on_the_playing_track_switches_to_adaptive_and_seeks_there() -> None:
+    state = playing(position=12_000)
+
+    state, commands = run(state, PlayTrackAt(T1, AT_S))
+
+    assert state.mode == "adaptive" and state.section == 2 and state.loop == B_LOOP
+    assert commands == [p.SetLoop(0, *B_LOOP), p.Play(0, 25_500, 30)]
+    assert state.transport is Transport.PLAYING
+
+
+def test_play_track_at_on_the_playing_adaptive_track_just_moves_there() -> None:
+    state = playing(mode="adaptive", position=12_000)
+
+    state, commands = run(state, PlayTrackAt(T1, AT_S))
+
+    assert commands == [p.SetLoop(0, *B_LOOP), p.Play(0, 25_500, 30)]
+
+
+def test_play_track_at_on_the_paused_track_starts_playing_from_the_point() -> None:
+    state, _ = run(playing(position=12_000), Pause())
+
+    state, commands = run(state, PlayTrackAt(T1, AT_S))
+
+    assert commands == [p.SetLoop(0, *B_LOOP), p.Play(0, 25_500, 20)]
+    assert state.transport is Transport.PLAYING and state.mode == "adaptive"
+
+
+def test_play_track_at_on_the_stopped_track_starts_playing_from_the_point() -> None:
+    state, _ = run(playing(position=12_000), Stop())
+    assert state.transport is Transport.STOPPED
+
+    state, commands = run(state, PlayTrackAt(T1, AT_S))
+
+    assert commands == [p.SetLoop(0, *B_LOOP), p.Play(0, 25_500, 20)]
+    assert state.transport is Transport.PLAYING and state.mode == "adaptive"
+
+
+def test_play_track_at_on_the_track_still_loading_starts_there_when_loaded() -> None:
+    state, _ = run(PlayerState(rate=RATE), PlayTrack(T1))
+
+    state, commands = run(state, PlayTrackAt(T1, AT_S))
+    assert commands == [] and state.mode == "adaptive" and state.transport is Transport.LOADING
+
+    state, commands = run(state, p.Loaded(0, 100_000, RATE))
+    assert commands == [p.SetLoop(0, *B_LOOP), p.Play(0, 25_500, 20)]
+
+
+def test_play_track_at_on_the_current_track_drops_a_waiting_handover() -> None:
+    state = playing(mode="adaptive", position=12_000)
+    state, _ = run(state, PlayTrackSection(T3, 2), p.Loaded(1, 100_000, RATE))
+
+    state, commands = run(state, PlayTrackAt(T1, AT_S))
+
+    assert commands[0] == p.Stop(1, 0) and state.transition is None and state.queue == (T1,)
+
+
+def test_play_track_at_goes_into_the_queue_after_the_current_track() -> None:
+    state = playing(position=12_000)
+
+    state, _ = run(state, PlayTrackAt(T3, AT_S), p.Loaded(1, 100_000, RATE))
+
+    assert state.queue == (T1, T3) and state.queue_index == 1
+
+
+def test_play_track_at_without_sheet_starts_at_the_point_in_plain() -> None:
+    state, _ = run(PlayerState(rate=RATE), PlayTrackAt(T2, 30.0))
+
+    state, commands = run(state, p.Loaded(0, 80_000, RATE))
+
+    assert commands == [p.Play(0, 30_000, 20)] and state.section is None
+
+
+@pytest.mark.parametrize(("seconds", "sample"), [(-3.0, 0), (250.0, 100_000)])
+def test_play_track_at_clamps_the_point_to_the_track(seconds: float, sample: int) -> None:
+    state, _ = run(PlayerState(rate=RATE), PlayTrackAt(T1, seconds), p.Loaded(0, 100_000, RATE))
+
+    assert state.position == sample
+
+
+LATE_AT_48K = sheet(
+    durata_s=300.0,
+    fine_s=300.0,
+    sezioni=[
+        {"nome": "INTRO", "inizio_s": 0.0, "a_fine": "loop"},
+        {"nome": "TARDA", "inizio_s": 190.5504166, "pre_s": 180.1234567, "a_fine": "loop"},
+    ],
+)
+
+
+@pytest.mark.parametrize("seconds", [185.2500123, 190.5504166])
+def test_play_track_at_48k_beyond_2_pow_23_uses_the_rounded_sample_and_section(
+    seconds: float,
+) -> None:
+    rate = 48_000
+    target = TrackRef("t4", Path("/c/t4.wav"), LATE_AT_48K, 300.0)
+    state, _ = run(PlayerState(rate=rate), PlayTrackAt(target, seconds))
+
+    state, commands = run(state, p.Loaded(0, 14_400_000, rate))
+
+    sample = round(seconds * rate)
+    assert sample > 2**23
+    assert commands == [
+        p.SetLoop(0, round(190.5504166 * rate), round(300.0 * rate)),
+        p.Play(0, sample, 20),
+    ]
+    assert state.section == 1
+
+
+def test_play_track_at_48k_on_the_playing_track_seeks_to_the_rounded_sample() -> None:
+    rate = 48_000
+    target = TrackRef("t4", Path("/c/t4.wav"), LATE_AT_48K, 300.0)
+    state, _ = run(
+        PlayerState(rate=rate, mode="adaptive"), PlayTrack(target), p.Loaded(0, 14_400_000, rate)
+    )
+
+    state, commands = run(state, PlayTrackAt(target, 190.5504166))
+
+    assert commands[-1] == p.Play(0, round(190.5504166 * rate), 30) and state.section == 1
+
+
+def _adaptive_on_t1_with_t3_waiting(rate: int, loaded: bool) -> PlayerState:
+    """T1 suona in adaptive con griglia; PlayTrack(T3) ha armato un passaggio alla battuta."""
+    state, _ = run(
+        PlayerState(rate=rate, mode="adaptive"),
+        PlayTrack(T1),
+        p.Loaded(0, 100 * rate, rate),
+        p.Position(0, 12 * rate),
+        PlayTrack(T3),
+    )
+    assert state.transition is not None and state.transition.wait_bar
+    if loaded:
+        state, commands = run(state, p.Loaded(1, 100 * rate, rate))
+        assert commands == [] and state.transition is not None and state.transition.loaded
+    return state
+
+
+@pytest.mark.parametrize("rate", [RATE, 48_000])
+def test_play_track_at_on_the_track_loading_for_a_bar_handover_enters_at_once(rate: int) -> None:
+    state = _adaptive_on_t1_with_t3_waiting(rate, loaded=False)
+
+    state, commands = run(state, PlayTrackAt(T3, 25.5000123))
+    assert commands == [] and state.transition is not None and not state.transition.wait_bar
+
+    state, commands = run(state, p.Loaded(1, 100 * rate, rate))
+    assert state.active == 1 and state.transition is None
+    assert commands[-1] == p.Play(1, round(25.5000123 * rate), 3000)
+
+
+@pytest.mark.parametrize("rate", [RATE, 48_000])
+def test_play_track_at_on_the_track_already_loaded_for_a_bar_handover_crossfades_now(
+    rate: int,
+) -> None:
+    state = _adaptive_on_t1_with_t3_waiting(rate, loaded=True)
+
+    state, commands = run(state, PlayTrackAt(T3, 25.5000123))
+
+    assert state.active == 1 and state.transition is None
+    assert commands[-2:] == [p.Stop(0, 3000), p.Play(1, round(25.5000123 * rate), 3000)]

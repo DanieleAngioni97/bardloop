@@ -15,6 +15,8 @@ export type SoundboardApi = {
   setVolume: (volume: number) => void
   /** Copia il file tra i suoni sul server; risponde con il nome scelto e la durata */
   registraFile: (file: File) => Promise<Variante>
+  /** Copia l'immagine di un riquadro tra i suoni sul server; risponde con il nome scelto */
+  registraImmagine: (file: File) => Promise<string>
   premi: (tavola: string, suono: string) => void
   scena: (tavola: string, scena: string) => void
   volumeSuono: (tavola: string, suono: string, volume: number) => void

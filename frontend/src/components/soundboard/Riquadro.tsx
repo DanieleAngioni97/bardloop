@@ -1,4 +1,7 @@
+import { useState } from 'react'
 import { NOME_TIPO, type Colpo, type Suono } from '../../lib/soundboard'
+import { contenutoGettone, stileColore } from '../../lib/icone-suoni'
+import { Gettone } from './Gettone'
 
 type Props = {
   suono: Suono
@@ -30,6 +33,9 @@ export function Riquadro({
   onFile,
 }: Props) {
   const ultimo = colpi.at(-1)
+  // l'immagine che non si è caricata: il riquadro lo sa, così non riserva il posto di un gettone assente
+  const [rotta, setRotta] = useState<string | null>(null)
+  const contenuto = contenutoGettone(suono, rotta)
   const classi = [
     'riquadro',
     `tipo-${suono.tipo}`,
@@ -37,6 +43,8 @@ export function Riquadro({
     colpi.length ? 'suona' : '',
     selezionato ? 'selezionato' : '',
     disponibile === 'pronto' ? '' : `non-pronto ${disponibile}`,
+    contenuto ? 'con-gettone' : '',
+    suono.colore ? 'colorato' : '',
   ].join(' ')
   const varianti = suono.varianti.length
   const stato =
@@ -53,7 +61,7 @@ export function Riquadro({
   return (
     <div
       className={classi}
-      style={{ ['--dissolvenza' as string]: `${suono.dissolvenza_ms}ms` }}
+      style={{ ['--dissolvenza' as string]: `${suono.dissolvenza_ms}ms`, ...stileColore(suono.colore) }}
       onDragOver={(e) => modifica && e.preventDefault()}
       onDrop={(e) => {
         if (!modifica) return
@@ -76,6 +84,7 @@ export function Riquadro({
             {varianti > 1 && <span className="riquadro-varianti"> ×{varianti}</span>}
           </span>
         </span>
+        <Gettone suono={suono} contenuto={contenuto} onRotta={setRotta} />
         <span className="riquadro-nome">{suono.nome}</span>
         <span className="riquadro-vita" aria-hidden="true">
           {disponibile !== 'pronto' && (

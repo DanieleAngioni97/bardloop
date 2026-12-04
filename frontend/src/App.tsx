@@ -22,12 +22,22 @@ import { PaginaSoundboardTutte } from './components/soundboard/PaginaSoundboardT
 import { Sidebar } from './components/Sidebar'
 import { LibreriaProvider } from './libreria'
 import { useLibreria } from './libreria-contesto'
-import { avanti, indietro, inizio, vai, type Navigazione, type Pagina } from './lib/navigazione'
+import {
+  avanti,
+  esitoEditor,
+  indietro,
+  inizio,
+  PAGINA_SCORCIATOIE_EDITOR,
+  vai,
+  type Navigazione,
+  type Pagina,
+} from './lib/navigazione'
 import { segnaModifiche } from './lib/desktop'
-import { shortcutFor, staScrivendo } from './lib/shortcuts'
+import { shortcutFor, staScrivendo, tastoDelRadio } from './lib/shortcuts'
 import { SoundboardProvider, type TastiSoundboard } from './soundboard'
 import { useModalitaBrowser } from './useModalitaBrowser'
 import { usePlayer } from './usePlayer'
+import { useSwipeNavigazione } from './useSwipeNavigazione'
 
 const PASSO_VOLUME = 0.05
 const DURATA_AVVISO_MS = 4000
@@ -38,6 +48,8 @@ function App() {
   const [ricerca, setRicerca] = useState('')
   const [editor, setEditor] = useState<string | null>(null)
   const [sporco, setSporco] = useState(false)
+  // l'editor nascosto mentre si guardano le scorciatoie in Impostazioni: l'indice della pagina da cui è partito
+  const [sospeso, setSospeso] = useState<number | null>(null)
   const [avviso, setAvviso] = useState<string | null>(null)
   const timer = useRef<number | undefined>(undefined)
   const statoRef = useRef(stato)
@@ -64,17 +76,34 @@ function App() {
   const lasciaEditor = useCallback(() => {
     if (sporco && !window.confirm('La scheda ha modifiche non salvate. Uscire senza salvarle?')) return false
     setEditor(null)
+    setSospeso(null)
     setSporco(false)
     return true
   }, [sporco])
 
   const sposta = useCallback(
     (cambia: (n: Navigazione) => Navigazione) => {
-      if (editor && !lasciaEditor()) return
+      if (editor) {
+        // Indietro dalle scorciatoie riporta all'editor com'era, senza conferma: non si è mai usciti
+        if (esitoEditor(sospeso, cambia(navigazione)) === 'riprendi') setSospeso(null)
+        else if (!lasciaEditor()) return
+      }
       setNavigazione(cambia)
     },
-    [editor, lasciaEditor],
+    [editor, sospeso, navigazione, lasciaEditor],
   )
+
+  // l'icona delle scorciatoie nell'editor: Impostazioni sopra la pagina dell'editor, che resta in memoria
+  const apriScorciatoie = useCallback(() => {
+    setSospeso(navigazione.indice)
+    setNavigazione((n) => vai(n, PAGINA_SCORCIATOIE_EDITOR))
+  }, [navigazione.indice])
+
+  // swipe a due dita sul trackpad: Indietro e Avanti come i pulsanti della barra alta
+  useSwipeNavigazione((verso) => {
+    if (verso === 'indietro' && navigazione.indice > 0) sposta(indietro)
+    if (verso === 'avanti' && navigazione.indice < navigazione.pagine.length - 1) sposta(avanti)
+  })
 
   const azione = useCallback(
     (nome: string, corpo: unknown = {}) => {
@@ -92,7 +121,13 @@ function App() {
         editable: bersaglio.isContentEditable,
       })
     }
+    const delRadio = (e: KeyboardEvent) => {
+      const bersaglio = e.target as HTMLInputElement
+      return tastoDelRadio({ tag: bersaglio.tagName, type: bersaglio.type ?? '' }, e.key)
+    }
     const premi = (e: KeyboardEvent) => {
+      // frecce e Spazio su un radio a fuoco muovono la scelta: né volume, né play, né sezioni
+      if (delRadio(e)) return
       // sulla pagina della soundboard i tasti dei riquadri vengono prima di quelli del lettore
       // nell'editor della scheda i suoi tasti (annulla, salva…) vengono prima di quelli del lettore
       if (tastiEditor.current?.(e) || tastiSoundboard.current(e)) {
@@ -122,7 +157,7 @@ function App() {
     }
     // lo spazio non deve "cliccare" il pulsante o la casella selezionati: il browser lo fa al rilascio
     const rilascia = (e: KeyboardEvent) => {
-      if (e.key === ' ' && !scrivendo(e)) e.preventDefault()
+      if (e.key === ' ' && !scrivendo(e) && !delRadio(e)) e.preventDefault()
     }
     window.addEventListener('keydown', premi, true)
     window.addEventListener('keyup', rilascia, true)
@@ -143,7 +178,10 @@ function App() {
   const comandi: Comandi = {
     azione,
     vai: (pagina: Pagina) => sposta((n) => vai(n, pagina)),
-    apriScheda: setEditor,
+    apriScheda: (id: string) => {
+      setSospeso(null)
+      setEditor(id)
+    },
     avviso: mostraAvviso,
     branoCorrente: stato.brano?.id ?? null,
     suona: stato.trasporto === 'suona',
@@ -177,6 +215,8 @@ function App() {
             setRicerca={setRicerca}
             editor={editor}
             lasciaEditor={lasciaEditor}
+            sospeso={sospeso !== null}
+            apriScorciatoie={apriScorciatoie}
             sporco={sporco}
             setSporco={setSporco}
             tastiEditor={tastiEditor}
@@ -201,6 +241,9 @@ type CorpoProps = {
   setRicerca: (testo: string) => void
   editor: string | null
   lasciaEditor: () => boolean
+  /** L'editor è aperto ma nascosto: si stanno guardando le scorciatoie */
+  sospeso: boolean
+  apriScorciatoie: () => void
   sporco: boolean
   setSporco: (sporco: boolean) => void
   tastiEditor: Ref<TastiEditor>
@@ -232,20 +275,27 @@ function Pagina({ pagina, ricerca, stato }: { pagina: Pagina; ricerca: string; s
     case 'coda':
       return <QueueView stato={stato} />
     case 'impostazioni':
-      return <SettingsView stato={stato} />
+      return <SettingsView stato={stato} gruppoScorciatoie={pagina.gruppo} />
   }
 }
 
-function Corpo({ stato, collegato, esci, navigazione, sposta, ricerca, setRicerca, editor, lasciaEditor, sporco, setSporco, tastiEditor, salvaEditor }: CorpoProps) {
+function Corpo({ stato, collegato, esci, navigazione, sposta, ricerca, setRicerca, editor, lasciaEditor, sospeso, apriScorciatoie, sporco, setSporco, tastiEditor, salvaEditor }: CorpoProps) {
   const { aggiorna } = useLibreria()
   const { azione, avviso } = useComandi()
   const pagina = navigazione.pagine[navigazione.indice]
   const contenuto = useRef<HTMLElement>(null)
+  const editorInVista = editor !== null && !sospeso
+  // dov'era scorsa la pagina dell'editor prima di guardare le scorciatoie
+  const scorrimentoEditor = useRef(0)
 
   // una pagina nuova parte dall'alto, come in un browser
   useEffect(() => {
     contenuto.current?.scrollTo(0, 0)
   }, [pagina])
+  // tornando all'editor dalle scorciatoie riprende da dove era
+  useEffect(() => {
+    if (editorInVista) contenuto.current?.scrollTo(0, scorrimentoEditor.current)
+  }, [editorInVista])
 
   // dopo il salvataggio di una scheda il brano diventa "Adaptive" negli elenchi
   const chiudiEditor = useMemo(
@@ -259,7 +309,7 @@ function Corpo({ stato, collegato, esci, navigazione, sposta, ricerca, setRicerc
 
   return (
     <div className="app">
-      <Sidebar pagina={editor ? null : pagina} inCoda={stato.coda.length} collegato={collegato} esci={esci} />
+      <Sidebar pagina={editorInVista ? null : pagina} inCoda={stato.coda.length} collegato={collegato} esci={esci} />
       <main className="contenuto" ref={contenuto}>
         <BarraAlta
           indietro={navigazione.indice > 0 ? () => sposta(indietro) : null}
@@ -277,21 +327,28 @@ function Corpo({ stato, collegato, esci, navigazione, sposta, ricerca, setRicerc
             "Riavvia motore" nelle Impostazioni.
           </p>
         )}
-        {editor ? (
-          <SheetEditor
-            key={editor}
-            branoId={editor}
-            stato={stato}
-            azione={azione}
-            avviso={avviso}
-            onSporco={setSporco}
-            tasti={tastiEditor}
-            salvataggio={salvaEditor}
-            onChiudi={chiudiEditor}
-          />
-        ) : (
-          <Pagina pagina={pagina} ricerca={ricerca} stato={stato} />
+        {editor && (
+          // nascosto, non smontato: le modifiche non salvate restano mentre si guardano le scorciatoie
+          <div style={{ display: sospeso ? 'none' : 'contents' }}>
+            <SheetEditor
+              key={editor}
+              branoId={editor}
+              stato={stato}
+              azione={azione}
+              avviso={avviso}
+              onSporco={setSporco}
+              tasti={tastiEditor}
+              salvataggio={salvaEditor}
+              onChiudi={chiudiEditor}
+              attivo={!sospeso}
+              onScorciatoie={() => {
+                scorrimentoEditor.current = contenuto.current?.scrollTop ?? 0
+                apriScorciatoie()
+              }}
+            />
+          </div>
         )}
+        {!editorInVista && <Pagina pagina={pagina} ricerca={ricerca} stato={stato} />}
       </main>
       <PlayerBar stato={stato} />
     </div>

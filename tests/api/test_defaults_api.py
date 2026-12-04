@@ -6,6 +6,7 @@ from pathlib import Path
 from lettore.config import Paths
 from lettore.domain.defaults import Defaults
 from lettore.engine import protocol as p
+from lettore.storage.json_repositories import JsonDefaultsRepository
 from tests.api.conftest import WITH_SHEET, WITHOUT_SHEET, Harness, make_harness
 
 
@@ -23,6 +24,9 @@ def test_defaults_start_from_the_built_in_values(api: Harness) -> None:
         "soglia_colpo_s": 10,
         "volume_soundboard": 1.0,
         "salto_schede_nuove_ms": 1000,
+        "tema": "base",
+        "decorazioni": True,
+        "colori_personali": {"fondo": "#12131f", "primario": "#4fe3d6", "secondario": "#f2b33d"},
     }
 
 
@@ -81,3 +85,64 @@ def test_saving_the_defaults_keeps_the_remembered_soundboard_volume(api: Harness
 
     assert saved["volume_soundboard"] == 0.5
     assert api.client.get("/api/predefiniti").json()["dissolvenza_brani_ms"] == 2000
+
+
+def test_theme_is_saved_and_found_again_at_the_next_start(api: Harness, paths: Paths) -> None:
+    assert _put(api, tema="roccia").get("tema") == "roccia"
+
+    assert json.loads(paths.defaults.read_text()).get("tema") == "roccia"
+    assert JsonDefaultsRepository(paths.defaults).get().tema == "roccia"
+
+
+def test_unknown_theme_becomes_the_base_theme(api: Harness) -> None:
+    saved = _put(api, tema="inesistente", dissolvenza_brani_ms=1500)
+
+    assert saved.get("tema") == "base"
+    assert saved["dissolvenza_brani_ms"] == 1500
+
+
+def test_unknown_theme_in_the_saved_file_keeps_the_other_defaults(paths: Paths) -> None:
+    paths.defaults.parent.mkdir(parents=True, exist_ok=True)
+    paths.defaults.write_text(json.dumps({"dissolvenza_brani_ms": 1500, "tema": "scomparso"}))
+
+    loaded = JsonDefaultsRepository(paths.defaults).get()
+
+    assert loaded.tema == "base"
+    assert loaded.dissolvenza_brani_ms == 1500
+
+
+def test_custom_colors_are_saved(api: Harness) -> None:
+    colors = {"fondo": "#1c1713", "primario": "#3cc4b8", "secondario": "#d4a64a"}
+
+    _put(api, tema="personale", colori_personali=colors)
+
+    saved = api.client.get("/api/predefiniti").json()
+    assert saved.get("tema") == "personale"
+    assert saved.get("colori_personali") == colors
+
+
+def test_custom_color_that_is_not_a_hex_is_refused(api: Harness) -> None:
+    colors = {"fondo": "rosso", "primario": "#3cc4b8", "secondario": "#d4a64a"}
+    body = {**Defaults().model_dump(), "colori_personali": colors}
+
+    assert api.client.put("/api/predefiniti", json=body).status_code == 422
+
+
+def test_every_theme_of_the_registry_is_accepted(api: Harness) -> None:
+    registry = (
+        "base ottone roccia taverna neon cianotipo brevetto pergamena lava bosco "
+        "militech afterlife manuale frontiera personale"
+    )
+    for theme in registry.split():
+        assert _put(api, tema=theme).get("tema") == theme
+
+
+def test_theme_decorations_are_on_by_default_and_the_switch_is_saved(
+    api: Harness, paths: Paths
+) -> None:
+    assert api.client.get("/api/predefiniti").json().get("decorazioni") is True
+
+    assert _put(api, decorazioni=False).get("decorazioni") is False
+
+    assert json.loads(paths.defaults.read_text()).get("decorazioni") is False
+    assert JsonDefaultsRepository(paths.defaults).get().decorazioni is False

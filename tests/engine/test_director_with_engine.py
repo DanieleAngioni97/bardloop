@@ -12,6 +12,7 @@ from lettore.domain.director import (
     NextSection,
     PlayerState,
     PlayTrack,
+    PlayTrackAt,
     PlayTrackSection,
     SelectSection,
     Settings,
@@ -159,6 +160,49 @@ LATE = Sheet.model_validate(
         ],
     }
 )
+
+
+def test_play_from_a_point_beyond_2_pow_23_starts_there_in_the_section_loop(long_wav: Path) -> None:
+    async def scenario() -> None:
+        state = PlayerState(rate=RATE)
+        queue: asyncio.Queue[Event] = asyncio.Queue()
+        engine = Engine(config(), on_event=queue.put_nowait)
+        positions: list[int] = []
+
+        async def act(action: object) -> None:
+            nonlocal state
+            state, commands = decide(state, action)  # type: ignore[arg-type]
+            if commands:
+                await engine.send(*commands)
+
+        async def follow(seconds: float) -> None:
+            loop = asyncio.get_running_loop()
+            deadline = loop.time() + seconds
+            while (left := deadline - loop.time()) > 0:
+                try:
+                    event = await asyncio.wait_for(queue.get(), left)
+                except TimeoutError:
+                    break
+                await act(event)
+                if isinstance(event, Position):
+                    positions.append(event.sample)
+
+        await engine.start()
+        try:
+            # nella pre-sezione di TARDA, non su un numero tondo, oltre 2^23 campioni
+            await act(PlayTrackAt(TrackRef("lungo", long_wav, LATE, 300.0), 189.5000123))
+            await follow(3.0)
+
+            start = round(189.5000123 * RATE)
+            assert start > 2**23 and state.mode == "adaptive" and state.section == 1
+            assert positions and start - 1 <= positions[0] < start + 2400 * 2, positions[:3]
+            # parte da P, arriva alla fine del loop e torna a I, mai a P
+            end = round(192.3333333 * RATE)
+            assert all(start - 1 <= s < end + 2400 for s in positions), positions[-3:]
+        finally:
+            await engine.stop()
+
+    asyncio.run(asyncio.wait_for(scenario(), timeout=30))
 
 
 def test_section_of_another_track_takes_over_on_the_bar(short_wav: Path, long_wav: Path) -> None:

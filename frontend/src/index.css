@@ -1,6 +1,8 @@
 /* Notte di città piovosa: base indaco, due neon con un significato ciascuno.
-   ciano = adesso (brano e sezione correnti), ambra = in attesa della battuta. */
-:root {
+   ciano = adesso (brano e sezione correnti), ambra = in attesa della battuta.
+   :where() toglie la specificità al blocco base: ogni tema ([data-tema='…'], src/temi/) lo
+   supera qualunque sia l'ordine dei fogli di stile. */
+:where(:root) {
   --notte: #12131f;
   --asfalto: #1b1d2e;
   --asfalto-alto: #23263a;
@@ -14,7 +16,20 @@
   --ambra: #f2b33d;
   --ambra-scuro: #3d2f12;
   --errore: #ff6b81;
+  /* le ombre: un tema chiaro cambia il colore (un bruno al posto del nero) o abbassa la forza (0–1) */
+  --ombra: #000;
+  --ombra-forza: 1;
   --raggio: 4px;
+
+  /* nomi semantici: i temi ridefiniscono ciano e ambra, questi li seguono */
+  --primario: var(--ciano);
+  --secondario: var(--ambra);
+
+  /* il logo che scorre nelle attese: nel tema base i colori del favicon */
+  --logo-onda: #5fc7c0;
+  --logo-barra: #e8e6e1;
+  /* la fine del gradiente della copertina «Brani preferiti» (l'inizio è --ciano-scuro) */
+  --copertina-fine: #2a2f6b;
 
   --corpo: 'Avenir Next', 'Avenir', system-ui, sans-serif;
   --insegna: 'Avenir Next Condensed', 'Avenir Next', system-ui, sans-serif;
@@ -27,8 +42,28 @@
   color: var(--testo);
 }
 
+/* gli altri temi portano il logo nei loro colori, se il tema non sceglie altro */
+:where([data-tema]:not([data-tema='base'])) {
+  --logo-onda: var(--primario);
+  --logo-barra: var(--testo);
+  --copertina-fine: color-mix(in srgb, var(--linea-forte) 75%, var(--notte));
+}
+
 * {
   box-sizing: border-box;
+}
+
+/* regola generale, per ogni tema: se il sistema chiede meno movimento, niente animazioni
+   né transizioni (lo stato cambia, il movimento no) */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 body {
@@ -103,7 +138,8 @@ h2 {
 
 .app {
   display: grid;
-  grid-template-columns: 16rem 1fr;
+  /* minmax(0, …): una riga che non va a capo (sezioni, soundboard) non allarga la finestra */
+  grid-template-columns: 16rem minmax(0, 1fr);
   grid-template-rows: 1fr auto;
   grid-template-areas:
     'sidebar contenuto'
@@ -390,6 +426,98 @@ h2 {
   margin-top: 1rem;
 }
 
+/* Impostazioni → Temi: le schede dei temi per famiglia, i tre colori del tema Personale */
+.temi-elenco {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+  gap: 0.75rem;
+}
+
+button.tema-scheda {
+  display: grid;
+  align-content: start;
+  gap: 0.35rem;
+  padding: 0.8rem 0.9rem;
+  text-align: left;
+  background: var(--asfalto-alto);
+  border: 1px solid var(--linea);
+  border-radius: var(--raggio);
+  color: var(--testo);
+}
+
+button.tema-scheda[aria-pressed='true'] {
+  border-color: var(--primario);
+  box-shadow: inset 0 0 0 1px var(--primario);
+}
+
+@media (hover: hover) {
+  button.tema-scheda:hover:not([aria-pressed='true']) {
+    border-color: var(--linea-forte);
+  }
+}
+
+.tema-nome {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-weight: 600;
+}
+
+.tema-descrizione {
+  color: var(--tenue);
+  font-size: 0.88em;
+  line-height: 1.35;
+}
+
+/* i tre colori del tema, sovrapposti appena: il fondo, il primario, il secondario */
+.tema-pallini {
+  display: inline-flex;
+}
+
+.tema-pallini span {
+  width: 1.1rem;
+  height: 1.1rem;
+  margin-right: -0.3rem;
+  border: 1px solid var(--linea-forte);
+  border-radius: 50%;
+}
+
+.tema-pallini span:last-child {
+  margin-right: 0.3rem;
+}
+
+.tema-colori {
+  margin-top: 1rem;
+}
+
+.temi-decorazioni {
+  margin-top: 1.75rem;
+}
+
+input[type='color'].campo-colore {
+  width: 3.2rem;
+  height: 2rem;
+  padding: 0.15rem;
+  background: var(--asfalto-alto);
+  border: 1px solid var(--linea-forte);
+  border-radius: var(--raggio);
+  cursor: pointer;
+}
+
+.tema-usato {
+  display: inline-block;
+  width: 0.8rem;
+  height: 0.8rem;
+  vertical-align: -0.1rem;
+  border: 1px solid var(--linea-forte);
+  border-radius: 50%;
+}
+
+.avviso-colori {
+  grid-column: 1 / -1;
+  color: var(--secondario);
+}
+
 /* finestra stretta: l'indice va sopra, in riga; etichetta più stretta, valore e azione sotto */
 @media (max-width: 1100px) {
   .impostazioni {
@@ -641,6 +769,34 @@ button.tempo:hover {
   color: var(--ambra);
 }
 
+/* sotto 1420 px i controlli di destra non stanno nel loro quarto di riga: la colonna si allarga
+   quanto serve e il resto si stringe, così non entrano nel trasporto */
+@media (min-width: 761px) and (max-width: 1420px) {
+  .player-riga {
+    grid-template-columns: minmax(12rem, 1fr) minmax(20rem, 2fr) minmax(max-content, 1fr);
+  }
+}
+
+/* sotto 1100 px nemmeno così: vanno su due righe, a coppie. Le due icone in colonna, il volume
+   sotto Plain/Adaptive e largo quanto lui */
+@media (min-width: 761px) and (max-width: 1100px) {
+  .volume {
+    display: grid;
+    grid-template-columns: auto auto;
+    justify-content: end;
+    gap: 0.4rem 0.5rem;
+  }
+
+  .volume .modalita {
+    margin-right: 0;
+  }
+
+  .volume input {
+    width: 100%;
+    margin-inline: 0;
+  }
+}
+
 /* La mappa del brano: l'elemento forte dell'interfaccia. Ogni sezione è larga quanto dura;
    la pre-sezione è la parte tratteggiata a sinistra; la testina mostra dove siamo. */
 .sezioni {
@@ -813,7 +969,7 @@ button.tempo:hover {
   z-index: 30;
   display: grid;
   place-items: center;
-  background: rgb(10 11 20 / 0.62);
+  background: color-mix(in srgb, var(--notte) 62%, transparent);
   animation: agg-velo 0.18s ease-out;
 }
 
@@ -831,7 +987,7 @@ button.tempo:hover {
   background: var(--asfalto-alto);
   border: 1px solid var(--linea-forte);
   border-radius: calc(var(--raggio) * 1.5);
-  box-shadow: 0 0.75rem 2rem rgb(0 0 0 / 0.5);
+  box-shadow: 0 0.75rem 2rem color-mix(in srgb, var(--ombra) calc(50% * var(--ombra-forza)), transparent);
 }
 
 .agg-dialogo:focus-visible {
@@ -1090,7 +1246,7 @@ button.icona.tonda {
   width: 13rem;
   height: 13rem;
   flex: none;
-  box-shadow: 0 1rem 2.5rem rgb(0 0 0 / 0.45);
+  box-shadow: 0 1rem 2.5rem color-mix(in srgb, var(--ombra) calc(45% * var(--ombra-forza)), transparent);
   font-size: 5rem;
 }
 
@@ -1111,7 +1267,7 @@ button.icona.tonda {
 .copertina.preferiti {
   display: grid;
   place-items: center;
-  background: linear-gradient(135deg, var(--ciano-scuro), #2a2f6b);
+  background: linear-gradient(135deg, var(--ciano-scuro), var(--copertina-fine));
   color: var(--ciano);
 }
 
@@ -1173,7 +1329,7 @@ button.icona.tonda {
   height: 2.75rem;
   font-size: 1rem;
   opacity: 0;
-  box-shadow: 0 0.5rem 1rem rgb(0 0 0 / 0.4);
+  box-shadow: 0 0.5rem 1rem color-mix(in srgb, var(--ombra) calc(40% * var(--ombra-forza)), transparent);
   transition: opacity 0.15s;
 }
 
@@ -1489,7 +1645,7 @@ button.icona.cuore.attivo {
   background: var(--asfalto-alto);
   border: 1px solid var(--linea-forte);
   border-radius: calc(var(--raggio) * 1.5);
-  box-shadow: 0 0.75rem 2rem rgb(0 0 0 / 0.5);
+  box-shadow: 0 0.75rem 2rem color-mix(in srgb, var(--ombra) calc(50% * var(--ombra-forza)), transparent);
 }
 
 /* dal tasto destro: si apre dove punta il mouse */
@@ -1524,7 +1680,7 @@ button.icona.cuore.attivo {
 
 @media (max-width: 760px) {
   .app {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     grid-template-areas:
       'sidebar'
       'contenuto'
@@ -1545,11 +1701,24 @@ button.icona.cuore.attivo {
   }
 
   .player-riga {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .contenuto {
     padding: 1rem;
+  }
+
+  /* la barra alta esce dal contenuto quanto il suo padding, qui 1rem e non 2rem */
+  .barra-alta {
+    top: -1rem;
+    margin: -1rem -1rem 1rem;
+    padding: 0.75rem 1rem;
+  }
+
+  /* come la barra alta: l'intestazione dell'album arriva ai bordi del contenuto */
+  .intestazione {
+    margin: -1rem -1rem 1.5rem;
+    padding: 2rem 1rem 1.25rem;
   }
 
   .raccolte {
@@ -1628,7 +1797,12 @@ button.primario {
 }
 
 .onda-attesa .cresta {
+  stroke: var(--logo-onda);
   animation: onda-scorre 1.1s linear infinite;
+}
+
+.onda-attesa .barra {
+  fill: var(--logo-barra);
 }
 
 @keyframes onda-scorre {
@@ -1681,6 +1855,15 @@ button.in-analisi:disabled {
 .gruppo.zoom {
   margin-left: auto;
   gap: 0.15rem;
+}
+
+/* finestra stretta: un gruppo che non ci sta va a capo dentro di sé, e la pillola diventa riquadro */
+@media (max-width: 1100px) {
+  .comandi-editor .gruppo {
+    flex-wrap: wrap;
+    max-width: 100%;
+    border-radius: var(--raggio);
+  }
 }
 
 /* un numero con la sua unità accanto, senza le frecce native */
@@ -2002,6 +2185,32 @@ button.con-icona {
   font-variant-numeric: tabular-nums;
 }
 
+/* Play/Pausa del brano della scheda: pieno come quello della barra del lettore, un po' più piccolo */
+button.icona.play-editor {
+  width: 2.2rem;
+  height: 2.2rem;
+  margin-right: 0.35rem;
+  background: var(--testo);
+  color: var(--notte);
+}
+
+button.icona.play-editor:hover:not(:disabled) {
+  background: var(--testo);
+  color: var(--notte);
+  filter: brightness(0.88);
+}
+
+/* in caricamento è la tessera del logo con l'onda che scorre, come nella barra */
+button.icona.play-editor.in-caricamento {
+  background: var(--asfalto-alto);
+  opacity: 1;
+}
+
+/* finestra stretta: la tabella scorre da sola, come un foglio di calcolo, non la pagina */
+.sezioni-scorri {
+  overflow-x: auto;
+}
+
 .sezioni-editor {
   width: 100%;
   border-collapse: collapse;
@@ -2228,7 +2437,7 @@ button.con-icona {
   background: var(--asfalto-alto);
   border: 1px solid var(--linea-forte);
   border-radius: calc(var(--raggio) * 1.5);
-  box-shadow: 0 0.75rem 2rem rgb(0 0 0 / 0.5);
+  box-shadow: 0 0.75rem 2rem color-mix(in srgb, var(--ombra) calc(50% * var(--ombra-forza)), transparent);
   color: var(--tenue);
   font-size: 0.85rem;
 }
@@ -2407,6 +2616,23 @@ button.scena.nuova {
   color: var(--tenue);
 }
 
+/* Tavolozza dei suoni: il colore di un riquadro fa da fondo al suo gettone, con l'icona in
+   inchiostro scuro sopra. Il contrasto sta tutto dentro il gettone (inchiostro su colore ≥ 7:1),
+   quindi regge su temi scuri e chiari; un tema può ridefinire questi token. Le chiavi sono quelle
+   del server (`colore` del suono). Nessun colore ricalca ciano e ambra, che dicono lo stato.
+   :where() come il blocco base: un tema che li ridefinisce vince sempre. */
+:where(:root) {
+  --suono-rosso: #ff8577;
+  --suono-arancio: #ffa552;
+  --suono-giallo: #f2d04b;
+  --suono-verde: #7fd67a;
+  --suono-azzurro: #63c7f2;
+  --suono-blu: #99a4ff;
+  --suono-viola: #c99af5;
+  --suono-rosa: #f792c6;
+  --suono-inchiostro: #14151f;
+}
+
 .griglia-suoni {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
@@ -2485,6 +2711,67 @@ kbd {
   line-height: 1.2;
 }
 
+/* gettone: l'icona o l'immagine del suono, grande e al centro; il nome resta sotto */
+.riquadro.con-gettone .riquadro-nome {
+  text-align: center;
+}
+
+.gettone {
+  display: grid;
+  place-items: center;
+  width: 3.6rem;
+  height: 3.6rem;
+  margin: 0.15rem auto 0.1rem;
+  background: var(--asfalto-alto);
+  border-radius: 10px;
+  color: var(--testo);
+  overflow: hidden;
+}
+
+.gettone.colorato {
+  background: var(--suono);
+  color: var(--suono-inchiostro);
+}
+
+.gettone.con-immagine {
+  width: 100%;
+  height: 4.2rem;
+  border-radius: 4px;
+}
+
+.gettone img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* col colore, l'immagine porta una cornice del colore del suono */
+.gettone.con-immagine.colorato {
+  padding: 3px;
+}
+
+.gettone.con-immagine.colorato img {
+  border-radius: 2px;
+}
+
+.maschera-icona {
+  display: block;
+  width: 74%;
+  height: 74%;
+  background: currentColor;
+  mask: center / contain no-repeat;
+  -webkit-mask: center / contain no-repeat;
+}
+
+/* il colore di un suono senza icona né immagine: una fascia in cima al riquadro */
+.riquadro.colorato:not(.con-gettone) {
+  box-shadow: inset 0 3px 0 var(--suono);
+}
+
+.riquadro.non-pronto .gettone {
+  opacity: 0.55;
+}
+
 .riquadro-vita {
   position: relative;
   display: block;
@@ -2508,22 +2795,27 @@ kbd {
   color: var(--errore);
 }
 
-/* loop: un'onda, ferma da spento, che scorre da acceso */
+/* loop: un'onda, ferma da spento, che scorre da acceso. Il disegno è una maschera, il colore
+   viene dai token: così segue il tema (nel disegno conta solo la trasparenza) */
 .vita-onda {
   position: absolute;
   inset: 0;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 14'%3E%3Cpath d='M0 7q7-6 14 0t14 0' fill='none' stroke='%2344486a' stroke-width='2'/%3E%3C/svg%3E")
+  background: var(--linea-forte);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 14'%3E%3Cpath d='M0 7q7-6 14 0t14 0' fill='none' stroke='black' stroke-width='2'/%3E%3C/svg%3E")
+    0 0 / 28px 14px repeat-x;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 14'%3E%3Cpath d='M0 7q7-6 14 0t14 0' fill='none' stroke='black' stroke-width='2'/%3E%3C/svg%3E")
     0 0 / 28px 14px repeat-x;
 }
 
 .riquadro.acceso .vita-onda {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 14'%3E%3Cpath d='M0 7q7-6 14 0t14 0' fill='none' stroke='%234fe3d6' stroke-width='2'/%3E%3C/svg%3E");
-  animation: onda-scorre 1.4s linear infinite;
+  background: var(--ciano);
+  animation: vita-onda-scorre 1.4s linear infinite;
 }
 
-@keyframes onda-scorre {
+@keyframes vita-onda-scorre {
   to {
-    background-position-x: 28px;
+    -webkit-mask-position-x: 28px;
+    mask-position-x: 28px;
   }
 }
 
@@ -2808,6 +3100,157 @@ button.elimina {
   font-size: 0.78rem;
 }
 
+/* aspetto del suono nell'ispettore: icone, tavolozza, immagine */
+.ispettore input.cerca-icona {
+  display: block;
+  width: 100%;
+  margin-bottom: 0.5rem;
+  padding: 0.3rem 0.6rem;
+  background: var(--notte);
+  border: 1px solid var(--linea);
+  border-radius: var(--raggio);
+  color: var(--testo);
+}
+
+.griglia-icone {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 0.25rem;
+}
+
+.griglia-icone.tutte {
+  max-height: 12.5rem;
+  overflow-y: auto;
+  padding: 0.25rem;
+  background: var(--notte);
+  border-radius: var(--raggio);
+}
+
+.icone-suggerite {
+  margin-bottom: 0.5rem;
+}
+
+.ispettore-campo legend.con-valore {
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+}
+
+.icone-suggerite .aiuto {
+  display: block;
+  margin: 0 0 0.25rem;
+}
+
+.icona-scelta,
+.campione {
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  border-radius: var(--raggio);
+  cursor: pointer;
+}
+
+.icona-scelta {
+  color: var(--tenue);
+}
+
+.icona-scelta .maschera-icona {
+  width: 70%;
+  height: 70%;
+}
+
+.icona-scelta input,
+.campione input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.icona-scelta.scelta {
+  background: var(--asfalto-alto);
+  color: var(--testo);
+  outline: 2px solid var(--ambra);
+  outline-offset: -2px;
+}
+
+.icona-scelta:has(input:focus-visible),
+.campione:has(input:focus-visible) {
+  outline: 2px solid var(--ciano);
+  outline-offset: 1px;
+}
+
+@media (hover: hover) {
+  .icona-scelta:hover {
+    background: var(--asfalto-alto);
+    color: var(--testo);
+  }
+}
+
+.tavolozza {
+  display: grid;
+  grid-template-columns: repeat(9, minmax(0, 1fr));
+  gap: 0.3rem;
+}
+
+.campione {
+  background: var(--suono);
+  border: 1px solid var(--linea);
+}
+
+.campione.nessuno {
+  background: linear-gradient(to top right, transparent 46%, var(--linea-forte) 46% 54%, transparent 54%), var(--notte);
+}
+
+.campione.scelto {
+  outline: 2px solid var(--testo);
+  outline-offset: 2px;
+}
+
+.immagine-scelta {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+  color: var(--testo);
+}
+
+.immagine-scelta img {
+  width: 3rem;
+  height: 3rem;
+  object-fit: cover;
+  border-radius: var(--raggio);
+}
+
+.immagine-azioni {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+button.togli {
+  margin-top: 0.45rem;
+  padding: 0.2rem 0;
+  background: none;
+  border: none;
+  color: var(--tenue);
+  font-size: 0.8rem;
+  text-decoration: underline;
+}
+
+.immagine-azioni button.togli {
+  margin-top: 0;
+}
+
+button.togli:hover {
+  color: var(--testo);
+}
+
+.aiuto.credito {
+  font-size: 0.7rem;
+}
+
 .intervallo {
   display: flex;
   align-items: center;
@@ -2872,10 +3315,17 @@ button.striscia-nome {
   padding: 0;
   background: none;
   border: none;
+  min-width: 0;
   color: var(--ciano);
   font-family: var(--insegna);
   font-size: 0.95rem;
   font-weight: 600;
+}
+
+.striscia-titolo {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .striscia-accesi {
@@ -2916,6 +3366,68 @@ button.striscia-nome {
 
 .striscia-volume input {
   width: 6rem;
+}
+
+/* finestra stretta: due righe. Sopra cosa suona e come chiuderla, sotto i comandi;
+   il volume prende lo spazio che resta */
+@media (max-width: 760px) {
+  .striscia-soundboard {
+    display: grid;
+    grid-template-columns: minmax(0, max-content) minmax(0, 1fr) auto auto;
+    grid-template-areas:
+      'nome accesi ducking chiudi'
+      'sfuma volume volume volume';
+    gap: 0.5rem 0.75rem;
+  }
+
+  .striscia-nome {
+    grid-area: nome;
+  }
+
+  .striscia-accesi {
+    grid-area: accesi;
+  }
+
+  .striscia-ducking {
+    grid-area: ducking;
+  }
+
+  /* un bersaglio da dito, non solo la × */
+  .striscia-chiudi {
+    grid-area: chiudi;
+    min-width: 2rem;
+    min-height: 2rem;
+    font-size: 1.1rem;
+  }
+
+  .striscia-sfuma {
+    grid-area: sfuma;
+    white-space: nowrap;
+  }
+
+  .striscia-volume {
+    grid-area: volume;
+    min-width: 0;
+  }
+
+  .striscia-volume span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .striscia-volume input {
+    flex: 1;
+    width: auto;
+    min-width: 4rem;
+  }
+}
+
+/* senza tastiera fisica il tasto Esc non dice niente */
+@media (hover: none) {
+  .striscia-soundboard kbd {
+    display: none;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -3297,7 +3809,7 @@ button.link {
   border: 1px solid var(--linea-forte);
   border-radius: var(--raggio);
   padding: 0.4rem;
-  box-shadow: 0 8px 24px rgb(0 0 0 / 0.35);
+  box-shadow: 0 8px 24px color-mix(in srgb, var(--ombra) calc(35% * var(--ombra-forza)), transparent);
 }
 
 .registro {
@@ -3336,25 +3848,6 @@ button.link {
   text-decoration: line-through;
 }
 
-.scorciatoie-editor {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 0.9rem;
-}
-
-.scorciatoie-editor th {
-  width: 40%;
-  text-align: left;
-  font-weight: 600;
-  padding: 0.3rem 0.75rem 0.3rem 0.4rem;
-  vertical-align: top;
-}
-
-.scorciatoie-editor td {
-  color: var(--tenue);
-  padding: 0.3rem 0.4rem;
-}
-
 button.icona.aiuto {
   font-weight: 700;
   font-size: 1rem;
@@ -3370,6 +3863,14 @@ button.icona.aiuto {
   border-top: 1px solid var(--linea);
   color: var(--tenue);
   font-size: 0.85rem;
+  /* altezza fissa di due righe, qualunque frase: se crescesse sotto il mouse coprirebbe la
+     striscia delle battute e il puntatore salterebbe dall'una all'altra a ogni movimento */
+  line-height: 1.4;
+  height: calc(2.8em + 0.8rem + 1px);
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
 /* un marcatore di tempo: un rombo sulla striscia dei numeri, con il BPM accanto */
@@ -3381,14 +3882,29 @@ button.icona.aiuto {
   margin-left: -4px;
   background: var(--ambra);
   transform: rotate(45deg);
-  /* la striscia sotto prende i clic: clic per sceglierlo, trascinare la battuta, doppio clic per toglierlo */
-  pointer-events: none;
+  /* il rombo prende i clic per intero, anche dove esce dalla striscia: clic per sceglierlo, Alt+clic o
+     doppio clic per toglierlo, trascinare per spostare la battuta */
+  cursor: ew-resize;
 }
 
 /* il marcatore che mostra il pannello: bordo chiaro, come una cosa presa in mano */
 .ancora.scelto {
   outline: 2px solid var(--testo);
   outline-offset: 1px;
+}
+
+/* il marcatore scelto con un clic, quello che Canc toglie: pieno e più grande, con un anello ambra */
+.ancora.selezionato {
+  background: var(--testo);
+  outline: 2px solid var(--ambra);
+  outline-offset: 2px;
+  transform: rotate(45deg) scale(1.25);
+}
+
+/* da tastiera il rombo si vede a fuoco: anello ciano, diverso dall'ambra della scelta */
+.ancora:focus-visible {
+  outline: 2px solid var(--ciano);
+  outline-offset: 3px;
 }
 
 .ancora-bpm {
@@ -3464,7 +3980,7 @@ button.icona.aiuto {
 }
 
 .finestra-nuova::backdrop {
-  background: rgb(18 19 31 / 0.7);
+  background: color-mix(in srgb, var(--notte) 70%, transparent);
 }
 
 .finestra-nuova form {

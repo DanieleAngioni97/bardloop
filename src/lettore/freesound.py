@@ -13,7 +13,6 @@ import hashlib
 import json
 import logging
 import os
-import re
 import secrets
 import time
 from collections.abc import Callable, Mapping
@@ -24,9 +23,14 @@ from urllib.error import HTTPError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
+from lettore.filenames import WINDOWS_FORBIDDEN, avoid_windows_device
+
 logger = logging.getLogger(__name__)
 
 API = "https://freesound.org/apiv2"
+# la pagina di Freesound che mostra il codice da incollare: è il redirect registrato con le chiavi,
+# e Freesound lo vuole sia nell'autorizzazione sia nello scambio del codice
+REDIRECT_URI = "https://freesound.org/home/app_permissions/permission_granted/"
 CC0_FILTER = 'license:"Creative Commons 0"'
 CC0_LICENSE = "creativecommons.org/publicdomain/zero/"
 PAGE_SIZE = 20
@@ -169,13 +173,14 @@ def _challenge(verifier: str) -> str:
 
 
 def _filename(name: str, kind: str, sound_id: int) -> str:
-    """Un nome di file semplice: niente cartelle né file nascosti, estensione dal tipo."""
+    """Un nome di file semplice: niente cartelle né file nascosti, estensione dal tipo, e un nome
+    che anche Windows può creare (caratteri vietati, device riservati, spazi e punti finali)."""
     base = PurePosixPath(name.replace("\\", "/")).name.lstrip(".")
     stem, dot, ext = base.rpartition(".")
     if dot and ext.lower() == kind:
         base = stem
-    base = re.sub(r"[\x00-\x1f:]", " ", base).strip()[:MAX_NAME].strip()
-    return f"{base or f'Freesound {sound_id}'}.{kind}"
+    base = WINDOWS_FORBIDDEN.sub(" ", base).strip(" .")[:MAX_NAME].strip(" .")
+    return avoid_windows_device(f"{base or f'Freesound {sound_id}'}.{kind}")
 
 
 class Freesound:
@@ -332,6 +337,7 @@ class Freesound:
         params = {
             "client_id": account.client_id,
             "response_type": "code",
+            "redirect_uri": REDIRECT_URI,
             "state": self._pending.state,
             "code_challenge": _challenge(self._pending.verifier),
             "code_challenge_method": "S256",
@@ -345,6 +351,7 @@ class Freesound:
         params = {
             "grant_type": "authorization_code",
             "code": code.strip(),
+            "redirect_uri": REDIRECT_URI,
             "code_verifier": self._pending.verifier,
         }
         if not self._token(account, params):

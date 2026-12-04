@@ -1,5 +1,5 @@
 import { predefiniti } from './predefiniti'
-import { battitiDi, battutaIn, fissa, inizioBattuta, lunghezzaBattuta, type Griglia } from './tempo'
+import { battitiDi, battutaIn, fissa, inizioBattuta, lunghezzaBattuta, togliMarcatore, type Griglia } from './tempo'
 import type { Sospetto } from '../api'
 
 /** La scheda come la salva il backend (docs/architettura.md §5.1). */
@@ -262,6 +262,29 @@ export function saltaAlDoppioClic(
   return stato.brano?.id === branoId && (stato.trasporto === 'suona' || stato.trasporto === 'pausa')
 }
 
+/** Una chiamata a /api/lettore/<azione>, con il suo corpo */
+export type ChiamataLettore = { azione: string; corpo?: unknown }
+
+type StatoPlay = { brano: { id: string } | null; trasporto: 'fermo' | 'caricamento' | 'suona' | 'pausa' }
+
+/** Il pulsante Play/Pausa dell'editor: cosa mostra e cosa chiama. */
+export type PlayEditor = { mostra: 'play' | 'pausa' | 'carico'; chiamata: ChiamataLettore | null }
+
+/** Un altro brano nel lettore, o nessuno: Play carica quello dell'editor. Sul brano dell'editor
+ * Play e Pausa seguono il trasporto vero; in caricamento non c'è niente da chiamare. */
+export function playEditor(stato: StatoPlay, branoId: string): PlayEditor {
+  if (stato.brano?.id !== branoId) return { mostra: 'play', chiamata: { azione: 'suona-brano', corpo: { id: branoId } } }
+  if (stato.trasporto === 'caricamento') return { mostra: 'carico', chiamata: null }
+  if (stato.trasporto === 'suona') return { mostra: 'pausa', chiamata: { azione: 'pausa' } }
+  return { mostra: 'play', chiamata: { azione: 'play' } }
+}
+
+/** Il doppio clic sull'onda: suona il brano dell'editor da `t` in adaptive, qualunque sia il trasporto.
+ * Una chiamata sola: il regista sa cosa fare da fermo, in pausa, in caricamento o con un altro brano. */
+export function suonaDaPunto(branoId: string, t: number): ChiamataLettore {
+  return { azione: 'suona-da', corpo: { id: branoId, secondi: Math.max(0, t) } }
+}
+
 const PASSO_MINIMO_S = 0.001
 
 /** Dove va il cursore con le frecce: battuta o battito dopo (+1) o prima (-1); senza griglia
@@ -344,3 +367,67 @@ export function conSospettiDelTratto(vecchi: Sospetto[], nuovi: Sospetto[], da: 
  * da due battute». */
 export const battuteNelTratto = (griglia: Griglia, da: number, a: number): number =>
   Math.max(1, Math.round((a - da) / lunghezzaBattuta(griglia, da)))
+
+/** Come il registro chiama la rimozione di un marcatore di tempo. */
+export const etichettaTolto = (n: number): string => `Tolto il marcatore della battuta ${n}`
+
+/** Il marcatore della battuta n si può togliere: c'è, e non è il primo (dà il tempo dall'inizio). */
+export const marcatoreRimovibile = (griglia: Griglia | null, n: number | null): n is number =>
+  n !== null && n > 0 && (griglia?.marcatori.some((m) => m.battuta === n) ?? false)
+
+/** La bozza senza il marcatore della battuta n; la stessa bozza se non si può togliere. */
+export function senzaMarcatore(bozza: Scheda, n: number): Scheda {
+  const griglia = bozza.griglia
+  if (!griglia || !marcatoreRimovibile(griglia, n)) return bozza
+  return { ...bozza, griglia: togliMarcatore(griglia, n) }
+}
+
+/** Cosa toglie Canc o Backspace: il marcatore scelto sulla striscia, se si può togliere; altrimenti
+ * la sezione selezionata; se non c'è niente da togliere, null. */
+export function bersaglioCanc(
+  griglia: Griglia | null,
+  marcatoreScelto: number | null,
+  selezionata: number | 'fine' | null,
+): 'marcatore' | 'sezione' | null {
+  if (marcatoreRimovibile(griglia, marcatoreScelto)) return 'marcatore'
+  return selezionata === null ? null : 'sezione'
+}
+
+export type Tratto = { da: number; a: number }
+
+/** Il tratto tra il cursore e il punto cliccato con Maiuscolo (con aggancio, se attivo); null se coincidono. */
+export function trattoTra(cursore: number, t: number, griglia: Griglia | null, agganciaAttivo: boolean): Tratto | null {
+  const punto = aggancia(t, griglia, agganciaAttivo)
+  if (punto === cursore) return null
+  return { da: Math.min(cursore, punto), a: Math.max(cursore, punto) }
+}
+
+/** I confini di una sezione: dal suo inizio all'inizio della successiva, o a END. */
+export function confiniSezione(scheda: Scheda, indice: number): Tratto {
+  const dopo = scheda.sezioni[indice + 1]
+  return { da: scheda.sezioni[indice].inizio_s, a: dopo ? dopo.inizio_s : scheda.fine_s }
+}
+
+/** Come il registro chiama il ritorno della griglia al punto di partenza. */
+export const ETICHETTA_AZZERA_GRIGLIA = 'Griglia azzerata'
+
+/** La bozza con la griglia ripartita da zero: solo il primo marcatore, con il suo tempo e i suoi
+ * battiti, sul primo «uno» a 0 s. La stessa bozza se non c'è niente da azzerare. */
+export function conGrigliaAzzerata(bozza: Scheda): Scheda {
+  const griglia = bozza.griglia
+  if (!griglia) return bozza
+  const primo = griglia.marcatori[0]
+  if (griglia.prima_battuta_s === 0 && griglia.marcatori.length === 1 && !primo.graduale) return bozza
+  return { ...bozza, griglia: { prima_battuta_s: 0, marcatori: [{ ...primo, graduale: false }] } }
+}
+
+/** Distanza minima tra inizio e fine di un tratto, in secondi. */
+export const TRATTO_MINIMO_S = 0.01
+
+/** Il tratto con un estremo cambiato a numero; lo stesso tratto se il valore non sta nel brano o li scambia. */
+export function conConfineTratto(tratto: Tratto, estremo: 'da' | 'a', valore: number, durata_s: number): Tratto {
+  if (!Number.isFinite(valore) || valore < 0 || valore > durata_s) return tratto
+  const nuovo = { ...tratto, [estremo]: valore }
+  // 1e-9 s di tolleranza: in virgola mobile 10.01 - 10 vale 0.00999…, ma è la distanza minima ammessa
+  return nuovo.a - nuovo.da >= TRATTO_MINIMO_S - 1e-9 ? nuovo : tratto
+}

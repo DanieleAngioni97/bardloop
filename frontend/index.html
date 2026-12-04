@@ -5,6 +5,13 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Bardloop</title>
+    <style>
+      /* Tema personale: il server scrive i tre colori su <html>, ma i token si ricavano nel JS.
+         Finché non ci sono, il fondo scelto copre quello del tema base (main.tsx toglie l'attesa). */
+      html[data-tema-in-attesa] {
+        background: var(--fondo-attesa);
+      }
+    </style>
   </head>
   <body>
     <div id="root"></div>

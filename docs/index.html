@@ -1,15 +1,15 @@
 <!doctype html>
-<html lang="it" data-stato="calma">
+<html lang="en" data-stato="calma">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Bardloop: la musica segue la scena</title>
-<meta name="description" content="Bardloop è il lettore musicale per chi fa da master nei giochi di ruolo. Un clic, e la musica passa alla battaglia sulla battuta, con una dissolvenza. Gratis, per Mac e Windows.">
+<title>Bardloop: the music follows the scene</title>
+<meta name="description" content="Bardloop is the music player for tabletop game masters. One click, and the music moves to the battle on the beat, with a crossfade. Free, for Mac and Windows.">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#12131f">
 <meta property="og:type" content="website">
-<meta property="og:title" content="Bardloop: la musica segue la scena">
-<meta property="og:description" content="Il lettore musicale per chi fa da master. Un clic, e la musica passa alla battaglia sulla battuta.">
+<meta property="og:title" content="Bardloop: the music follows the scene">
+<meta property="og:description" content="The music player for game masters. One click, and the music moves to the battle on the beat.">
 <meta property="og:url" content="https://danieleangioni97.github.io/bardloop/">
 <meta property="og:image" content="https://danieleangioni97.github.io/bardloop/manuale/immagini/adaptive.webp">
 <meta name="twitter:card" content="summary_large_image">
@@ -268,77 +268,77 @@ kbd { font: 600 0.85rem/1 var(--corpo); padding: 0.3rem 0.5rem; border: 1px soli
 </style>
 </head>
 <body>
-<a class="salta" href="#contenuto">Vai al contenuto</a>
+<a class="salta" href="#contenuto">Skip to content</a>
 
 <header class="gabbia testata">
-  <a class="marchio" href="./" aria-label="Bardloop, pagina iniziale">
+  <a class="marchio" href="./" aria-label="Bardloop, home page">
     <svg viewBox="0 0 30 18" aria-hidden="true"><rect x="0" y="3" width="7" height="12" rx="1.5" fill="#44486a"/><rect x="9" y="0" width="12" height="18" rx="1.5" fill="#4fe3d6"/><rect x="23" y="3" width="7" height="12" rx="1.5" fill="#f2b33d"/></svg>
     Bardloop
   </a>
-  <nav aria-label="Pagina">
-    <a href="#sera">Come funziona</a>
-    <a href="#cosa">Cosa fa</a>
-    <a href="manuale/">Manuale</a>
-    <a class="bottone-piccolo" href="#scarica">Scarica</a>
+  <nav aria-label="Page">
+    <a href="#sera">How it works</a>
+    <a href="#cosa">Features</a>
+    <a href="manuale/">User guide</a>
+    <a class="bottone-piccolo" href="#scarica">Download</a>
   </nav>
 </header>
 
 <main id="contenuto">
   <section class="gabbia apertura" aria-labelledby="titolo">
-    <h1 id="titolo">La musica segue la scena.</h1>
+    <h1 id="titolo">The music follows the scene.</h1>
     <div class="apertura-riga">
-      <p class="attacco">Bardloop è il lettore musicale per chi fa da master. Quando i giocatori sguainano le spade, premi un tasto: <strong>la musica passa alla battaglia sulla battuta, con una dissolvenza</strong>. Niente silenzi imbarazzanti, niente stacchi.</p>
+      <p class="attacco">Bardloop is the music player for game masters. When the players draw their swords, press a key: <strong>the music moves to the battle on the beat, with a crossfade</strong>. No awkward silences, no abrupt cuts.</p>
       <div>
         <div class="scarica-gruppo" data-scarica>
-          <a class="scarica primario" data-os="mac" href="https://github.com/DanieleAngioni97/bardloop/releases/latest/download/Bardloop-mac-arm64.dmg"><b>Scarica per Mac</b><small>Apple Silicon, M1 e successivi</small></a>
-          <a class="scarica" data-os="windows" href="https://github.com/DanieleAngioni97/bardloop/releases/latest/download/Bardloop-windows-setup.exe"><b>Scarica per Windows</b><small>Windows 10 e 11, 64 bit</small></a>
+          <a class="scarica primario" data-os="mac" href="https://github.com/DanieleAngioni97/bardloop/releases/latest/download/Bardloop-mac-arm64.dmg"><b>Download for Mac</b><small>Apple Silicon, M1 and later</small></a>
+          <a class="scarica" data-os="windows" href="https://github.com/DanieleAngioni97/bardloop/releases/latest/download/Bardloop-windows-setup.exe"><b>Download for Windows</b><small>Windows 10 and 11, 64-bit</small></a>
         </div>
-        <p class="nota-scarica" data-nota-os>Gratis e open source. Mac Intel e Linux arriveranno più avanti.</p>
+        <p class="nota-scarica" data-nota-os>Free and open source. Intel Macs and Linux will come later.</p>
       </div>
     </div>
 
     <div class="demo" id="demo">
-      <p class="demo-invito" id="demo-invito">Provala qui, è la stessa striscia che trovi nell'app. Clicca <strong>BATTAGLIA</strong> e guarda la testina: aspetta l'inizio della battuta, poi salta.</p>
+      <p class="demo-invito" id="demo-invito">Try it here: it is the same strip you find in the app. Click <strong>BATTLE</strong> and watch the playhead: it waits for the start of the bar, then jumps.</p>
       <div class="striscia" data-striscia aria-describedby="demo-invito"></div>
       <div class="demo-riga">
         <div class="battiti" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
         <p class="demo-stato" data-stato-testo aria-hidden="true"></p>
-        <button type="button" class="comando" id="demo-pausa"><span>Ferma la demo</span></button>
+        <button type="button" class="comando" id="demo-pausa"><span>Stop the demo</span></button>
       </div>
       <p class="solo-lettori" id="demo-annuncio" aria-live="polite"></p>
       <ul class="legenda" aria-hidden="true">
-        <li><b class="l-adesso"></b>suona adesso</li>
-        <li><b class="l-attesa"></b>arriva alla prossima battuta</li>
-        <li>la linea bianca è il punto del brano che suona</li>
+        <li><b class="l-adesso"></b>playing now</li>
+        <li><b class="l-attesa"></b>comes in at the next bar</li>
+        <li>the white line is the point of the track that is playing</li>
       </ul>
     </div>
   </section>
 
   <section class="sera" id="sera" aria-labelledby="t-sera">
     <div class="gabbia">
-      <h2 id="t-sera">Una sera al tavolo, un solo brano.</h2>
-      <p class="sotto">Ogni brano adattivo è diviso in sezioni. Una sezione si ripete finché non ne scegli un'altra; quando la scegli, Bardloop la raggiunge sulla battuta. Scorri la serata e guarda la musica che la segue.</p>
+      <h2 id="t-sera">One evening at the table, one track.</h2>
+      <p class="sotto">Every adaptive track is split into sections. A section loops until you pick another one; when you pick it, Bardloop gets there on the beat. Scroll through the evening and watch the music follow it.</p>
       <div class="sera-griglia">
         <ol class="scene">
           <li class="scena" data-sezione="0">
             <time datetime="20:47">20:47</time>
-            <h3>Il gruppo arriva a Valnera</h3>
-            <p>Premi play. L'<strong>INTRO</strong> apre la scena e scivola da sola nell'esplorazione, senza che tu tocchi niente.</p>
+            <h3>The party reaches Valnera</h3>
+            <p>Press play. The <strong>INTRO</strong> opens the scene and slides into the exploration on its own, without you touching anything.</p>
           </li>
           <li class="scena" data-sezione="1">
             <time datetime="21:15">21:15</time>
-            <h3>Vicoli, mappe e chiacchiere</h3>
-            <p>L'<strong>ESPLORAZIONE</strong> si ripete senza cuciture. Dieci minuti o un'ora, non devi mai rimettere il brano da capo né cercarne un altro.</p>
+            <h3>Alleys, maps and small talk</h3>
+            <p>The <strong>EXPLORATION</strong> loops seamlessly. Ten minutes or an hour, you never have to restart the track or look for another one.</p>
           </li>
           <li class="scena" data-sezione="2">
             <time datetime="22:02">22:02</time>
-            <h3>«Tirate l'iniziativa.»</h3>
-            <p>Un clic su <strong>BATTAGLIA</strong>. Bardloop aspetta l'inizio della battuta ed entra con una dissolvenza: il tavolo non sente un cambio di traccia, sente la scena cambiare.</p>
+            <h3>&ldquo;Roll for initiative.&rdquo;</h3>
+            <p>One click on <strong>BATTLE</strong>. Bardloop waits for the start of the bar and comes in with a crossfade: the table does not hear a track change, it hears the scene change.</p>
           </li>
           <li class="scena" data-sezione="3">
             <time datetime="22:40">22:40</time>
-            <h3>Il drago cade</h3>
-            <p>La <strong>CODA</strong> chiude con il finale vero del brano, non con il volume abbassato in fretta mentre cerchi la prossima canzone.</p>
+            <h3>The dragon falls</h3>
+            <p>The <strong>CODA</strong> closes with the real ending of the track, not with the volume hastily turned down while you look for the next song.</p>
           </li>
         </ol>
         <div class="pannello" aria-hidden="true">
@@ -352,16 +352,16 @@ kbd { font: 600 0.85rem/1 var(--corpo); padding: 0.3rem 0.5rem; border: 1px soli
 
   <section class="cosa" id="cosa" aria-labelledby="t-cosa">
     <div class="gabbia">
-      <h2 id="t-cosa">Tutto quello che serve al tavolo.</h2>
+      <h2 id="t-cosa">Everything you need at the table.</h2>
 
       <div class="riga">
         <div class="testo">
-          <h3>Un brano pronto in pochi minuti</h3>
-          <p>Apri l'editor e premi <strong>Analizza</strong>: Bardloop trova il tempo e propone le sezioni da sola. Tu le sistemi trascinando i bordi sulla forma d'onda, e il brano è pronto per la sessione.</p>
-          <p>Funziona con la musica che hai già: colonne sonore, album strumentali, i brani che usi da anni.</p>
+          <h3>A track ready in a few minutes</h3>
+          <p>Open the editor and press <strong>Analyze</strong>: Bardloop finds the tempo and suggests the sections on its own. You adjust them by dragging the edges on the waveform, and the track is ready for the session.</p>
+          <p>It works with the music you already have: soundtracks, instrumental albums, the tracks you have used for years.</p>
         </div>
         <figure class="finestra">
-          <video muted loop playsinline preload="none" poster="manuale/video/editor-analizza.jpg" width="1024" height="720" aria-label="Video: l'editor di Bardloop analizza un brano e propone le sezioni sulla forma d'onda">
+          <video muted loop playsinline preload="none" poster="manuale/video/editor-analizza.jpg" width="1024" height="720" aria-label="Video: the Bardloop editor analyzes a track and suggests the sections on the waveform">
             <source src="manuale/video/editor-analizza.mp4" type="video/mp4">
           </video>
         </figure>
@@ -369,12 +369,12 @@ kbd { font: 600 0.85rem/1 var(--corpo); padding: 0.3rem 0.5rem; border: 1px soli
 
       <div class="riga rovescia">
         <div class="testo">
-          <h3>Pioggia, porte, lupi: un tasto ciascuno</h3>
-          <p>La <strong>soundboard</strong> suona sopra la musica. Ambienti in loop, colpi secchi, ululati che tornano a caso. Sotto i colpi la musica si abbassa da sola; un tasto sfuma tutto quando la scena finisce.</p>
-          <p>Ti manca un suono? Lo cerchi su Freesound e lo scarichi senza uscire dall'app.</p>
+          <h3>Rain, doors, wolves: one key each</h3>
+          <p>The <strong>soundboard</strong> plays on top of the music. Looping ambiences, sharp hits, howls that come back at random. Under the hits the music ducks on its own; one key fades everything out when the scene ends.</p>
+          <p>Missing a sound? Search for it on Freesound and download it without leaving the app.</p>
         </div>
         <figure class="finestra">
-          <video muted loop playsinline preload="none" poster="manuale/video/soundboard.jpg" width="1024" height="720" aria-label="Video: la soundboard di Bardloop, con ambienti in loop ed effetti, ognuno con il suo tasto">
+          <video muted loop playsinline preload="none" poster="manuale/video/soundboard.jpg" width="1024" height="720" aria-label="Video: the Bardloop soundboard, with looping ambiences and effects, each with its own key">
             <source src="manuale/video/soundboard.mp4" type="video/mp4">
           </video>
         </figure>
@@ -382,13 +382,13 @@ kbd { font: 600 0.85rem/1 var(--corpo); padding: 0.3rem 0.5rem; border: 1px soli
 
       <div class="riga">
         <div class="testo">
-          <h3>La tua musica, ordinata come in un'app di streaming</h3>
-          <p>Album, artisti, ricerca, preferiti, playlist e coda. Bardloop legge la cartella della musica che hai sul computer, senza caricarla da nessuna parte.</p>
-          <p>E quando sei al tavolo, la tastiera basta:</p>
-          <div class="tasti" aria-label="Alcune scorciatoie"><kbd>Spazio</kbd><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd><kbd>Esc</kbd></div>
+          <h3>Your music, organized like a streaming app</h3>
+          <p>Albums, artists, search, favorites, playlists and queue. Bardloop reads the music folder on your computer, without uploading it anywhere.</p>
+          <p>And when you are at the table, the keyboard is enough:</p>
+          <div class="tasti" aria-label="Some shortcuts"><kbd>Space</kbd><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd><kbd>Esc</kbd></div>
         </div>
         <figure class="finestra">
-          <img src="manuale/immagini/hero.webp" width="1600" height="1000" loading="lazy" alt="La libreria di Bardloop: l'elenco dei brani con le loro sezioni e, in basso, la striscia delle sezioni con ESPLORAZIONE che suona.">
+          <img src="manuale/immagini/hero.webp" width="1600" height="1000" loading="lazy" alt="The Bardloop library: the list of tracks with their sections and, at the bottom, the section strip with the exploration section playing.">
         </figure>
       </div>
     </div>
@@ -396,37 +396,37 @@ kbd { font: 600 0.85rem/1 var(--corpo); padding: 0.3rem 0.5rem; border: 1px soli
 
   <section class="promesse" aria-labelledby="t-promesse">
     <div class="gabbia">
-      <h2 id="t-promesse">Nessun abbonamento. Nessun account. Nessuna sorpresa.</h2>
+      <h2 id="t-promesse">No subscription. No account. No surprises.</h2>
       <dl>
-        <div><dt>Gratis e open source</dt><dd>Il codice è pubblico, con licenza Apache 2.0. Puoi leggerlo, modificarlo, migliorarlo.</dd></div>
-        <div><dt>La musica resta tua</dt><dd>Bardloop suona i file che hai sul computer. Niente caricamenti, niente cataloghi che spariscono.</dd></div>
-        <div><dt>Suona anche offline</dt><dd>In cantina, in baita, al campo: la sessione non dipende dal Wi-Fi.</dd></div>
-        <div><dt>Mac e Windows</dt><dd>Un'installazione e basta, senza altri programmi. L'app ti avvisa quando esce una versione nuova.</dd></div>
+        <div><dt>Free and open source</dt><dd>The code is public, under the Apache 2.0 license. You can read it, change it, improve it.</dd></div>
+        <div><dt>Your music stays yours</dt><dd>Bardloop plays the files on your computer. No uploads, no catalogs that disappear.</dd></div>
+        <div><dt>Works offline too</dt><dd>In a basement, in a cabin, at camp: the session does not depend on Wi-Fi.</dd></div>
+        <div><dt>Mac and Windows</dt><dd>One installation and that's it, no other programs. The app tells you when a new version is out.</dd></div>
       </dl>
     </div>
   </section>
 
   <section class="chiusura" id="scarica" aria-labelledby="t-scarica">
     <div class="gabbia">
-      <h2 id="t-scarica">La prossima sessione merita la sua colonna sonora.</h2>
+      <h2 id="t-scarica">Your next session deserves its own soundtrack.</h2>
       <div class="scarica-gruppo" data-scarica>
-        <a class="scarica primario" data-os="mac" href="https://github.com/DanieleAngioni97/bardloop/releases/latest/download/Bardloop-mac-arm64.dmg"><b>Scarica per Mac</b><small>Apple Silicon, M1 e successivi</small></a>
-        <a class="scarica" data-os="windows" href="https://github.com/DanieleAngioni97/bardloop/releases/latest/download/Bardloop-windows-setup.exe"><b>Scarica per Windows</b><small>Windows 10 e 11, 64 bit</small></a>
+        <a class="scarica primario" data-os="mac" href="https://github.com/DanieleAngioni97/bardloop/releases/latest/download/Bardloop-mac-arm64.dmg"><b>Download for Mac</b><small>Apple Silicon, M1 and later</small></a>
+        <a class="scarica" data-os="windows" href="https://github.com/DanieleAngioni97/bardloop/releases/latest/download/Bardloop-windows-setup.exe"><b>Download for Windows</b><small>Windows 10 and 11, 64-bit</small></a>
       </div>
-      <p class="nota-scarica">Al primo avvio macOS e Windows chiedono di confermare l'apertura. Il <a href="manuale/#installare">manuale</a> mostra cosa cliccare, poi ti porta fino al primo brano adattivo.</p>
+      <p class="nota-scarica">On first launch, macOS and Windows ask you to confirm opening the app. The <a href="manuale/#installare">user guide</a> shows what to click, then takes you all the way to your first adaptive track.</p>
     </div>
   </section>
 </main>
 
 <footer class="piede">
   <div class="gabbia">
-    <nav aria-label="Altri collegamenti">
-      <a href="manuale/">Manuale</a>
-      <a href="https://github.com/DanieleAngioni97/bardloop">Codice su GitHub</a>
-      <a href="https://github.com/DanieleAngioni97/bardloop/releases">Tutte le versioni</a>
-      <a href="https://github.com/DanieleAngioni97/bardloop/issues">Segnala un problema</a>
+    <nav aria-label="More links">
+      <a href="manuale/">User guide</a>
+      <a href="https://github.com/DanieleAngioni97/bardloop">Code on GitHub</a>
+      <a href="https://github.com/DanieleAngioni97/bardloop/releases">All versions</a>
+      <a href="https://github.com/DanieleAngioni97/bardloop/issues">Report a problem</a>
     </nav>
-    <p>Bardloop, licenza Apache 2.0.</p>
+    <p>Bardloop, Apache 2.0 license.</p>
   </div>
 </footer>
 
@@ -449,7 +449,7 @@ kbd { font: 600 0.85rem/1 var(--corpo); padding: 0.3rem 0.5rem; border: 1px soli
   }
   if (mobile) {
     var nota = document.querySelector('[data-nota-os]');
-    nota.textContent = 'Bardloop si installa su Mac e Windows: apri questa pagina dal computer che usi al tavolo.';
+    nota.textContent = 'Bardloop installs on Mac and Windows: open this page on the computer you use at the table.';
   }
 
   /* --- il brano della demo ------------------------------------------------------ */
@@ -457,10 +457,10 @@ kbd { font: 600 0.85rem/1 var(--corpo); padding: 0.3rem 0.5rem; border: 1px soli
   var BATTITO = BATTUTA / 4;
   var PAUSA_FINE = 2 * BATTUTA;
   var SEZIONI = [
-    { nome: 'INTRO', battute: 2, ripete: false, fine: 'prosegue', energia: [0.18, 0.5] },
-    { nome: 'ESPLORAZIONE', battute: 4, ripete: true, fine: 'si ripete', energia: [0.42, 0.48] },
-    { nome: 'BATTAGLIA', battute: 4, ripete: true, fine: 'si ripete', energia: [0.92, 0.88] },
-    { nome: 'CODA', battute: 2, ripete: false, fine: 'prosegue', energia: [0.6, 0.06] }
+    { nome: 'INTRO', battute: 2, ripete: false, fine: 'continues', energia: [0.18, 0.5] },
+    { nome: 'EXPLORATION', battute: 4, ripete: true, fine: 'loops', energia: [0.42, 0.48] },
+    { nome: 'BATTLE', battute: 4, ripete: true, fine: 'loops', energia: [0.92, 0.88] },
+    { nome: 'CODA', battute: 2, ripete: false, fine: 'continues', energia: [0.6, 0.06] }
   ];
   var da = 0;
   SEZIONI.forEach(function (s) { s.da = da; da += s.battute; });
@@ -517,8 +517,8 @@ kbd { font: 600 0.85rem/1 var(--corpo); padding: 0.3rem 0.5rem; border: 1px soli
 
   /* --- le strisce: quella in apertura e quella che segue la serata --------------- */
   var ICONA = {
-    'si ripete': '<svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M12.5 6.5A5 5 0 1 0 13 9.5"/><path d="M13 3v3.5H9.5"/></svg>',
-    'prosegue': '<svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M2 8h11M9.5 4.5 13 8l-3.5 3.5M14.5 3.5v9"/></svg>'
+    'loops': '<svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M12.5 6.5A5 5 0 1 0 13 9.5"/><path d="M13 3v3.5H9.5"/></svg>',
+    'continues': '<svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M2 8h11M9.5 4.5 13 8l-3.5 3.5M14.5 3.5v9"/></svg>'
   };
   function semeCasuale(seme) { return function () { seme = (seme * 16807) % 2147483647; return (seme - 1) / 2147483646; }; }
   function onda(s, i) {
@@ -536,7 +536,7 @@ kbd { font: 600 0.85rem/1 var(--corpo); padding: 0.3rem 0.5rem; border: 1px soli
     var soloVista = el.hasAttribute('data-solo-vista');
     var gruppo = document.createElement('div');
     gruppo.className = 'sezioni';
-    if (!soloVista) { gruppo.setAttribute('role', 'group'); gruppo.setAttribute('aria-label', 'Sezioni del brano di prova'); }
+    if (!soloVista) { gruppo.setAttribute('role', 'group'); gruppo.setAttribute('aria-label', 'Sections of the demo track'); }
     var pulsanti = SEZIONI.map(function (s, i) {
       var b = document.createElement(soloVista ? 'div' : 'button');
       if (!soloVista) { b.type = 'button'; b.setAttribute('aria-label', s.nome + ', ' + s.fine); b.addEventListener('click', function () { scegli(i, 'clic'); }); }
@@ -579,7 +579,7 @@ kbd { font: 600 0.85rem/1 var(--corpo); padding: 0.3rem 0.5rem; border: 1px soli
   var adesso = document.querySelector('[data-adesso]');
   var annuncio = document.getElementById('demo-annuncio');
   var ultimoAnnuncio = '', ultimoTesto = '';
-  function secondi(v) { return v.toFixed(1).replace('.', ','); }
+  function secondi(v) { return v.toFixed(1); }
 
   function disegna() {
     avanza(stato, t);
@@ -611,23 +611,23 @@ kbd { font: 600 0.85rem/1 var(--corpo); padding: 0.3rem 0.5rem; border: 1px soli
 
     var testo, classe = '', voce;
     if (stato.finito) {
-      testo = 'Fine del brano. Riparte da capo tra poco.'; voce = testo;
+      testo = 'End of the track. It starts over in a moment.'; voce = testo;
     } else if (stato.attesa !== null || inPartenza) {
       var chi = SEZIONI[attesa].nome, quando = (inPartenza ? stato.inizio : stato.salto) - t;
-      testo = chi + ' tra ' + secondi(Math.max(0, quando)) + ' s, alla prossima battuta';
-      voce = chi + ' alla prossima battuta'; classe = 'attesa';
+      testo = chi + ' in ' + secondi(Math.max(0, quando)) + ' s, at the next bar';
+      voce = chi + ' at the next bar'; classe = 'attesa';
     } else {
       var s = SEZIONI[stato.cur];
-      testo = s.nome + (s.ripete ? ' si ripete finché non scegli un\'altra sezione' : ' prosegue da sola');
-      voce = 'Ora suona ' + s.nome;
+      testo = s.nome + (s.ripete ? ' loops until you pick another section' : ' continues on its own');
+      voce = 'Now playing ' + s.nome;
     }
-    if (!suona) testo = 'Demo ferma. ' + testo;
+    if (!suona) testo = 'Demo stopped. ' + testo;
     if (testo !== ultimoTesto) {
       for (var q = 0; q < testiStato.length; q++) { testiStato[q].textContent = testo; testiStato[q].className = 'demo-stato' + (classe ? ' ' + classe : ''); }
       ultimoTesto = testo;
     }
     if (voce !== ultimoAnnuncio) { annuncio.textContent = voce; ultimoAnnuncio = voce; }
-    var mostra = stato.finito ? 'FINE' : SEZIONI[attesa >= 0 ? attesa : stato.cur].nome;
+    var mostra = stato.finito ? 'END' : SEZIONI[attesa >= 0 ? attesa : stato.cur].nome;
     if (adesso.textContent !== mostra) adesso.textContent = mostra;
     adesso.classList.toggle('attesa', attesa >= 0);
     document.documentElement.setAttribute('data-stato', attesa >= 0 ? 'attesa' : (corrente === 2 ? 'battaglia' : 'calma'));
@@ -646,11 +646,11 @@ kbd { font: 600 0.85rem/1 var(--corpo); padding: 0.3rem 0.5rem; border: 1px soli
   var pausa = document.getElementById('demo-pausa');
   function alterna() {
     suona = !suona;
-    pausa.firstChild.textContent = suona ? 'Ferma la demo' : 'Avvia la demo';
+    pausa.firstChild.textContent = suona ? 'Stop the demo' : 'Start the demo';
     disegna();
   }
   pausa.addEventListener('click', alterna);
-  pausa.firstChild.textContent = suona ? 'Ferma la demo' : 'Avvia la demo';
+  pausa.firstChild.textContent = suona ? 'Stop the demo' : 'Start the demo';
 
   /* la serata: ogni scena che arriva a metà schermo sceglie la sua sezione */
   var scene = Array.prototype.slice.call(document.querySelectorAll('.scena'));
@@ -671,7 +671,7 @@ kbd { font: 600 0.85rem/1 var(--corpo); padding: 0.3rem 0.5rem; border: 1px soli
     var b = document.createElement('button');
     b.type = 'button'; b.className = 'comando ferma';
     v.parentNode.appendChild(b);
-    function mostra() { b.textContent = v.paused ? 'Riproduci' : 'Pausa'; }
+    function mostra() { b.textContent = v.paused ? 'Play' : 'Pause'; }
     b.addEventListener('click', function () {
       if (v.paused) { v.fermato = false; v.play().catch(function () {}); } else { v.fermato = true; v.pause(); }
     });

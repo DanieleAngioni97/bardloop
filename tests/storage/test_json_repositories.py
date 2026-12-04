@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from lettore.domain.defaults import Defaults
+from lettore.domain.defaults import CustomColors, Defaults
 from lettore.domain.director import Click
 from lettore.domain.sheet import Sheet
 from lettore.domain.soundboard import Board
@@ -171,6 +171,36 @@ def test_defaults_repository_saves_and_survives_a_broken_file(tmp_path: Path) ->
     assert repo.get() == Defaults()
     (tmp_path / "predefiniti.json").write_text('{"musica_sotto_colpi": 7}')
     assert repo.get() == Defaults()
+
+
+def test_defaults_color_is_normalized_to_lowercase_six_digits() -> None:
+    colors = CustomColors(fondo="#FF0000", primario="#0f8", secondario="#ABCDEF")
+
+    assert (colors.fondo, colors.primario, colors.secondario) == ("#ff0000", "#00ff88", "#abcdef")
+
+
+def test_defaults_repository_keeps_the_valid_values_around_a_bad_color(tmp_path: Path) -> None:
+    path = tmp_path / "predefiniti.json"
+    colors = {"fondo": "#FF0000", "primario": "#0f8", "secondario": "rosso"}
+    path.write_text(
+        json.dumps({"dissolvenza_brani_ms": 1500, "tema": "personale", "colori_personali": colors})
+    )
+
+    defaults = JsonDefaultsRepository(path).get()
+
+    assert defaults.dissolvenza_brani_ms == 1500 and defaults.tema == "personale"
+    assert defaults.colori_personali == CustomColors(
+        fondo="#ff0000", primario="#00ff88", secondario=CustomColors().secondario
+    )
+
+
+def test_defaults_repository_keeps_the_other_values_around_an_out_of_range_one(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "predefiniti.json"
+    path.write_text('{"dissolvenza_brani_ms": 1500, "musica_sotto_colpi": 7}')
+
+    assert JsonDefaultsRepository(path).get() == Defaults(dissolvenza_brani_ms=1500)
 
 
 # --- soundboard --------------------------------------------------------------------------

@@ -1,4 +1,5 @@
 import { useId } from 'react'
+import { AspettoSuono } from './AspettoSuono'
 import { INTERVALLO_SPARSO, NOME_TIPO, type Suono, type TipoSuono } from '../../lib/soundboard'
 
 const SPIEGA_TIPO: Record<TipoSuono, string> = {
@@ -12,6 +13,8 @@ type Props = {
   gruppi: string[]
   onCambia: (suono: Suono) => void
   onAggiungiFile: (file: File[]) => void
+  /** Un'immagine scelta per il riquadro: va copiata sul server prima di usarla */
+  onImmagine: (file: File) => void
   onElimina: () => void
   onChiudi: () => void
 }
@@ -19,7 +22,7 @@ type Props = {
 const durata = (s: number) => (s < 60 ? `${s.toFixed(1).replace('.', ',')} s` : `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`)
 
 /** Le impostazioni di un suono; ogni modifica vale subito. */
-export function Ispettore({ suono, gruppi, onCambia, onAggiungiFile, onElimina, onChiudi }: Props) {
+export function Ispettore({ suono, gruppi, onCambia, onAggiungiFile, onImmagine, onElimina, onChiudi }: Props) {
   const id = useId()
   const cambia = (parziale: Partial<Suono>) => onCambia({ ...suono, ...parziale })
   const [min, max] = suono.intervallo_s ?? INTERVALLO_SPARSO
@@ -37,6 +40,8 @@ export function Ispettore({ suono, gruppi, onCambia, onAggiungiFile, onElimina, 
         Nome
         <input type="text" value={suono.nome} onChange={(e) => cambia({ nome: e.target.value })} />
       </label>
+
+      <AspettoSuono suono={suono} cambia={cambia} onImmagine={onImmagine} />
 
       <fieldset className="ispettore-campo">
         <legend>Tipo</legend>

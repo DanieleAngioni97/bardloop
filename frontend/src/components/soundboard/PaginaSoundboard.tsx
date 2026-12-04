@@ -3,6 +3,7 @@ import { disponibilita, nomeDaFile, nuovoId, suonoDaVariante, suoniInOrdine, tas
 import { useComandi } from '../../comandi'
 import { ambientazioniUsate } from '../../lib/raccolta-soundboard'
 import { useSoundboard } from '../../soundboard-contesto'
+import { MAX_IMMAGINE_B } from './AspettoSuono'
 import { CercaSuoni } from './CercaSuoni'
 import { Ispettore } from './Ispettore'
 import { Riquadro } from './Riquadro'
@@ -61,6 +62,17 @@ export function PaginaSoundboard({ id, nuova = false }: { id: string; nuova?: bo
       ...t,
       suoni: t.suoni.map((x) => (x.id === suono.id ? { ...x, varianti: [...x.varianti, ...nuove] } : x)),
     }))
+  }
+
+  // l'immagine va prima sul server, che la copia tra i suoni; il riquadro la usa dal suo nuovo nome
+  const aggiungiImmagine = async (suono: Suono, file: File) => {
+    if (file.size > MAX_IMMAGINE_B) return sb.avviso(`${file.name} supera i 2 MB: scegline una più leggera.`)
+    try {
+      const immagine = await sb.registraImmagine(file)
+      sb.aggiorna(id, (t) => ({ ...t, suoni: t.suoni.map((x) => (x.id === suono.id ? { ...x, immagine } : x)) }))
+    } catch (e) {
+      sb.avviso(`Immagine non importata: ${e instanceof Error ? e.message : file.name}`)
+    }
   }
 
   const salvaScena = () => {
@@ -308,6 +320,7 @@ export function PaginaSoundboard({ id, nuova = false }: { id: string; nuova?: bo
           gruppi={tavola.gruppi}
           onCambia={cambiaSuono}
           onAggiungiFile={(file) => aggiungiVarianti(suonoScelto, file)}
+          onImmagine={(file) => aggiungiImmagine(suonoScelto, file)}
           onElimina={() => {
             salva({ ...tavola, suoni: tavola.suoni.filter((x) => x.id !== suonoScelto.id) })
             setScelto(null)

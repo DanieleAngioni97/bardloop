@@ -1,10 +1,19 @@
 import { describe, expect, it } from 'vitest'
-import { fissa } from './tempo'
+import { fissa, inizioBattuta, type Griglia } from './tempo'
 import { annulla, corrente, fai, inizia, ripeti } from './cronologia'
 import type { Sospetto } from '../api'
 import {
   aggancia,
   battuteNelTratto,
+  bersaglioCanc,
+  confiniSezione,
+  conConfineTratto,
+  conGrigliaAzzerata,
+  ETICHETTA_AZZERA_GRIGLIA,
+  trattoTra,
+  etichettaTolto,
+  marcatoreRimovibile,
+  senzaMarcatore,
   conSospettiDelTratto,
   sospettoVicino,
   aggiungiSezione,
@@ -25,10 +34,12 @@ import {
   impostaPre,
   rinomina,
   passoCursore,
+  playEditor,
   saltaAlDoppioClic,
   selezioneVicina,
   sezioneCheSuona,
   spostaSegnaposto,
+  suonaDaPunto,
   type Scheda,
 } from './editor'
 
@@ -147,6 +158,59 @@ describe('saltaAlDoppioClic', () => {
     expect(saltaAlDoppioClic({ brano: { id: 'a' }, trasporto: 'caricamento' }, 'a')).toBe(false)
     expect(saltaAlDoppioClic({ brano: { id: 'b' }, trasporto: 'suona' }, 'a')).toBe(false)
     expect(saltaAlDoppioClic({ brano: null, trasporto: 'fermo' }, 'a')).toBe(false)
+  })
+})
+
+describe('playEditor', () => {
+  const stato = (id: string | null, trasporto: 'fermo' | 'caricamento' | 'suona' | 'pausa') => ({
+    brano: id === null ? null : { id },
+    trasporto,
+  })
+
+  it('con il brano dell\'editor che suona mostra Pausa e mette in pausa', () => {
+    expect(playEditor(stato('a', 'suona'), 'a')).toEqual({ mostra: 'pausa', chiamata: { azione: 'pausa' } })
+  })
+
+  it('con il brano dell\'editor in pausa o fermo mostra Play e riprende', () => {
+    expect(playEditor(stato('a', 'pausa'), 'a')).toEqual({ mostra: 'play', chiamata: { azione: 'play' } })
+    expect(playEditor(stato('a', 'fermo'), 'a')).toEqual({ mostra: 'play', chiamata: { azione: 'play' } })
+  })
+
+  it('con il brano dell\'editor in caricamento mostra l\'attesa e non chiama niente', () => {
+    expect(playEditor(stato('a', 'caricamento'), 'a')).toEqual({ mostra: 'carico', chiamata: null })
+  })
+
+  it.each(['suona', 'pausa', 'fermo', 'caricamento'] as const)(
+    'con un altro brano nel lettore (%s) mostra Play e carica il brano dell\'editor',
+    (trasporto) => {
+      expect(playEditor(stato('b', trasporto), 'a')).toEqual({
+        mostra: 'play',
+        chiamata: { azione: 'suona-brano', corpo: { id: 'a' } },
+      })
+    },
+  )
+
+  it('con il lettore vuoto carica il brano dell\'editor', () => {
+    expect(playEditor(stato(null, 'fermo'), 'a')).toEqual({
+      mostra: 'play',
+      chiamata: { azione: 'suona-brano', corpo: { id: 'a' } },
+    })
+  })
+})
+
+describe('suonaDaPunto', () => {
+  it('chiama una volta sola il lettore con il brano e il punto, qualunque sia il trasporto', () => {
+    expect(suonaDaPunto('a', 12.5)).toEqual({ azione: 'suona-da', corpo: { id: 'a', secondi: 12.5 } })
+  })
+
+  it('tiene i secondi non tondi e oltre 2^23 campioni a 48000 Hz com\'erano', () => {
+    const t = 190.5504166
+    expect(t * 48000).toBeGreaterThan(2 ** 23)
+    expect(suonaDaPunto('a', t).corpo).toEqual({ id: 'a', secondi: t })
+  })
+
+  it('non manda mai secondi negativi, che il server rifiuterebbe', () => {
+    expect(suonaDaPunto('a', -0.2).corpo).toEqual({ id: 'a', secondi: 0 })
   })
 })
 
@@ -361,5 +425,169 @@ describe('giro e transizione per sezione', () => {
     expect(corrente(c).giro_battute).toBeUndefined()
     c = ripeti(ripeti(c))
     expect(corrente(c).sezioni[1].dissolvenza_ms).toBe(0)
+  })
+})
+
+describe('togliere un marcatore di tempo', () => {
+  // 120 BPM dal primo uno, 90 BPM dalla battuta 4, 100 BPM dalla battuta 8
+  const conMarcatori = (): Scheda => ({
+    ...scheda(),
+    griglia: {
+      prima_battuta_s: 0.5,
+      marcatori: [
+        { battuta: 0, bpm: 120, battiti: 4, graduale: false },
+        { battuta: 4, bpm: 90, battiti: 4, graduale: false },
+        { battuta: 8, bpm: 100, battiti: 4, graduale: false },
+      ],
+    },
+  })
+
+  it("si può togliere solo un marcatore che c'è e non è il primo", () => {
+    const g = conMarcatori().griglia as Griglia
+    expect(marcatoreRimovibile(g, 4)).toBe(true)
+    expect(marcatoreRimovibile(g, 8)).toBe(true)
+    expect(marcatoreRimovibile(g, 0)).toBe(false)
+    expect(marcatoreRimovibile(g, 5)).toBe(false)
+    expect(marcatoreRimovibile(g, null)).toBe(false)
+    expect(marcatoreRimovibile(null, 4)).toBe(false)
+  })
+
+  it('toglie il marcatore e il tempo di quello prima continua', () => {
+    const dopo = senzaMarcatore(conMarcatori(), 4)
+    expect(dopo.griglia?.marcatori.map((m) => m.battuta)).toEqual([0, 8])
+    // la battuta 4 ora cade con il tempo di 120 BPM: 4 battute di 2 s dopo il primo uno
+    expect(inizioBattuta(dopo.griglia as Griglia, 4)).toBeCloseTo(0.5 + 4 * 2, 6)
+  })
+
+  it('il primo marcatore resta: la bozza è la stessa e il registro non si sporca', () => {
+    const b = conMarcatori()
+    expect(senzaMarcatore(b, 0)).toBe(b)
+    expect(senzaMarcatore(b, 5)).toBe(b)
+  })
+
+  it('nel registro ha la sua etichetta e Cmd/Ctrl+Z lo riporta', () => {
+    const b = conMarcatori()
+    let c = inizia(b)
+    c = fai(c, senzaMarcatore(corrente(c), 4), etichettaTolto(4))
+    expect(c.voci[c.indice].etichetta).toBe('Tolto il marcatore della battuta 4')
+    expect(corrente(c).griglia?.marcatori).toHaveLength(2)
+    expect(corrente(annulla(c))).toBe(b)
+  })
+
+  it('Canc toglie il marcatore scelto; senza, la sezione selezionata; con il primo scelto, la sezione', () => {
+    const g = conMarcatori().griglia
+    expect(bersaglioCanc(g, 4, null)).toBe('marcatore')
+    expect(bersaglioCanc(g, 4, 1)).toBe('marcatore')
+    expect(bersaglioCanc(g, null, 1)).toBe('sezione')
+    expect(bersaglioCanc(g, 0, 1)).toBe('sezione')
+    expect(bersaglioCanc(g, 0, null)).toBeNull()
+    expect(bersaglioCanc(g, null, null)).toBeNull()
+    // un marcatore scelto che non c'è più non blocca Canc
+    expect(bersaglioCanc(g, 6, 2)).toBe('sezione')
+  })
+})
+
+describe('azzerare la griglia', () => {
+  const analizzata = (): Scheda => ({
+    ...scheda(),
+    griglia: {
+      prima_battuta_s: 1.234,
+      marcatori: [
+        { battuta: 0, bpm: 97.5, battiti: 3, graduale: true },
+        { battuta: 4, bpm: 90, battiti: 3, graduale: false },
+        { battuta: 9, bpm: 100, battiti: 4, graduale: false },
+      ],
+    },
+  })
+
+  it('tiene solo il primo marcatore, con il suo tempo e i suoi battiti, e il primo uno a zero', () => {
+    const dopo = conGrigliaAzzerata(analizzata())
+    expect(dopo.griglia).toEqual({
+      prima_battuta_s: 0,
+      marcatori: [{ battuta: 0, bpm: 97.5, battiti: 3, graduale: false }],
+    })
+  })
+
+  it('lascia intatte le sezioni, END e le dissolvenze', () => {
+    const b = analizzata()
+    const dopo = conGrigliaAzzerata(b)
+    expect(dopo.sezioni).toBe(b.sezioni)
+    expect(dopo.fine_s).toBe(b.fine_s)
+    expect(dopo.dissolvenze_ms).toBe(b.dissolvenze_ms)
+  })
+
+  it('una griglia già azzerata, o assente, non cambia la bozza: niente voce nel registro', () => {
+    const una = conGrigliaAzzerata(analizzata())
+    expect(conGrigliaAzzerata(una)).toBe(una)
+    const senza = { ...scheda(), griglia: null }
+    expect(conGrigliaAzzerata(senza)).toBe(senza)
+  })
+
+  it('nel registro ha la sua etichetta e Cmd/Ctrl+Z riporta marcatori e primo uno', () => {
+    const b = analizzata()
+    let c = inizia(b)
+    c = fai(c, conGrigliaAzzerata(corrente(c)), ETICHETTA_AZZERA_GRIGLIA)
+    expect(c.voci[c.indice].etichetta).toBe('Griglia azzerata')
+    expect(corrente(annulla(c))).toBe(b)
+    expect(corrente(ripeti(annulla(c))).griglia?.marcatori).toHaveLength(1)
+  })
+
+  it("dopo l'azzeramento una nuova analisi del brano sostituisce la bozza da capo", () => {
+    let c = inizia(analizzata())
+    c = fai(c, conGrigliaAzzerata(corrente(c)), ETICHETTA_AZZERA_GRIGLIA)
+    const analisi: Scheda = { ...scheda(), griglia: fissa(100, 0.3, 4) }
+    c = fai(c, analisi, 'Analisi del brano')
+    expect(corrente(c).griglia).toEqual(fissa(100, 0.3, 4))
+    expect(c.voci.map((v) => v.etichetta)).toEqual(['Scheda aperta', 'Griglia azzerata', 'Analisi del brano'])
+  })
+})
+
+describe('il tratto da analizzare', () => {
+  it('Maiuscolo+clic: il tratto va dal cursore al punto, in qualunque ordine', () => {
+    expect(trattoTra(4, 10, null, false)).toEqual({ da: 4, a: 10 })
+    expect(trattoTra(10, 4, null, false)).toEqual({ da: 4, a: 10 })
+  })
+
+  it('un punto uguale al cursore non fa un tratto', () => {
+    expect(trattoTra(4, 4, null, false)).toBeNull()
+  })
+
+  it("il punto cliccato si aggancia alle battute, il cursore resta dov'è", () => {
+    // 120 BPM dal primo uno a 0,5 s: le battute cadono a 0,5, 2,5, 4,5…
+    const g = fissa(120, 0.5, 4)
+    expect(trattoTra(0.5, 4.2, g, true)).toEqual({ da: 0.5, a: 4.5 })
+    expect(trattoTra(0.5, 4.2, g, false)).toEqual({ da: 0.5, a: 4.2 })
+  })
+
+  it("una sezione ha per confini il suo inizio e l'inizio della successiva, l'ultima arriva a END", () => {
+    const b = { ...scheda(), fine_s: 90 }
+    expect(confiniSezione(b, 0)).toEqual({ da: 0, a: 10.5 })
+    // la pre-sezione di B appartiene a B, ma la musica di A arriva fino all'inizio di B
+    expect(confiniSezione(b, 1)).toEqual({ da: 10.5, a: 20.5 })
+    expect(confiniSezione(b, 2)).toEqual({ da: 20.5, a: 90 })
+  })
+
+  it('inizio e fine si cambiano a numero, con i decimali', () => {
+    const t = { da: 10.5, a: 20.5 }
+    expect(conConfineTratto(t, 'da', 12.345, 100)).toEqual({ da: 12.345, a: 20.5 })
+    expect(conConfineTratto(t, 'a', 31.0625, 100)).toEqual({ da: 10.5, a: 31.0625 })
+  })
+
+  it('la distanza minima è ammessa anche quando la sottrazione in virgola mobile la fa sembrare più corta', () => {
+    // 10.01 - 10 vale 0.00999999999999979: il valore che il campo accetta non va scartato in silenzio
+    const t = { da: 10, a: 20 }
+    expect(conConfineTratto(t, 'a', 10.01, 100)).toEqual({ da: 10, a: 10.01 })
+    expect(conConfineTratto({ da: 0.1, a: 5 }, 'da', 4.99, 100)).toEqual({ da: 4.99, a: 5 })
+    expect(conConfineTratto(t, 'a', 10.005, 100)).toBe(t)
+  })
+
+  it("un numero fuori dal brano o che scambia inizio e fine lascia il tratto com'è", () => {
+    const t = { da: 10.5, a: 20.5 }
+    expect(conConfineTratto(t, 'da', 20.5, 100)).toBe(t)
+    expect(conConfineTratto(t, 'da', 25, 100)).toBe(t)
+    expect(conConfineTratto(t, 'da', -1, 100)).toBe(t)
+    expect(conConfineTratto(t, 'a', 10.5, 100)).toBe(t)
+    expect(conConfineTratto(t, 'a', 101, 100)).toBe(t)
+    expect(conConfineTratto(t, 'a', Number.NaN, 100)).toBe(t)
   })
 })

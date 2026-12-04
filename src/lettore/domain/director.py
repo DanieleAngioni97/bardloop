@@ -81,6 +81,7 @@ class Transition:
     loaded: bool = False
     wait_bar: bool = False
     section: int | None = None  # la sezione scelta in cui entrare, invece della prima in loop
+    at: int | None = None  # il campione da cui partire, in adaptive (PlayTrackAt)
 
 
 @dataclass(frozen=True)
@@ -143,6 +144,14 @@ class PlayTrackSection:
 
     track: TrackRef
     index: int
+
+
+@dataclass(frozen=True)
+class PlayTrackAt:
+    """Suona un brano da `seconds` in adaptive: il doppio clic sull'onda dell'editor."""
+
+    track: TrackRef
+    seconds: float
 
 
 @dataclass(frozen=True)
@@ -257,6 +266,7 @@ class SheetUpdated:
 UserAction = (
     PlayTrack
     | PlayTrackSection
+    | PlayTrackAt
     | PlayQueue
     | Enqueue
     | Play
@@ -472,15 +482,20 @@ def _crossfade(state: PlayerState) -> Result:
         loop=NO_LOOP,
         section=None,
     )
-    position = 0
+    position = 0 if transition.at is None else transition.at
+    if transition.at is not None:
+        state = replace(state, mode="adaptive")
     if state.adaptive:
         index = transition.section
-        if index is None:
+        if index is None and transition.at is not None:
+            index = _section_at(state, track, position)
+        elif index is None:
             index = _first_loop_section(state, track)
         if index is None:
             state = replace(state, section=0)
         else:
-            position = _entry(state, track, index)
+            if transition.at is None:
+                position = _entry(state, track, index)
             state, loop_commands = _with_loop(
                 replace(state, section=index), _loop_of(state, track, index)
             )
@@ -679,6 +694,46 @@ def _play_track_section(state: PlayerState, track: TrackRef, index: int) -> Resu
     return state, commands + begin
 
 
+def _play_track_at(state: PlayerState, track: TrackRef, seconds: float) -> Result:
+    """Suona `track` da `seconds` in adaptive, qualunque sia il trasporto (doppio clic dell'editor).
+
+    Il brano corrente riparte da lì; un altro brano entra subito, senza aspettare la battuta,
+    perché l'utente ha scelto il punto. L'adaptive si accende solo quando il brano suona.
+    """
+    position = to_samples(min(max(seconds, 0.0), track.duration_s), state.rate)
+    current = state.current_track
+    if current is not None and current.id == track.id:
+        state, commands = _drop_transition(state)
+        # solo il modo, senza comandi: il Seek e il Play di sotto mettono il loop del punto scelto
+        state = replace(state, mode="adaptive")
+        if state.transport is Transport.LOADING:
+            return replace(state, position=position), commands
+        state, seek = _seek(state, seconds)
+        if state.transport is not Transport.PLAYING:
+            state, play = _play(state)
+            seek += play
+        return state, commands + seek
+    transition = state.transition
+    if transition is not None and transition.track.id == track.id:
+        # una nuova scelta sostituisce quella in attesa, senza ricaricare il brano; il punto
+        # è scelto dall'utente: entra subito, anche se il passaggio aspettava la battuta
+        transition = replace(transition, at=position, section=None, wait_bar=False)
+        state = replace(state, transition=transition)
+        return _crossfade(state) if transition.loaded else (state, [])
+    commands = []
+    if state.transport is Transport.PLAYING and state.pending is not None:
+        # il salto armato scatterebbe sul deck che sfuma
+        commands.append(p.CancelJump(state.active))
+        state = _clear_pending(state)
+    state, at = _insert_after_current(state, track)
+    state, begin = _begin_track(state, track, at)
+    if state.transition is not None:
+        # il modo cambia al passaggio: il brano che suona ora non si tocca
+        transition = replace(state.transition, wait_bar=False, at=position)
+        return replace(state, transition=transition), commands + begin
+    return replace(state, mode="adaptive", position=position), commands + begin
+
+
 def _sheet_updated(state: PlayerState, track_id: str, sheet: Sheet) -> Result:
     def update(track: TrackRef | None) -> TrackRef | None:
         return replace(track, sheet=sheet) if track and track.id == track_id else track
@@ -842,6 +897,8 @@ def _decide(state: PlayerState, action: Action) -> Result:
             return _play_track(state, track)
         case PlayTrackSection(track=track, index=index):
             return _play_track_section(state, track, index)
+        case PlayTrackAt(track=track, seconds=seconds):
+            return _play_track_at(state, track, seconds)
         case PlayQueue(tracks=tracks, index=index):
             return _begin_track(replace(state, queue=tracks), tracks[index], index)
         case Enqueue(track=track):

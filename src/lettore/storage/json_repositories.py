@@ -188,6 +188,31 @@ class JsonClickRepository:
         write_atomic(self.path, _dumps(data))
 
 
+_MISSING = object()
+
+
+def _salvaged(data: Any) -> Defaults:
+    """Un valore non valido vale il suo default; gli altri del file restano."""
+    while True:
+        try:
+            return Defaults.model_validate(data)
+        except ValidationError as exc:
+            # senza una posizione da togliere (il file non è un oggetto) tocca ai default
+            if not isinstance(data, dict) or not all(e["loc"] for e in exc.errors()):
+                raise
+            if not any([_drop(data, error["loc"]) for error in exc.errors()]):
+                raise
+
+
+def _drop(data: dict[str, Any], loc: tuple[int | str, ...]) -> bool:
+    try:
+        for key in loc[:-1]:
+            data = data[key]
+        return data.pop(loc[-1], _MISSING) is not _MISSING
+    except (KeyError, IndexError, TypeError, AttributeError):  # già tolto con il suo contenitore
+        return False
+
+
 class JsonDefaultsRepository:
     """I predefiniti delle Impostazioni; un file illeggibile o fuori misura vale i default."""
 
@@ -198,8 +223,9 @@ class JsonDefaultsRepository:
         if not self.path.is_file():
             return Defaults()
         try:
-            return Defaults.model_validate_json(self.path.read_text(encoding="utf-8"))
-        except (OSError, ValidationError) as exc:
+            data = json.loads(self.path.read_text(encoding="utf-8"))
+            return _salvaged(data)
+        except (OSError, ValueError, ValidationError) as exc:
             logger.warning("predefiniti illeggibili (%s), uso i default: %s", self.path, exc)
             return Defaults()
 

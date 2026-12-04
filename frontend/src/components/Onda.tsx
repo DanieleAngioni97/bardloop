@@ -20,12 +20,11 @@ export function Onda({ etichetta, grande = false }: Props) {
             className="cresta"
             d={`M${22 - LUNGHEZZA} 48 q7 -18 14 0 ${CRESTE}`}
             fill="none"
-            stroke="#5fc7c0"
             strokeWidth="6"
             strokeLinecap="round"
           />
         </g>
-        <rect x="22" y="66" width="56" height="9" rx="4.5" fill="#e8e6e1" />
+        <rect className="barra" x="22" y="66" width="56" height="9" rx="4.5" />
       </svg>
     </span>
   )

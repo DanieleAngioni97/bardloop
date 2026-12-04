@@ -24,6 +24,12 @@ export type Suono = {
   dissolvenza_ms: number
   /** Solo per i suoni sparsi: attesa minima e massima tra due ripetizioni */
   intervallo_s?: [number, number]
+  /** Aspetto del riquadro: id di un'icona del set incluso (lib/icone-suoni) */
+  icona?: string | null
+  /** Chiave della tavolozza (COLORI_SUONO) */
+  colore?: string | null
+  /** Un file png, jpg o webp tra i suoni; prende il posto dell'icona */
+  immagine?: string | null
 }
 
 /** Una scena: quali suoni sono accesi e a che volume */

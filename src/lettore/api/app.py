@@ -24,7 +24,7 @@ from fastapi import (
     WebSocketDisconnect,
 )
 from fastapi import Path as PathParam
-from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 
 from lettore.analysis.audio import load_mono
 from lettore.analysis.tempo import ANALYSIS_VERSION
@@ -38,6 +38,7 @@ from lettore.analysis.tempo_map import (
 )
 from lettore.api import schemas as s
 from lettore.api.browser_session import TOKEN_HEADER, BrowserSession, origin_is_local
+from lettore.api.index_page import render_index
 from lettore.api.service import CommandFailed, EngineDown, EngineFactory, PlayerService
 from lettore.config import FREESOUND_FILE, PREFERENCES_FILE, Paths, resources_dir
 from lettore.domain import director as d
@@ -49,6 +50,7 @@ from lettore.engine.audio_device import default_output_name
 from lettore.engine.engine import Engine
 from lettore.engine.process import EngineConfig
 from lettore.engine.protocol import Event
+from lettore.filenames import is_windows_safe
 from lettore.freesound import (
     Filters,
     Freesound,
@@ -98,6 +100,16 @@ def _freesound_page(found: SearchPage) -> s.FreesoundPage:
     )
 
 
+def _is_plain_name(name: str) -> bool:
+    """Un nome che la soundboard accetta (`plain_name`: un file, mai un percorso) e che anche
+    Windows può creare: su un altro sistema sarebbe un file che lì non si apre né si copia."""
+    try:
+        sb.plain_name(name)
+    except ValueError:
+        return False
+    return is_windows_safe(name)
+
+
 def _write_new_file(folder: Path, name: Path, data: bytes) -> Path:
     """Scrive `data` con il primo nome libero («Porta.wav», «Porta 2.wav»…). La creazione è
     esclusiva: due import con lo stesso nome non si sovrascrivono."""
@@ -112,6 +124,20 @@ def _write_new_file(folder: Path, name: Path, data: bytes) -> Path:
             n += 1
             continue
         return target
+
+
+MAX_IMAGE_BYTES = 2 * 1024 * 1024
+
+
+def _image_suffix(data: bytes) -> str | None:
+    """L'estensione che spetta a un'immagine dal suo contenuto (PNG, JPEG, WebP); None se altro."""
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return ".png"
+    if data.startswith(b"\xff\xd8\xff"):
+        return ".jpg"
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return ".webp"
+    return None
 
 
 _AUTO = object()  # create_app: l'uscita audio di macOS, se il motore suona
@@ -449,11 +475,7 @@ def create_app(
         """Un file trascinato sulla soundboard: copiato nella cartella dei suoni (senza
         sovrascrivere) e misurato dalla sua copia per il motore."""
         path = Path(nome)
-        if (
-            path.name != nome
-            or nome.startswith(".")
-            or path.suffix.lower() not in supported_extensions()
-        ):
+        if not _is_plain_name(nome) or path.suffix.lower() not in supported_extensions():
             raise HTTPException(422, f"file non accettato: {nome}")
         data = await request.body()
         target = await asyncio.to_thread(
@@ -465,6 +487,28 @@ def create_app(
             target.unlink(missing_ok=True)
             raise HTTPException(422, f"{nome}: non è un audio leggibile") from exc
         return s.ImportedSound(file=target.name, durata_s=round(duration, 3))
+
+    @app.post("/api/soundboard/immagine")
+    async def soundboard_immagine(nome: str, request: Request) -> s.ImportedImage:
+        """L'immagine di un riquadro: copiata nella cartella dei suoni, senza sovrascrivere.
+        Solo PNG, JPEG o WebP (mai SVG), riconosciuti dal contenuto, fino a 2 MB."""
+        path = Path(nome)
+        if not _is_plain_name(nome) or path.suffix.lower() not in sb.IMAGE_SUFFIXES:
+            raise HTTPException(422, f"immagine non accettata (png, jpg o webp): {nome}")
+        data = bytearray()
+        async for chunk in request.stream():
+            data += chunk
+            if len(data) > MAX_IMAGE_BYTES:
+                raise HTTPException(413, f"{nome}: l'immagine supera i 2 MB")
+        if (suffix := _image_suffix(bytes(data))) is None:
+            raise HTTPException(422, f"{nome}: non è un'immagine png, jpg o webp")
+        # l'estensione segue il contenuto: una foto JPEG chiamata .png diventa .jpg
+        same = suffix == ".jpg" and path.suffix.lower() == ".jpeg"
+        name = path if same or path.suffix.lower() == suffix else path.with_suffix(suffix)
+        target = await asyncio.to_thread(
+            _write_new_file, service.paths.soundboard_sounds, name, bytes(data)
+        )
+        return s.ImportedImage(file=target.name)
 
     @app.get("/api/preferenze")
     def preferenze() -> dict[str, str]:
@@ -741,6 +785,10 @@ def create_app(
     async def suona_brano(body: s.TrackId) -> dict[str, Any]:
         return await act(d.PlayTrack(ref_or_404(body.id)))
 
+    @app.post("/api/lettore/suona-da")
+    async def suona_da(body: s.TrackAtBody) -> dict[str, Any]:
+        return await act(d.PlayTrackAt(ref_or_404(body.id), body.secondi))
+
     @app.post("/api/lettore/suona-coda")
     async def suona_coda(body: s.QueueBody) -> dict[str, Any]:
         if body.indice >= len(body.ids):
@@ -868,6 +916,16 @@ def create_app(
                 browser_session.websocket_closed()
 
     if (frontend_dir / "index.html").is_file():
+        # la pagina porta già il tema salvato: senza, il primo disegno avrebbe quello base
+
+        @app.get("/", include_in_schema=False)
+        @app.get("/index.html", include_in_schema=False)
+        def index_page() -> HTMLResponse:
+            page = (frontend_dir / "index.html").read_text(encoding="utf-8")
+            return HTMLResponse(
+                render_index(page, service.defaults), headers={"Cache-Control": "no-store"}
+            )
+
         app.frontend("/", directory=frontend_dir)
     else:
         logger.warning("interfaccia non compilata: manca %s", frontend_dir)

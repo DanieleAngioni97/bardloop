@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fraseAiuto, SCORCIATOIE_EDITOR, ZONE_AIUTO } from './aiuto'
+import { fraseAiuto, ZONE_AIUTO } from './aiuto'
 
 describe('riga di aiuto dell\'editor', () => {
   it('ha una frase per ogni zona dell\'onda e della lista', () => {
@@ -13,21 +13,48 @@ describe('riga di aiuto dell\'editor', () => {
     expect(frase).toMatch(/Canc/)
   })
 
-  it('fuori da ogni zona ricorda il pannello delle scorciatoie', () => {
-    expect(fraseAiuto(null)).toMatch(/\?/)
-  })
-})
-
-describe('pannello ?', () => {
-  it('elenca le scorciatoie dell\'editor e quelle valide ovunque', () => {
-    const dove = new Set(SCORCIATOIE_EDITOR.map((s) => s.dove))
-    expect(dove).toEqual(new Set(['Editor della scheda', 'Ovunque']))
-    expect(SCORCIATOIE_EDITOR.some((s) => s.comando === 'N')).toBe(true)
+  it('sulla striscia delle battute spiega come scegliere, togliere e spostare un marcatore', () => {
+    const frase = fraseAiuto('striscia-battute')
+    expect(frase).toMatch(/clic su un rombo/i)
+    expect(frase).toMatch(/Canc/)
+    expect(frase).toMatch(/Alt\+clic/)
+    expect(frase).toMatch(/doppio clic/)
   })
 
-  it('mette prima quelle dell\'editor e toglie quelle globali che l\'editor sostituisce', () => {
-    expect(SCORCIATOIE_EDITOR[0].dove).toBe('Editor della scheda')
-    const n = SCORCIATOIE_EDITOR.filter((s) => s.comando === 'N')
-    expect(n.map((s) => s.descrizione)).toEqual(['Nuova sezione al cursore'])
+  it("sull'onda spiega che il doppio clic suona da lì in adaptive, e dov'è Play", () => {
+    const frase = fraseAiuto('onda')
+    expect(frase).toMatch(/doppio clic: suona da lì in adaptive/)
+    expect(frase).toMatch(/Spazio/)
+  })
+
+  it("sull'onda e sul tratto spiega Maiuscolo+clic e la sezione da analizzare", () => {
+    expect(fraseAiuto('onda')).toMatch(/Maiuscolo\+clic/)
+    expect(fraseAiuto('tratto')).toMatch(/inizio e fine/i)
+    expect(fraseAiuto('lista')).toMatch(/Analizza la sezione/)
+  })
+
+  it('sulla griglia spiega Azzera griglia', () => {
+    expect(fraseAiuto('griglia')).toMatch(/Azzera griglia/)
+  })
+
+  it('fuori da ogni zona ricorda le scorciatoie, coi tasti del sistema in uso', () => {
+    expect(fraseAiuto(null, 'mac')).toBe('Cmd+Z annulla · Cmd+S salva · ? mostra tutte le scorciatoie')
+    expect(fraseAiuto(null, 'altro')).toBe('Ctrl+Z annulla · Ctrl+S salva · ? mostra tutte le scorciatoie')
+  })
+
+  it('sul registro cita annulla e ripeti dell\'elenco unico', () => {
+    expect(fraseAiuto('registro', 'mac')).toMatch(/Cmd\+Z e Cmd\+Maiusc\+Z/)
+    expect(fraseAiuto('registro', 'altro')).toMatch(/Ctrl\+Z e Ctrl\+Maiusc\+Z/)
+  })
+
+  it('Alt si legge Option su Mac, in ogni frase che lo cita', () => {
+    for (const zona of ZONE_AIUTO) {
+      expect(fraseAiuto(zona, 'mac')).not.toMatch(/\bAlt\b/)
+      expect(fraseAiuto(zona, 'altro')).not.toContain('Option')
+    }
+    expect(fraseAiuto('striscia-battute', 'mac')).toMatch(/Option: solo lei.*Option\+clic/)
+    expect(fraseAiuto('striscia-battute', 'altro')).toMatch(/Alt: solo lei.*Alt\+clic/)
+    expect(fraseAiuto('lista', 'mac')).toContain('Option+frecce su/giù')
+    expect(fraseAiuto('lista', 'altro')).toContain('Alt+frecce su/giù')
   })
 })

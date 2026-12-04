@@ -207,6 +207,11 @@ class QueueBody(BaseModel):
     indice: int = Field(default=0, ge=0)
 
 
+class TrackAtBody(BaseModel):
+    id: str
+    secondi: float = Field(ge=0)
+
+
 class SeekBody(BaseModel):
     secondi: float = Field(ge=0)
 
@@ -313,6 +318,10 @@ class StopBody(BaseModel):
 class ImportedSound(BaseModel):
     file: str
     durata_s: float
+
+
+class ImportedImage(BaseModel):
+    file: str
 
 
 class FreesoundCredentials(BaseModel):

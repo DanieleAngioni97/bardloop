@@ -105,6 +105,7 @@ export function SoundboardProvider({ pagina, tasti, vista, avviso, children }: P
       musicaAbbassata: vista?.musica_abbassata ?? false,
       setVolume: (v) => azione('volume', { volume: v }),
       registraFile: (file) => api.importaSuono(file),
+      registraImmagine: async (file) => (await api.importaImmagine(file)).file,
       premi,
       scena: (tavola, scena) => azione(`${encodeURIComponent(tavola)}/scena/${encodeURIComponent(scena)}`),
       volumeSuono: (tavola, suono, v) => {

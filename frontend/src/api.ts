@@ -201,6 +201,15 @@ export const api = {
       body: file,
       headers: { 'Content-Type': 'application/octet-stream' },
     }),
+  /** L'immagine di un riquadro: il server la copia tra i suoni (png, jpg, webp, fino a 2 MB). */
+  importaImmagine: (file: File) =>
+    richiesta<{ file: string }>(`/api/soundboard/immagine?nome=${encodeURIComponent(file.name)}`, {
+      method: 'POST',
+      body: file,
+      headers: { 'Content-Type': 'application/octet-stream' },
+    }),
+  /** Dove leggere un file della cartella dei suoni (anteprima, immagine di un riquadro) */
+  fileSoundboard: (nome: string) => `/api/soundboard/file/${encodeURIComponent(nome)}`,
   freesound: () => richiesta<StatoFreesound>('/api/freesound'),
   credenzialiFreesound: (client_id: string, chiave: string) =>
     richiesta<StatoFreesound>('/api/freesound/credenziali', {

@@ -27,5 +27,16 @@ The downloadable apps also bundle these third-party components:
 - Python, NumPy and the other Python packages listed in uv.lock, each under
   its own license, included in the app by PyInstaller.
 
+The soundboard tile icons in frontend/src/assets/icone-suoni/ come from
+game-icons.net (https://game-icons.net, https://github.com/game-icons/icons),
+licensed under Creative Commons Attribution 3.0
+(https://creativecommons.org/licenses/by/3.0/). Icons made by Lorc
+(https://lorcblog.blogspot.com), Delapouite (https://delapouite.com), Skoll,
+Caro Asercion, DarkZaitzev (http://darkzaitzev.deviantart.com), Carl Olsen
+(https://twitter.com/unstoppableCarl), Cathelineau and HeavenlyDog
+(http://www.gnomosygoblins.blogspot.com). Changes: the black background square
+and the white fill were removed so that each icon works as a CSS mask; the
+drawings are unchanged.
+
 Bardloop ships no music and no sound effects. The audio you play with it is
 yours, and so is the responsibility for having the right to use it.
