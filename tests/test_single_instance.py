@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import subprocess
 import sys
+import time
 import types
 from pathlib import Path
 
@@ -72,7 +73,12 @@ def test_lock_is_released_when_the_holder_process_dies(lock_path: Path) -> None:
         holder.kill()
         holder.wait()
 
-    assert probe.acquire()
+    # Windows scioglie i lock di un processo morto con un ritardo che dipende dal carico
+    # (documentazione di LockFileEx): si aspetta qualche secondo, non per sempre
+    deadline = time.monotonic() + 5
+    while not probe.acquire():
+        assert time.monotonic() < deadline, "il lock del processo morto non si scioglie"
+        time.sleep(0.05)
     probe.release()
 
 

@@ -127,6 +127,14 @@ def _write_new_file(folder: Path, name: Path, data: bytes) -> Path:
 
 
 MAX_IMAGE_BYTES = 2 * 1024 * 1024
+# il tipo delle immagini accettate, senza chiederlo al sistema: il registro di Windows può non
+# conoscere .webp, e il file uscirebbe come application/octet-stream
+IMAGE_TYPES = {
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".webp": "image/webp",
+}
 
 
 def _image_suffix(data: bytes) -> str | None:
@@ -600,7 +608,11 @@ def create_app(
         file = cartella / nome
         if Path(nome).name != nome or nome.startswith(".") or not file.is_file():
             raise HTTPException(404, "suono non trovato")
-        return FileResponse(file, headers={"Cache-Control": "max-age=3600"})
+        return FileResponse(
+            file,
+            media_type=IMAGE_TYPES.get(file.suffix.lower()),
+            headers={"Cache-Control": "max-age=3600"},
+        )
 
     @app.post("/api/libreria/scansiona")
     async def scansiona() -> dict[str, int]:

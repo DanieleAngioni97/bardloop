@@ -288,6 +288,19 @@ def test_soundboard_image_is_copied_next_to_the_sounds(
     assert served.headers["content-type"].startswith("image/")
 
 
+def test_soundboard_webp_is_an_image_even_where_the_system_does_not_know_webp(
+    api: Harness, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Windows legge i tipi dal registro, dove .webp spesso manca: il server non deve dipenderne
+    import starlette.responses
+
+    monkeypatch.setattr(starlette.responses, "guess_type", lambda _path: (None, None))
+    assert _image(api, "Nebbia.webp", WEBP).status_code == 200
+
+    served = api.client.get("/api/soundboard/file/Nebbia.webp")
+    assert served.headers["content-type"] == "image/webp"
+
+
 def test_soundboard_image_never_overwrites(api: Harness, paths: Paths) -> None:
     assert _image(api, "Cannone.png", PNG).json() == {"file": "Cannone.png"}
 
