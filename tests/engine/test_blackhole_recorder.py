@@ -3,14 +3,20 @@
 from __future__ import annotations
 
 import subprocess
+import sys
 from pathlib import Path
 
+import pytest
 import soundfile
 
 from tests.engine.blackhole import RECORDER_PATCH, record_message
 from tests.engine.pdharness import require_pd
 
 RATE = 48000
+
+# lo strumento BlackHole è solo macOS; su Windows il percorso passato con `-send` da riga di
+# comando non arriva intatto a Pd (CI della 0.3.0). L'app passa i percorsi sul socket, non qui.
+pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="strumento BlackHole: solo macOS")
 
 
 def test_recorder_writes_a_stereo_float_wav_of_the_requested_length(tmp_path: Path) -> None:

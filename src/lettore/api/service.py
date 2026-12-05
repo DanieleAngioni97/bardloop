@@ -560,7 +560,8 @@ class PlayerService:
             action, future = await self._queue.get()
             if action is _FLUSH:
                 assert future is not None
-                future.set_result(None)
+                if not future.done():  # chi aspettava può essere stato annullato (stop)
+                    future.set_result(None)
                 continue
             self._note_audio(action)
             try:

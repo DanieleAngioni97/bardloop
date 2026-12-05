@@ -182,3 +182,23 @@ def test_the_retry_wait_never_exceeds_the_cap(paths: Paths) -> None:
     )
 
     assert [service._retry_delay(n) for n in range(6)] == [5.0, 10.0, 20.0, 40.0, 60.0, 60.0]
+
+
+def test_service_queue_survives_a_flush_whose_waiter_was_cancelled(paths: Paths) -> None:
+    """`stop()` annulla il ritentativo mentre aspetta la coda: il worker non deve morire quando
+    raggiunge quell'attesa già annullata (CI Windows della 0.3.0, InvalidStateError)."""
+    from lettore.api.service import _FLUSH
+
+    async def scenario() -> None:
+        service = PlayerService(paths, lambda on_event: FlakyOutputEngine(on_event, failures=0))
+        await service.start()
+        try:
+            cancelled: asyncio.Future[None] = asyncio.get_running_loop().create_future()
+            cancelled.cancel()
+            assert service._queue is not None
+            service._queue.put_nowait((_FLUSH, cancelled))
+            await asyncio.wait_for(service._flush_events(), timeout=2)
+        finally:
+            await service.stop()
+
+    asyncio.run(scenario())

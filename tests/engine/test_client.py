@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import socket
+import subprocess
 import sys
 from collections.abc import Awaitable, Callable
 from pathlib import Path
@@ -12,10 +13,14 @@ import pytest
 
 from lettore.engine.engine import Engine
 from lettore.engine.process import (
+    DEFAULT_API,
     EngineConfig,
     EngineNotFound,
     EngineUnavailable,
+    _audio_api,
+    decode_pd_output,
     list_devices,
+    no_console,
     output_index,
 )
 from lettore.engine.protocol import ActualRate, Event, Load, Loaded, Ping, Play, Pong, Position
@@ -241,11 +246,22 @@ def test_output_index_of_an_unknown_or_input_only_device_is_none(
 
 def test_list_devices_asks_the_real_pd() -> None:
     require_pd()
-    listing = list_devices(EngineConfig().resolve_pd())
+    pd = EngineConfig().resolve_pd()
+    listing = list_devices(pd)
 
-    if "no audio output devices found" in listing:
+    # `list_devices` scarta un esito senza l'elenco delle uscite: se è vuoto, si guarda cosa ha
+    # scritto Pd. Solo «nessun dispositivo» (runner di CI senza schede, con MMIO) fa saltare
+    if not listing and "no audio output devices found" in _raw_listdev(pd):
         pytest.skip("la macchina non ha schede audio (runner di CI): Pd non elenca uscite")
     assert "audio output devices:" in listing
+
+
+def _raw_listdev(pd: Path) -> str:
+    line = [str(pd), "-nogui", "-noaudio", "-stderr", *_audio_api(DEFAULT_API), "-listdev"]
+    result = subprocess.run(
+        [*line, "-send", "pd quit"], capture_output=True, timeout=20, check=False, **no_console()
+    )
+    return decode_pd_output(result.stderr + result.stdout)
 
 
 def test_connect_waits_for_a_slow_pd_longer_than_five_seconds(
