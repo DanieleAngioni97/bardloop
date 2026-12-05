@@ -1,19 +1,35 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
 import type { Sospetto } from '../api'
 import type { Scheda } from '../lib/editor'
-import { battutaPresa, gestoBattuta, gestoOnda, marcatoreAl, sogliaDiTrascinamento, tastoSceglieMarcatore } from '../lib/gesti-battuta'
+import { battutaPresa, eClicSinistro, gestoBattuta, gestoOnda, gestoStriscia, marcatoreAl, seguiTrascinamento, tastoSceglieMarcatore } from '../lib/gesti-battuta'
 import { inizioBattuta, segniRighello, type Griglia } from '../lib/tempo'
-import { ALTEZZA_ONDA, altezzaOnda, scorrimentoPerSeguire } from '../lib/vista'
+import {
+  ALTEZZA_ONDA,
+  altezzaOnda,
+  intervalloTessere,
+  passiDaRotella,
+  scorrimentoDopoZoom,
+  scorrimentoPerSeguire,
+} from '../lib/vista'
+import { TesseraOnda } from './TesseraOnda'
 import { preferenze } from '../lib/preferenze'
 import { alCambioTema, versioneTema } from '../lib/temi'
+import { etichettaTasto, sistemaCorrente, tastiDi } from '../lib/scorciatoie'
+import { usePosizione } from '../usePlayer'
 
 type Props = {
   picchi: number[]
   puntiAlSecondo: number
   scheda: Scheda
   pixelAlSecondo: number
+  /**
+   * Ctrl/Cmd+rotella o pinch: di quanti livelli avvicinare (positivo) o allontanare; la vista tiene fermo l'istante sotto il puntatore.
+   * Torna `false` se il livello non cambia (già al limite): allora non c'è niente da tenere fermo.
+   */
+  onZoom: (passi: number) => boolean | void
   cursore: number
-  testina: number | null
+  /** Il brano dell'editor è quello del lettore: si mostra la testina, che segue la posizione per conto suo */
+  testina: boolean
   selezionata: number | 'fine' | null
   /** La sezione dove sta la testina del lettore */
   suona: number | 'fine' | null
@@ -32,6 +48,8 @@ type Props = {
   onSpostaGriglia: (delta_s: number) => void
   /** Trascinando una battuta: `sola` (Alt) sposta solo lei, altrimenti anche le successive */
   onSpostaBattuta: (n: number, t: number, sola: boolean) => void
+  /** Trascinando il rombo di un marcatore: stira il tratto dal marcatore prima fino a lui */
+  onStiraBattuta: (n: number, t: number) => void
   /** Doppio clic o Alt+clic sul rombo di un marcatore di tempo: lo toglie. */
   onTogliMarcatore: (n: number) => void
   /** Il tratto selezionato, evidenziato sull'onda */
@@ -40,6 +58,10 @@ type Props = {
   onTratto: (tratto: { da: number; a: number } | null, libero: boolean) => void
   /** Maiuscolo+clic su un punto vuoto: il tratto va dal cursore a quel punto */
   onEstendiTratto: (t: number) => void
+  /** Clic su un punto vuoto della striscia delle battute: il tratto tra i due rombi attorno a `t` */
+  onTrattoTraMarcatori: (t: number) => void
+  /** Tasto destro: il menu delle azioni rapide va in (`x`, `y`) dello schermo; `rombo` è la battuta del marcatore di tempo sotto il puntatore */
+  onMenu: (punto: { x: number; y: number; t: number; rombo: number | null }) => void
   /** I punti da controllare: un segno in alto sull'onda */
   sospetti: Sospetto[]
   onSospetto: (sospetto: Sospetto) => void
@@ -57,15 +79,45 @@ type Props = {
 }
 
 const CHIAVE_ALTEZZA = 'lettore.altezzaOnda'
+/** Prima di misurare la vista: una finestra larga, così le prime tessere ci sono già al primo disegno */
+const LARGHEZZA_VISTA_INIZIALE = 1600
 
-/** Colori presi dal tema, così il disegno su canvas resta coerente con il CSS. */
-function colore(nome: string): string {
-  return getComputedStyle(document.documentElement).getPropertyValue(nome).trim()
+/** La testina del lettore: la posizione arriva 20 volte al secondo, e si ridisegna solo lei. */
+function Testina({ pixelAlSecondo }: { pixelAlSecondo: number }) {
+  const posizione = usePosizione()
+  return (
+    <div
+      className="testina-onda"
+      style={{ left: `${posizione * pixelAlSecondo}px` }}
+      aria-label="Testina: qui sta suonando"
+    />
+  )
+}
+
+/** Come Reaper: durante la riproduzione la vista segue la testina. */
+function SeguiTestina({
+  vista,
+  trascinando,
+  pixelAlSecondo,
+}: {
+  vista: RefObject<HTMLDivElement | null>
+  trascinando: RefObject<boolean>
+  pixelAlSecondo: number
+}) {
+  const posizione = usePosizione()
+  useEffect(() => {
+    const scorrevole = vista.current
+    if (!scorrevole || trascinando.current) return
+    const prossimo = scorrimentoPerSeguire(posizione * pixelAlSecondo, scorrevole.scrollLeft, scorrevole.clientWidth)
+    if (prossimo !== null) scorrevole.scrollTo({ left: prossimo })
+  }, [vista, trascinando, posizione, pixelAlSecondo])
+  return null
 }
 
 export function Waveform(props: Props) {
   const { picchi, puntiAlSecondo, scheda, pixelAlSecondo } = props
-  const tela = useRef<HTMLCanvasElement>(null)
+  const sistema = sistemaCorrente()
+  const alt = etichettaTasto('Alt', sistema)
   const piano = useRef<HTMLDivElement>(null)
   const scorri = useRef<HTMLDivElement>(null)
   const trascinando = useRef(false)
@@ -90,70 +142,121 @@ export function Waveform(props: Props) {
       })
     : []
 
-  useEffect(() => {
-    const canvas = tela.current
-    if (!canvas) return
-    // oltre circa 32.000 pixel reali il canvas non si disegna più: si rinuncia alla nitidezza Retina
-    const dpr = Math.min(window.devicePixelRatio || 1, 32000 / larghezza)
-    canvas.width = larghezza * dpr
-    canvas.height = altezza * dpr
-    const ctx = canvas.getContext('2d')
-    if (!ctx) return
-    ctx.scale(dpr, dpr)
-    ctx.clearRect(0, 0, larghezza, altezza)
+  // il righello si calcola una volta per l'onda intera; ogni tessera prende la sua fetta
+  const segni = useMemo(
+    () => (scheda.griglia ? segniRighello(scheda.griglia, scheda.durata_s, pixelAlSecondo) : []),
+    [scheda.griglia, scheda.durata_s, pixelAlSecondo],
+  )
 
-    // righello come in Reaper: la riga del «uno» piena, i battiti leggeri, il numero in basso
-    const segni = scheda.griglia ? segniRighello(scheda.griglia, scheda.durata_s, pixelAlSecondo) : []
-    for (const s of segni) {
-      ctx.fillStyle = colore(s.tipo === 'battuta' ? '--linea-forte' : '--linea')
-      ctx.globalAlpha = s.tipo === 'battuta' ? 1 : 0.6
-      ctx.fillRect(Math.round(s.t * pixelAlSecondo), 0, 1, altezza)
-    }
-    ctx.globalAlpha = 1
-
-    const meta = altezza / 2
-    ctx.fillStyle = colore('--onda')
-    const passo = pixelAlSecondo / puntiAlSecondo
-    if (passo >= 1) {
-      picchi.forEach((p, i) => {
-        const h = Math.max(1, p * (meta - 6))
-        ctx.fillRect(i * passo, meta - h, Math.max(1, passo - 0.5), h * 2)
-      })
-    } else {
-      const perPixel = puntiAlSecondo / pixelAlSecondo
-      for (let x = 0; x < larghezza; x++) {
-        const fetta = picchi.slice(Math.floor(x * perPixel), Math.floor((x + 1) * perPixel))
-        const h = Math.max(1, Math.max(0, ...fetta) * (meta - 6))
-        ctx.fillRect(x, meta - h, 1, h * 2)
-      }
-    }
-
-    ctx.font = `600 10px ${colore('--corpo')}`
-    ctx.textBaseline = 'bottom'
-    for (const s of segni) {
-      if (s.numero === null) continue
-      const x = Math.round(s.t * pixelAlSecondo)
-      const testo = String(s.numero)
-      ctx.fillStyle = colore('--notte')
-      ctx.fillRect(x + 1, altezza - 13, ctx.measureText(testo).width + 6, 13)
-      ctx.fillStyle = colore('--tenue')
-      ctx.fillText(testo, x + 4, altezza - 1)
-    }
-  }, [picchi, puntiAlSecondo, scheda.griglia, scheda.durata_s, pixelAlSecondo, larghezza, altezza, tema])
-
-  // come Reaper: durante la riproduzione la vista segue la testina
+  // si disegnano solo le tessere in vista (più un margine): così nessun canvas supera il limite del browser
+  const [intervallo, setIntervallo] = useState(() => intervalloTessere(larghezza, 0, LARGHEZZA_VISTA_INIZIALE, LARGHEZZA_VISTA_INIZIALE))
+  const pixelPrima = useRef(pixelAlSecondo)
+  const scorrimentoPrima = useRef(0)
+  // il punto da tenere fermo nello zoom; vale solo per il giro di render che segue il gesto
+  const ancora = useRef<{ t: number; x: number; quando: number } | null>(null)
+  const aggiornaIntervallo = () => {
+    const vista = scorri.current
+    if (!vista) return
+    const prossimo = intervalloTessere(larghezza, vista.scrollLeft, vista.clientWidth, vista.clientWidth)
+    setIntervallo((adesso) => (adesso.da === prossimo.da && adesso.a === prossimo.a ? adesso : prossimo))
+  }
+  const aggiornaIntervalloUltimo = useRef(aggiornaIntervallo)
+  useLayoutEffect(() => {
+    aggiornaIntervalloUltimo.current = aggiornaIntervallo
+  })
   useEffect(() => {
     const vista = scorri.current
-    if (!vista || props.testina === null || trascinando.current) return
-    const prossimo = scorrimentoPerSeguire(props.testina * pixelAlSecondo, vista.scrollLeft, vista.clientWidth)
-    if (prossimo !== null) vista.scrollLeft = prossimo
-  }, [props.testina, pixelAlSecondo])
+    if (!vista) return
+    const aggiorna = () => {
+      scorrimentoPrima.current = vista.scrollLeft
+      aggiornaIntervalloUltimo.current()
+    }
+    vista.addEventListener('scroll', aggiorna, { passive: true })
+    const osservatore = new ResizeObserver(aggiorna)
+    osservatore.observe(vista)
+    return () => {
+      vista.removeEventListener('scroll', aggiorna)
+      osservatore.disconnect()
+    }
+  }, [])
+  // con la larghezza dell'onda (zoom, altro brano) l'intervallo giusto cambia anche se la vista sta ferma
+  useLayoutEffect(() => {
+    aggiornaIntervalloUltimo.current()
+  }, [larghezza])
+
+  // zoom: l'istante sotto il puntatore (o, coi pulsanti, al centro della vista) resta dov'era
+  useLayoutEffect(() => {
+    const vista = scorri.current
+    const prima = pixelPrima.current
+    pixelPrima.current = pixelAlSecondo
+    if (!vista || prima === pixelAlSecondo) return
+    const richiesta = ancora.current && performance.now() - ancora.current.quando < 500 ? ancora.current : null
+    const punto = richiesta ?? { t: (scorrimentoPrima.current + vista.clientWidth / 2) / prima, x: vista.clientWidth / 2 }
+    ancora.current = null
+    vista.scrollLeft = scorrimentoDopoZoom(punto.t, punto.x, pixelAlSecondo)
+    scorrimentoPrima.current = vista.scrollLeft
+    aggiornaIntervalloUltimo.current()
+  }, [pixelAlSecondo])
+
+  // Ctrl/Cmd+rotella (e il pinch del trackpad, che il browser manda come rotella con Ctrl) zoomano attorno al puntatore;
+  // Safari/WebKit manda invece gli eventi `gesture*`
+  const zoomUltimo = useRef(props.onZoom)
+  useEffect(() => {
+    zoomUltimo.current = props.onZoom
+  })
+  useEffect(() => {
+    const vista = scorri.current
+    if (!vista) return
+    const zoomaAttornoA = (clientX: number, passi: number) => {
+      const rect = vista.getBoundingClientRect()
+      const x = clientX - rect.left
+      ancora.current = { t: (vista.scrollLeft + x) / pixelPrima.current, x, quando: performance.now() }
+      // senza cambio di livello l'àncora non verrebbe usata e resterebbe lì per il prossimo zoom dai pulsanti
+      if (zoomUltimo.current(passi) === false) ancora.current = null
+    }
+    let resto = 0
+    const rotella = (e: WheelEvent) => {
+      if (!e.ctrlKey && !e.metaKey) return
+      e.preventDefault()
+      const unita = e.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 : 1
+      const r = passiDaRotella(resto, e.deltaY * unita)
+      resto = r.resto
+      if (r.passi !== 0) zoomaAttornoA(e.clientX, r.passi)
+    }
+    let scalaBase = 1
+    const inizioGesto = (e: Event) => {
+      e.preventDefault()
+      scalaBase = 1
+    }
+    const gesto = (e: Event) => {
+      e.preventDefault()
+      const { scale, clientX } = e as Event & { scale: number; clientX: number }
+      if (scale / scalaBase > 1.3) {
+        scalaBase = scale
+        zoomaAttornoA(clientX, 1)
+      } else if (scale / scalaBase < 1 / 1.3) {
+        scalaBase = scale
+        zoomaAttornoA(clientX, -1)
+      }
+    }
+    vista.addEventListener('wheel', rotella, { passive: false })
+    vista.addEventListener('gesturestart', inizioGesto)
+    vista.addEventListener('gesturechange', gesto)
+    return () => {
+      vista.removeEventListener('wheel', rotella)
+      vista.removeEventListener('gesturestart', inizioGesto)
+      vista.removeEventListener('gesturechange', gesto)
+    }
+  }, [])
 
   useEffect(() => {
     const vista = scorri.current
     if (!vista || !props.vaiA) return
-    vista.scrollLeft = Math.max(0, props.vaiA.t * pixelAlSecondo - vista.clientWidth * 0.1)
-  }, [props.vaiA, pixelAlSecondo])
+    vista.scrollLeft = Math.max(0, props.vaiA.t * pixelPrima.current - vista.clientWidth * 0.1)
+  }, [props.vaiA])
+
+  // solo il tasto sinistro avvia un gesto: il destro apre il menu e non deve cambiare niente sull'onda
+  const sinistro = (e: React.PointerEvent) => eClicSinistro(e, sistema)
 
   const tempoDa = (clientX: number) => {
     const rect = piano.current?.getBoundingClientRect()
@@ -161,22 +264,20 @@ export function Waveform(props: Props) {
   }
 
   const trascina = (e: React.PointerEvent, muovi: (t: number, libero: boolean, x: number) => void) => {
+    if (!sinistro(e)) return
     e.stopPropagation()
     const elemento = e.currentTarget as HTMLElement
     elemento.setPointerCapture(e.pointerId)
     trascinando.current = true
     const sposta = (ev: PointerEvent) => muovi(tempoDa(ev.clientX), ev.shiftKey, ev.clientX)
-    const lascia = () => {
+    seguiTrascinamento(elemento, sposta, () => {
       trascinando.current = false
-      elemento.removeEventListener('pointermove', sposta)
-      elemento.removeEventListener('pointerup', lascia)
-    }
-    elemento.addEventListener('pointermove', sposta)
-    elemento.addEventListener('pointerup', lascia)
+    })
   }
 
   // la pressione su una linea di battuta o sul suo rombo: clic sceglie o (con Alt) toglie il marcatore, trascinare sposta
   const premiBattuta = (e: React.PointerEvent, griglia: Griglia, battuta: number) => {
+    if (!sinistro(e)) return
     e.stopPropagation()
     const elemento = e.currentTarget as HTMLElement
     elemento.setPointerCapture(e.pointerId)
@@ -188,34 +289,48 @@ export function Waveform(props: Props) {
       alt: e.altKey,
       tempoDa,
       sposta: props.onSpostaBattuta,
+      stira: props.onStiraBattuta,
       scegli: props.onScegliMarcatore,
       togli: props.onTogliMarcatore,
+      tratto: props.onTrattoTraMarcatori,
     })
     const sposta = (ev: PointerEvent) => gesto.muovi(ev.clientX, ev.altKey)
-    const lascia = () => {
+    seguiTrascinamento(elemento, sposta, () => {
       gesto.rilascia()
       trascinando.current = false
-      elemento.removeEventListener('pointermove', sposta)
-      elemento.removeEventListener('pointerup', lascia)
-    }
-    elemento.addEventListener('pointermove', sposta)
-    elemento.addEventListener('pointerup', lascia)
+    })
+  }
+
+  // la pressione su un punto vuoto della striscia: un clic sceglie il tratto tra i rombi, trascinare sposta la griglia
+  const premiStriscia = (e: React.PointerEvent) => {
+    if (!sinistro(e)) return
+    e.stopPropagation()
+    const elemento = e.currentTarget as HTMLElement
+    elemento.setPointerCapture(e.pointerId)
+    trascinando.current = true
+    const gesto = gestoStriscia({
+      xPartenza: e.clientX,
+      tempoDa,
+      spostaGriglia: props.onSpostaGriglia,
+      trattoTra: props.onTrattoTraMarcatori,
+    })
+    const sposta = (ev: PointerEvent) => gesto.muovi(ev.clientX)
+    seguiTrascinamento(elemento, sposta, () => {
+      gesto.rilascia()
+      trascinando.current = false
+    })
   }
 
   const x = (t: number) => `${t * pixelAlSecondo}px`
 
   // come i pannelli di Reaper: si trascina il bordo in basso per allargare o stringere l'onda
   const trascinaAltezza = (e: React.PointerEvent) => {
+    if (!sinistro(e)) return
     const maniglia = e.currentTarget as HTMLElement
     maniglia.setPointerCapture(e.pointerId)
     const partenza = { y: e.clientY, h: altezza }
     const sposta = (ev: PointerEvent) => cambiaAltezza(partenza.h + ev.clientY - partenza.y)
-    const lascia = () => {
-      maniglia.removeEventListener('pointermove', sposta)
-      maniglia.removeEventListener('pointerup', lascia)
-    }
-    maniglia.addEventListener('pointermove', sposta)
-    maniglia.addEventListener('pointerup', lascia)
+    seguiTrascinamento(maniglia, sposta, () => {})
   }
 
   return (
@@ -228,10 +343,8 @@ export function Waveform(props: Props) {
           ref={piano}
           style={{ width: larghezza, height: altezza }}
           onPointerDown={(e) => {
-            if (e.button !== 0) {
-              props.onCursore(tempoDa(e.clientX), e.shiftKey)
-              return
-            }
+            // il tasto destro (o Ctrl+clic su Mac) non sposta niente: apre il menu, vedi onContextMenu
+            if (!sinistro(e)) return
             // clic: cursore; Maiuscolo+clic: tratto dal cursore; trascinando: tratto, come in Reaper
             const elemento = e.currentTarget as HTMLElement
             elemento.setPointerCapture(e.pointerId)
@@ -245,13 +358,21 @@ export function Waveform(props: Props) {
               senzaTratto: () => props.onTratto(null, false),
             })
             const sposta = (ev: PointerEvent) => gesto.muovi(ev.clientX, ev.shiftKey)
-            const lascia = () => {
-              gesto.rilascia()
-              elemento.removeEventListener('pointermove', sposta)
-              elemento.removeEventListener('pointerup', lascia)
-            }
-            elemento.addEventListener('pointermove', sposta)
-            elemento.addEventListener('pointerup', lascia)
+            seguiTrascinamento(elemento, sposta, gesto.rilascia)
+          }}
+          onContextMenu={(e) => {
+            // sull'onda il menu del browser non serve: ne compare uno nostro, con le azioni nel punto cliccato
+            e.preventDefault()
+            const bersaglio = e.target as HTMLElement
+            const t = tempoDa(e.clientX)
+            const sulRombo = bersaglio.closest<HTMLElement>('[data-rombo]')
+            const sullaStriscia = scheda.griglia && bersaglio.closest('.striscia-battute')
+            const rombo = sulRombo
+              ? Number(sulRombo.dataset.rombo)
+              : sullaStriscia && scheda.griglia
+                ? (marcatoreAl(scheda.griglia, t, pixelAlSecondo) ?? null)
+                : null
+            props.onMenu({ x: e.clientX, y: e.clientY, t, rombo })
           }}
           onDoubleClick={(e) => {
             // sui segnaposti e sulle maniglie il doppio clic arriva da un trascinamento: niente salto
@@ -259,7 +380,19 @@ export function Waveform(props: Props) {
             props.onDoppioClic(tempoDa(e.clientX), e.shiftKey)
           }}
         >
-          <canvas ref={tela} style={{ width: larghezza, height: altezza }} aria-hidden="true" />
+          {Array.from({ length: intervallo.a - intervallo.da + 1 }, (_, k) => (
+            <TesseraOnda
+              key={intervallo.da + k}
+              indice={intervallo.da + k}
+              larghezzaTotale={larghezza}
+              altezza={altezza}
+              picchi={picchi}
+              puntiAlSecondo={puntiAlSecondo}
+              pixelAlSecondo={pixelAlSecondo}
+              segni={segni}
+              tema={tema}
+            />
+          ))}
           {props.tratto && (
             <div className="tratto" style={{ left: x(props.tratto.da), width: x(props.tratto.a - props.tratto.da) }} aria-hidden="true" />
           )}
@@ -289,6 +422,7 @@ export function Waveform(props: Props) {
                   aria-label={`Inizio della pre-sezione di ${s.nome}`}
                   aria-valuenow={s.pre_s}
                   onPointerDown={(e) => {
+                    if (!sinistro(e)) return
                     props.onSeleziona(i)
                     trascina(e, (t, libero) => props.onPre(i, t, libero))
                   }}
@@ -306,6 +440,7 @@ export function Waveform(props: Props) {
               aria-label={`Inizio di ${s.nome}`}
               aria-valuenow={s.inizio_s}
               onPointerDown={(e) => {
+                if (!sinistro(e)) return
                 props.onSeleziona(i)
                 trascina(e, (t, libero) => props.onSposta(i, t, libero))
               }}
@@ -346,6 +481,7 @@ export function Waveform(props: Props) {
             aria-label="END, fine del brano"
             aria-valuenow={scheda.fine_s}
             onPointerDown={(e) => {
+              if (!sinistro(e)) return
               props.onSeleziona('fine')
               trascina(e, (t, libero) => props.onSposta('fine', t, libero))
             }}
@@ -359,19 +495,16 @@ export function Waveform(props: Props) {
               role="slider"
               aria-label="Griglia delle battute: trascina per spostarla"
               aria-valuenow={scheda.griglia.prima_battuta_s}
-              title="Trascina una linea di battuta per spostarla con tutte le successive (Alt: solo lei); lontano dalle linee sposti tutta la griglia. Clic su un rombo: lo scegli, Canc lo toglie; Alt+clic o doppio clic lo tolgono subito"
+              title={`Trascina il rombo di un marcatore per stirare il tratto dal marcatore prima, con le battute in mezzo che si muovono insieme e quelle dopo che tengono la durata; una linea senza rombo si sposta con tutte le successive (${alt}: solo lei); lontano dalle linee, un clic sceglie il tratto tra due rombi e trascinando sposti tutta la griglia. Clic su un rombo: lo scegli, ${tastiDi('elimina-sezione', sistema)} lo toglie; ${alt}+clic o doppio clic lo tolgono subito`}
               onPointerDown={(e) => {
                 const griglia = scheda.griglia
-                if (!griglia) return
+                if (!griglia || !sinistro(e)) return
                 const partenza = tempoDa(e.clientX)
                 const vicina = battutaPresa(griglia, partenza, pixelAlSecondo)
                 props.onPrendiGriglia()
                 if (vicina === undefined) {
-                  // lontano dalle linee si sposta tutta la griglia, ma solo dopo qualche pixel: un clic non la tocca
-                  const oltre = sogliaDiTrascinamento(e.clientX)
-                  trascina(e, (t, _libero, x) => {
-                    if (oltre(x)) props.onSpostaGriglia(t - partenza)
-                  })
+                  // lontano dalle linee un clic sceglie il tratto tra i rombi; trascinando (oltre qualche pixel) si sposta tutta la griglia
+                  premiStriscia(e)
                   return
                 }
                 premiBattuta(e, griglia, vicina)
@@ -401,7 +534,7 @@ export function Waveform(props: Props) {
                 props.onScegliMarcatore(m.battuta)
               }}
               onPointerDown={(e) => {
-                if (!scheda.griglia) return
+                if (!scheda.griglia || !sinistro(e)) return
                 props.onPrendiGriglia()
                 premiBattuta(e, scheda.griglia, m.battuta)
               }}
@@ -422,8 +555,11 @@ export function Waveform(props: Props) {
             )
           })}
           <div className="cursore" style={{ left: x(props.cursore) }} aria-hidden="true" />
-          {props.testina !== null && (
-            <div className="testina-onda" style={{ left: x(props.testina) }} aria-label="Testina: qui sta suonando" />
+          {props.testina && (
+            <>
+              <Testina pixelAlSecondo={pixelAlSecondo} />
+              <SeguiTestina vista={scorri} trascinando={trascinando} pixelAlSecondo={pixelAlSecondo} />
+            </>
           )}
         </div>
       </div>

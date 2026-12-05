@@ -11,7 +11,7 @@ import pytest
 from lettore.config import Paths
 from lettore.freesound import Freesound, Progress, Response
 from tests.api.conftest import Harness, make_harness, write_wav
-from tests.test_freesound import SOUND, FakeFreesound, ok
+from tests.test_freesound import FULL_SOUND, SOUND, FakeFreesound, ok
 
 
 @pytest.fixture
@@ -87,9 +87,41 @@ def test_freesound_search_returns_cc0_results(
                 "pagina": SOUND["url"],
                 "forma_onda": None,
                 "peso_b": 2_400_000,
+                "licenza": "CC0",
+                "tipo_file": "wav",
+                "descrizione": None,
+                "voto_medio": None,
+                "num_voti": None,
+                "download": None,
+                "creato": None,
+                "frequenza_hz": None,
+                "canali": None,
+                "forma_onda_l": None,
+                "spettrogramma_l": None,
             }
         ],
     }
+
+
+def test_freesound_search_returns_the_fields_of_the_sound_card(
+    api: Harness, server: FakeFreesound, opened: list[str]
+) -> None:
+    configure_and_log_in(api, server, opened)
+    server.on("/apiv2/search/", ok({"count": 1, "next": None, "results": [FULL_SOUND]}))
+
+    response = api.client.get("/api/freesound/cerca", params={"q": "rain"})
+
+    assert response.status_code == 200, response.text
+    card = response.json()["risultati"][0]
+    assert card["licenza"] == "CC0"
+    assert card["tipo_file"] == "wav"
+    assert card["descrizione"] == "Steady rain on a window, recorded at night."
+    assert (card["voto_medio"], card["num_voti"], card["download"]) == (4.25, 12, 3456)
+    assert card["creato"] == "2019-03-02T18:41:07.123456"
+    assert (card["frequenza_hz"], card["canali"]) == (48000, 2)
+    assert card["forma_onda"] == "https://cdn.freesound.org/displays/0/123_wave_M.png"
+    assert card["forma_onda_l"] == "https://cdn.freesound.org/displays/0/123_wave_L.png"
+    assert card["spettrogramma_l"] == "https://cdn.freesound.org/displays/0/123_spec_L.jpg"
 
 
 def test_freesound_search_passes_the_filters(

@@ -1,4 +1,4 @@
-.PHONY: install start start-senza-audio finestra app installa prova-app release pubblica rilascia rilascia-pacchetti prova-aggiornamento dev-api dev-web test test-rapido lint format check
+.PHONY: install start start-senza-audio finestra app installa prova-app prova-audio-blackhole release pubblica rilascia rilascia-pacchetti prova-aggiornamento dev-api dev-web test test-rapido test-serie lint format check
 
 INTERFACCIA := frontend/dist/index.html
 SORGENTI_INTERFACCIA := $(shell find frontend/src frontend/public -type f) \
@@ -41,13 +41,20 @@ app: $(INTERFACCIA)
 	fi
 	codesign --verify --deep --strict dist/Bardloop.app
 
-# chiude l'app aperta, la ricostruisce e la sostituisce in Applicazioni (la vecchia nel Cestino)
+# ricostruisce l'app e la sostituisce in Applicazioni (la vecchia nel Cestino); se è aperta si ferma e chiede Cmd+Q
 installa:
 	uv run python scripts/installa_app.py
 
 # apre l'app installata senza audio, controlla libreria, play, schede, doppio clic, sezioni e playlist, la richiude (screenshot in /tmp/prova-app)
 prova-app:
 	uv run --with playwright python scripts/prova_app_installata.py /tmp/prova-app
+
+# il motore suona SOLO dentro BlackHole 2ch (mai dalle casse), un secondo Pd registra, si contano
+# buchi e crepitii con CPU libera e carica e buffer diversi (docs/pure-data.md, «Underrun»). Una prova
+# alla volta (lock audio-blackhole, preso dallo script: non avvolgerlo in exclusive.py). Passa
+# parametri con ARGS, per esempio ARGS="--buffer 25,80 --secondi 10"
+prova-audio-blackhole:
+	uv run python scripts/prova_audio_blackhole.py $(ARGS)
 
 VERSIONE = $(shell uv run python -c "from lettore.version import VERSION; print(VERSION)")
 
@@ -89,13 +96,26 @@ dev-api:
 dev-web:
 	npm run dev --prefix frontend
 
+# i test Python girano in parallelo (pytest-xdist), un file per volta su ogni processo;
+# PROCESSI=0 o make test-serie per la prova in sequenza, utile a diagnosticare
+PROCESSI ?= 4
+
+# i test marcati serie misurano ritardi di millisecondi o cambiano il dispositivo audio del Mac:
+# girano da soli, dopo gli altri
 test:
-	uv run pytest
+	uv run pytest -n $(PROCESSI) -m "not serie"
+	uv run pytest -m serie
 	npm test --prefix frontend
 
 # durante lo sviluppo: senza i file lenti (Pd vero, analisi); prima del merge serve make test
 test-rapido:
-	uv run pytest -m "not slow"
+	uv run pytest -n $(PROCESSI) -m "not slow and not serie"
+	uv run pytest -m "serie and not slow"
+	npm test --prefix frontend
+
+# come test, ma i test Python uno dopo l'altro (come la CI)
+test-serie:
+	uv run pytest
 	npm test --prefix frontend
 
 lint:

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { StatoLettore } from '../api'
+import type { Sezione } from '../api'
 import { useComandi } from '../comandi'
 import { useLibreria } from '../libreria-contesto'
 import { DissolvenzaAlVolo } from './DissolvenzaAlVolo'
@@ -11,9 +11,12 @@ import { secondiAlCambio } from '../lib/attesa'
 import { formatBattute, formatMinutiSecondi } from '../lib/tempo'
 import { StrisciaSoundboard } from './soundboard/StrisciaSoundboard'
 import { preferenze } from '../lib/preferenze'
+import { sistemaCorrente, titoloConTasto } from '../lib/scorciatoie'
+import type { StatoLento } from '../lib/player-store'
+import { useDallaPosizione, usePosizione } from '../usePlayer'
 
 type Props = {
-  stato: StatoLettore
+  stato: StatoLento
   azione: (nome: string, corpo?: unknown) => void
 }
 
@@ -21,7 +24,7 @@ type Props = {
  * Copertina, titolo, artista, cuore e menu del brano in corso; clic sul titolo apre l'album,
  * doppio clic sulla copertina apre la scheda, tasto destro apre il menu del brano.
  */
-function BranoCorrente({ stato }: { stato: StatoLettore }) {
+function BranoCorrente({ stato }: { stato: StatoLento }) {
   const { vai, apriScheda } = useComandi()
   const { perId, alternaPreferito, preferiti } = useLibreria()
   const [menu, setMenu] = useState<Apertura>(null)
@@ -131,9 +134,31 @@ type FormatoTempo = 'tempo' | 'battute'
 const CHIAVE_FORMATO = 'lettore.formatoTempo'
 
 /** Mappa del brano: ogni sezione larga quanto dura, la pre-sezione tratteggiata all'inizio. */
+/** La testina dentro la sezione che suona; solo lei segue la posizione, a 20 aggiornamenti al secondo. */
+function TestinaSezione({ sezione, durata }: { sezione: Sezione; durata: number }) {
+  const percento = useDallaPosizione((p) =>
+    durata > 0 && p >= sezione.pre_s && p < sezione.fine_s ? ((p - sezione.pre_s) / durata) * 100 : null,
+  )
+  if (percento === null) return null
+  return <span className="testina" style={{ left: `${percento}%` }} aria-hidden="true" />
+}
+
+/** Il conto alla rovescia del cambio di sezione in attesa; cambia ogni decimo di secondo. */
+function TestoAttesa({ stato }: { stato: StatoLento }) {
+  const attesa = stato.in_attesa
+  const secondi = useDallaPosizione((p) => {
+    const s = secondiAlCambio(attesa, p)
+    return s === null ? null : s.toFixed(1).replace('.', ',')
+  })
+  const sezione = attesa ? stato.sezioni[attesa.sezione] : null
+  return (
+    <p className="stato-attesa" aria-live="polite">
+      {sezione ? `${sezione.nome} ${secondi !== null ? `tra ${secondi} s, ` : ''}alla prossima battuta` : ''}
+    </p>
+  )
+}
+
 function SezioniBar({ stato, azione }: Props) {
-  const secondi = secondiAlCambio(stato.in_attesa, stato.posizione_s)
-  const attesa = stato.in_attesa ? stato.sezioni[stato.in_attesa.sezione] : null
   const totale = stato.brano?.durata_s || 1
   return (
     <div className="sezioni">
@@ -164,34 +189,63 @@ function SezioniBar({ stato, azione }: Props) {
               <span className="tipo" aria-hidden="true">
                 {s.vuota ? '!' : s.a_fine === 'loop' ? '⟳' : '↦'}
               </span>
-              {durata > 0 && stato.posizione_s >= s.pre_s && stato.posizione_s < s.fine_s && (
-                <span
-                  className="testina"
-                  style={{ left: `${((stato.posizione_s - s.pre_s) / durata) * 100}%` }}
-                  aria-hidden="true"
-                />
-              )}
+              <TestinaSezione sezione={s} durata={durata} />
             </button>
           )
         })}
       </div>
-      <p className="stato-attesa" aria-live="polite">
-        {attesa
-          ? `${attesa.nome} ${secondi !== null ? `tra ${secondi.toFixed(1).replace('.', ',')} s, ` : ''}alla prossima battuta`
-          : ''}
-      </p>
+      <TestoAttesa stato={stato} />
     </div>
   )
 }
 
-export function PlayerBar({ stato }: { stato: StatoLettore }) {
+/** Tempo trascorso e cursore del brano: l'unico pezzo della barra che segue la posizione. */
+function BarraPosizione({
+  stato,
+  mostra,
+  cambiaFormato,
+}: {
+  stato: StatoLento
+  mostra: (secondi: number) => string
+  cambiaFormato: () => void
+}) {
   const { azione } = useComandi()
+  const [trascina, setTrascina] = useState<number | null>(null)
+  const durata = stato.brano?.durata_s ?? 0
+  const letta = usePosizione()
+  const posizione = trascina ?? letta
+  const conferma = () => {
+    if (trascina !== null) azione('posizione', { secondi: trascina })
+    setTrascina(null)
+  }
+  return (
+    <div className="barra-posizione">
+      <button className="tempo" onClick={cambiaFormato} title="Clic: minuti o battute">
+        {mostra(posizione)}
+      </button>
+      <input
+        type="range"
+        min={0}
+        max={durata || 1}
+        step={0.01}
+        value={Math.min(posizione, durata || 1)}
+        disabled={!stato.brano}
+        aria-label="Posizione nel brano"
+        onChange={(e) => setTrascina(Number(e.target.value))}
+        onPointerUp={conferma}
+        onKeyUp={conferma}
+      />
+      <span className="tempo">{mostra(durata)}</span>
+    </div>
+  )
+}
+
+export function PlayerBar({ stato }: { stato: StatoLento }) {
+  const { azione } = useComandi()
+  const sistema = sistemaCorrente()
   const [formato, setFormato] = useState<FormatoTempo>(
     () => (preferenze.leggi(CHIAVE_FORMATO) as FormatoTempo | null) ?? 'tempo',
   )
-  const [trascina, setTrascina] = useState<number | null>(null)
-  const durata = stato.brano?.durata_s ?? 0
-  const posizione = trascina ?? stato.posizione_s
   const suona = stato.trasporto === 'suona'
   const cambiaFormato = () => {
     const nuovo = formato === 'tempo' ? 'battute' : 'tempo'
@@ -200,10 +254,6 @@ export function PlayerBar({ stato }: { stato: StatoLettore }) {
   }
   const mostra = (s: number) =>
     formato === 'battute' ? formatBattute(s, stato.griglia) : formatMinutiSecondi(s)
-  const conferma = () => {
-    if (trascina !== null) azione('posizione', { secondi: trascina })
-    setTrascina(null)
-  }
 
   return (
     <footer className="player-bar">
@@ -227,34 +277,17 @@ export function PlayerBar({ stato }: { stato: StatoLettore }) {
               <button
                 className="play"
                 onClick={() => azione(suona ? 'pausa' : 'play')}
-                title={suona ? 'Pausa (spazio)' : 'Play (spazio)'}
+                title={titoloConTasto(suona ? 'Pausa' : 'Play', 'play-pausa', sistema)}
                 aria-label={suona ? 'Pausa' : 'Play'}
               >
                 {suona ? '❚❚' : '▶'}
               </button>
             )}
-            <button onClick={() => azione('successivo')} title="Brano successivo (N)" aria-label="Brano successivo">
+            <button onClick={() => azione('successivo')} title={titoloConTasto('Brano successivo', 'brano-successivo', sistema)} aria-label="Brano successivo">
               ⏭
             </button>
           </div>
-          <div className="barra-posizione">
-            <button className="tempo" onClick={cambiaFormato} title="Clic: minuti o battute">
-              {mostra(posizione)}
-            </button>
-            <input
-              type="range"
-              min={0}
-              max={durata || 1}
-              step={0.01}
-              value={Math.min(posizione, durata || 1)}
-              disabled={!stato.brano}
-              aria-label="Posizione nel brano"
-              onChange={(e) => setTrascina(Number(e.target.value))}
-              onPointerUp={conferma}
-              onKeyUp={conferma}
-            />
-            <span className="tempo">{mostra(durata)}</span>
-          </div>
+          <BarraPosizione stato={stato} mostra={mostra} cambiaFormato={cambiaFormato} />
         </div>
 
         <div className="volume">
@@ -262,7 +295,7 @@ export function PlayerBar({ stato }: { stato: StatoLettore }) {
           <SelettoreModalita stato={stato} azione={azione} />
           <button
             onClick={() => azione('muto', { muto: !stato.muto })}
-            title={stato.muto ? 'Togli muto (M)' : 'Muto (M)'}
+            title={titoloConTasto(stato.muto ? 'Togli muto' : 'Muto', 'muto', sistema)}
             aria-label={stato.muto ? 'Togli muto' : 'Muto'}
             aria-pressed={stato.muto}
             className={`icona muto ${stato.muto ? 'attiva' : ''}`}

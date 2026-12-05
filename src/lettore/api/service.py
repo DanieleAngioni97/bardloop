@@ -7,14 +7,17 @@ arrivano: `decide` produce i comandi, i comandi vanno al motore, lo stato va ai 
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 import random
 import threading
 import time
 from collections.abc import Callable
+from contextlib import nullcontext
 from dataclasses import replace
 from datetime import UTC, datetime
 from functools import partial
+from pathlib import Path
 from typing import Any, Protocol, get_args
 
 from lettore.api.schemas import player_view
@@ -25,12 +28,18 @@ from lettore.domain.defaults import Defaults
 from lettore.domain.sheet import Sheet
 from lettore.domain.track import Track
 from lettore.engine import protocol as p
-from lettore.engine.process import EngineNotFound, EngineUnavailable
+from lettore.engine.process import (
+    AudioOutputUnavailable,
+    EngineDiagnostics,
+    EngineNotFound,
+    EngineUnavailable,
+)
 from lettore.library.albums import Album, group_albums
 from lettore.library.cache import WavCache
 from lettore.library.decode import ConversionError
 from lettore.library.relink import Signature, TrackIndex, find_moves
 from lettore.library.scan import scan_library
+from lettore.library.thread_priority import lowered_thread_priority
 from lettore.storage.json_repositories import (
     JsonChangeLogRepository,
     JsonClickRepository,
@@ -46,6 +55,13 @@ from lettore.storage.soundboard_examples import seed_examples
 logger = logging.getLogger(__name__)
 
 LISTENER_BUFFER = 64
+# brani della coda, dopo quello che suona, convertiti in anticipo: ogni WAV pesa 35 MB e costa
+# CPU (su Windows 1-2 s), quindi non tutta la coda
+PREFETCH_AHEAD = 2
+# quanto `start()` aspetta il motore prima di lasciar partire il server: un Pd che parte in fretta
+# è già «attivo» alla prima richiesta, uno lento (`-listdev` a freddo, fino a 35 s) non blocca
+ENGINE_START_GRACE_S = 2.0
+ENGINE_STARTING_MESSAGE = "Il motore audio si sta avviando."
 SOUNDBOARD_ACTIONS = get_args(sb.Action)
 
 
@@ -54,9 +70,18 @@ class EngineLike(Protocol):
     async def stop(self) -> None: ...
     async def restart(self) -> None: ...
     async def send(self, *commands: p.Command) -> None: ...
+    async def diagnostics(self) -> EngineDiagnostics: ...
+    def set_audio(self, api: str, rate: int, buffer_ms: int | None) -> None: ...
 
 
 EngineFactory = Callable[[Callable[[p.Event], None]], EngineLike]
+
+
+def _audio_settings(defaults: Defaults) -> tuple[str, int, int | None]:
+    return defaults.api_audio, defaults.frequenza_hz, defaults.buffer_ms
+
+
+_FLUSH = object()  # segnaposto nella coda: quando il worker lo raggiunge, tutto prima è fatto
 
 
 class EngineDown(RuntimeError):
@@ -101,26 +126,49 @@ class PlayerService:
         self,
         paths: Paths,
         engine_factory: EngineFactory,
-        rate: int = 48000,
         output_probe: Callable[[], str | None] | None = None,
         output_poll_s: float = 1.5,
+        engine_retry_s: float = 5.0,
+        engine_retry_max: int = 6,
+        engine_retry_cap_s: float = 60.0,
+        engine_start_grace_s: float | None = None,
     ) -> None:
         self.paths = paths
         # l'uscita audio scelta in macOS: se cambia ad app aperta, il motore riparte su quella
         self._output_probe = output_probe
         self._output_poll_s = output_poll_s
         self._output_watch: asyncio.Task[None] | None = None
+        # uscita non scelta con certezza: il motore si riprova dopo qualche secondo
+        self._engine_retry_s = engine_retry_s
+        self._engine_retry_max = engine_retry_max
+        self._engine_start_grace_s = (
+            ENGINE_START_GRACE_S if engine_start_grace_s is None else engine_start_grace_s
+        )
+        self._engine_retry_cap_s = engine_retry_cap_s
+        self._engine_retry: asyncio.Task[None] | None = None
+        self._engine_boot: asyncio.Task[None] | None = None
+        self._output_unavailable = False
+        self._unavailable_cause = ""
+        # un solo avvio o riavvio alla volta: due `Engine.restart()` insieme lasciano un Pd
+        # orfano col DSP acceso e un client mai chiuso
+        self._engine_lock = asyncio.Lock()
+        # il brano da riprendere quando il motore, che non è ripartito, ripartirà
+        self._resume_pending: d.ResumeAt | None = None
         self.clicks = JsonClickRepository(paths.click)
         self.defaults_repository = JsonDefaultsRepository(paths.defaults)
         self.defaults = self.defaults_repository.get()
+        # la frequenza di Pd: i brani in cache e i campioni del regista la seguono
+        rate = self.defaults.frequenza_hz
         self.state = d.PlayerState(
             rate=rate,
             click=self.clicks.get(),
             settings=d.Settings(crossfade_ms=self.defaults.dissolvenza_brani_ms),
         )
         self.engine = engine_factory(self._on_engine_event)
+        self.engine.set_audio(*_audio_settings(self.defaults))
         self.engine_status = "spento"
         self.engine_message: str | None = None
+        self.engine_rate: int | None = None  # frequenza con cui Pd suona davvero, se la ha detta
         self.tracks: dict[str, Track] = {}
         self.albums: dict[str, Album] = {}
         self.album_of: dict[str, str] = {}  # id del brano → id dell'album
@@ -130,7 +178,7 @@ class PlayerService:
         self.change_log = JsonChangeLogRepository(paths.change_log)
         self.track_index = TrackIndex(paths.track_index)
         self.favorites = JsonFavoritesRepository(paths.favorites)
-        self.cache = WavCache(paths.cache, rate)
+        self.cache = WavCache(paths.cache, rate, in_use=self._wavs_in_use)
         self.soundboards = JsonSoundboardRepository(paths.soundboard_boards)
         self.soundboard = sb.SoundboardState(
             volume=self.defaults.volume_soundboard, duck_gain=self.defaults.musica_sotto_colpi
@@ -148,7 +196,12 @@ class PlayerService:
         # suonare (su Windows, lenta: dieci insieme saturano la CPU)
         self._prefetch_queue: asyncio.Queue[str] | None = None
         self._prefetch_pending: set[str] = set()
+        self._prefetch_window: tuple[str, ...] = ()  # i brani per cui si è già programmato
         self._prefetch_worker: asyncio.Task[None] | None = None
+        # le conversioni anticipate non partono mentre ne gira una per il brano da suonare
+        self._foreground_conversions = 0
+        self._foreground_idle = asyncio.Event()
+        self._foreground_idle.set()
 
     # --- ciclo di vita -----------------------------------------------------------------
 
@@ -164,9 +217,23 @@ class PlayerService:
         self._prefetch_worker = asyncio.create_task(self._run_prefetch(self._prefetch_queue))
         # la scansione non blocca l'avvio: macOS la può tenere ferma col dialogo dei permessi
         self._scan = asyncio.create_task(self._first_scan())
-        await self._start_engine()
+        # il motore parte in sottofondo: con `-listdev` lento (fino a 35 s) il server non può
+        # aspettarlo, o la finestra non si apre (`desktop.START_TIMEOUT_S`). L'interfaccia vede
+        # lo stato «avvio»; un Pd veloce è già «attivo» alla prima richiesta.
+        self._engine_boot = asyncio.create_task(self._boot_engine())
+        await asyncio.wait({self._engine_boot}, timeout=self._engine_start_grace_s)
         if self._output_probe is not None:
             self._output_watch = asyncio.create_task(self._watch_output(self._output_probe))
+
+    async def _boot_engine(self) -> None:
+        self.engine_status, self.engine_message = "avvio", ENGINE_STARTING_MESSAGE
+        try:
+            async with self._engine_lock:
+                await self._start_engine()
+        except Exception:  # task in background: senza log l'errore sparirebbe
+            logger.exception("avvio del motore non riuscito")
+            self.engine_status, self.engine_message = "errore", "avvio del motore non riuscito"
+            self._broadcast()
 
     async def _watch_output(self, probe: Callable[[], str | None]) -> None:
         """Pd apre l'uscita una volta sola, all'avvio: se in macOS ne scegli un'altra (casse,
@@ -183,6 +250,37 @@ class PlayerService:
             except Exception:  # task in background: senza log l'errore sparirebbe
                 logger.exception("cambio dell'uscita audio non riuscito")
 
+    def _retry_delay(self, attempt: int) -> float:
+        """L'attesa prima del ritento numero `attempt` (da 0): raddoppia, fino al tetto."""
+        return min(self._engine_retry_s * 2**attempt, self._engine_retry_cap_s)
+
+    async def _retry_engine(self) -> None:
+        """Pd non parte finché l'uscita audio non si sceglie con certezza
+        (`AudioOutputUnavailable`): si riprova con attese che crescono (ogni `-listdev` può costare
+        decine di secondi), finché parte, l'errore cambia o i tentativi finiscono. In quel caso lo
+        stato resta «errore» con un messaggio che dice cosa fare: scegliere l'uscita e premere
+        «Riavvia motore»; cambiare uscita di sistema riavvia da solo (`_watch_output`)."""
+        attempt = 0
+        while self._output_unavailable and attempt < self._engine_retry_max:
+            await asyncio.sleep(self._retry_delay(attempt))
+            if self._engine_lock.locked():
+                # qualcuno sta già riavviando il motore: il suo esito aggiorna
+                # `_output_unavailable`, e a ritentare adesso si sovrapporrebbero
+                continue
+            attempt += 1
+            try:
+                await self.restart_engine()
+            except Exception:  # task in background: senza log l'errore sparirebbe
+                logger.exception("nuovo tentativo di avvio del motore non riuscito")
+                return
+        if self._output_unavailable and self.engine_status == "errore":
+            logger.error("uscita audio non trovata dopo %d tentativi: non riprovo più", attempt)
+            self.engine_message = (
+                f"{self._unavailable_cause} Ho smesso di riprovare dopo {attempt} tentativi: "
+                "controlla l'uscita scelta, poi premi «Riavvia motore» nelle Impostazioni."
+            )
+            self._broadcast()
+
     async def _first_scan(self) -> None:
         try:
             await self.rescan()
@@ -194,12 +292,24 @@ class PlayerService:
             self._broadcast()
 
     async def _start_engine(self, restart: bool = False) -> None:
+        self.engine_rate = None
+        self.engine_status, self.engine_message = "avvio", ENGINE_STARTING_MESSAGE
+        self._broadcast()
         try:
             await (self.engine.restart() if restart else self.engine.start())
         except (EngineNotFound, EngineUnavailable) as exc:
             logger.error("motore non avviato: %s", exc)
             self.engine_status, self.engine_message = "errore", str(exc)
+            self._output_unavailable = isinstance(exc, AudioOutputUnavailable)
+            if self._output_unavailable:
+                self._unavailable_cause = str(exc)
+                self.engine_message = f"{exc} Riprovo tra poco."
+            if self._output_unavailable and (
+                self._engine_retry is None or self._engine_retry.done()
+            ):
+                self._engine_retry = asyncio.create_task(self._retry_engine())
         else:
+            self._output_unavailable = False
             self.engine_status, self.engine_message = "attivo", None
             volume = self.soundboard.volume
             await self.engine.send(
@@ -211,8 +321,21 @@ class PlayerService:
     async def stop(self) -> None:
         if self._scan is not None:
             self._scan.cancel()
+        if self._engine_boot is not None:
+            # un avvio ancora in corso (Pd lento): si ferma prima di fermare Pd
+            self._engine_boot.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await self._engine_boot
         if self._output_watch is not None:
             self._output_watch.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await self._output_watch
+        if self._engine_retry is not None:
+            # si aspetta: un riavvio cancellato a metà deve finire di ripulire prima che si
+            # fermi Pd, o resterebbe un processo orfano
+            self._engine_retry.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await self._engine_retry
         if self._prefetch_worker is not None:
             self._prefetch_worker.cancel()
         if self._sb_wakeup is not None:
@@ -230,15 +353,31 @@ class PlayerService:
             except asyncio.CancelledError:
                 logger.debug("coda delle conversioni anticipate chiusa")
         # anche in "errore" (audio perso) Pd può essere vivo: va fermato comunque
-        await self.engine.stop()
+        async with self._engine_lock:
+            await self.engine.stop()
         self.engine_status = "spento"
 
     async def restart_engine(self, resume: bool = False) -> None:
         """Riparte da fermo (per esempio dopo un cambio di casse), con coda e preferenze.
-        Con `resume` il brano che suonava si ricarica e riprende da dov'era."""
+        Con `resume` il brano che suonava si ricarica e riprende da dov'era. Un riavvio alla
+        volta: chi arriva durante un altro aspetta il suo turno."""
+        async with self._engine_lock:
+            await self._restart_engine_locked(resume)
+
+    async def _restart_engine_locked(self, resume: bool, new_rate: int | None = None) -> None:
+        """Il riavvio, con `_engine_lock` già preso. Si ferma prima il motore e si lasciano
+        elaborare gli ultimi eventi che aveva già mandato (alla frequenza vecchia, quindi giusti
+        per la posizione); solo dopo si riscala alla `new_rate`. La posizione da riprendere è
+        quella di prima dell'avvio, e un `Position` del motore vecchio ancora in coda si
+        elabora prima di azzerare lo stato, non dopo: mai campioni di un'altra frequenza."""
         # anche in "errore" (audio perso) Pd può essere vivo e tenere la porta: va fermato
-        await self._start_engine(restart=True)
+        await self.engine.stop()
+        await self._flush_events()
+        if new_rate is not None:
+            self._rescale_to(new_rate)
         old = self.state
+        await self._start_engine(restart=True)
+        await self._flush_events()
         self.state = d.PlayerState(
             rate=old.rate,
             mode=old.mode,
@@ -254,11 +393,15 @@ class PlayerService:
         self.soundboard = sb.SoundboardState(
             volume=self.soundboard.volume, duck_gain=self.soundboard.duck_gain
         )
+        track = old.current_track
+        if resume and track is not None and old.transport is d.Transport.PLAYING:
+            # se il motore non parte (uscita non trovata) il ritento riprenderà da qui
+            self._resume_pending = d.ResumeAt(track, old.queue_index, old.position)
         if self.engine_status == "attivo":
             await self.engine.send(p.MasterVolume(old.volume * old.volume), p.Mute(old.muted))
-            track = old.current_track
-            if resume and track is not None and old.transport is d.Transport.PLAYING:
-                await self.act(d.ResumeAt(track, old.queue_index, old.position))
+            pending, self._resume_pending = self._resume_pending, None
+            if pending is not None:
+                await self.act(pending)
         self._broadcast()
 
     # --- valori predefiniti -----------------------------------------------------------
@@ -271,6 +414,37 @@ class PlayerService:
         settings = replace(self.state.settings, crossfade_ms=defaults.dissolvenza_brani_ms)
         self.state = replace(self.state, settings=settings)
         self.soundboard = replace(self.soundboard, duck_gain=defaults.musica_sotto_colpi)
+
+    async def save_defaults(self, defaults: Defaults) -> None:
+        """Come `set_defaults`; se cambiano API, frequenza o buffer di Pd il motore riparte con i
+        nuovi e il brano che suonava riprende dallo stesso secondo."""
+        before = _audio_settings(self.defaults)
+        self.set_defaults(defaults)
+        after = _audio_settings(defaults)
+        if after != before:
+            await self._apply_audio(*after)
+
+    async def _apply_audio(self, api: str, rate: int, buffer_ms: int | None) -> None:
+        async with self._engine_lock:
+            self.engine.set_audio(api, rate, buffer_ms)
+            await self._restart_engine_locked(resume=True, new_rate=rate)
+
+    def _rescale_to(self, rate: int) -> None:
+        """La posizione è in campioni: alla nuova frequenza è lo stesso secondo."""
+        position = round(self.state.position * rate / self.state.rate)
+        self.cache = WavCache(self.paths.cache, rate, in_use=self._wavs_in_use)
+        state = replace(self.state, rate=rate, position=position)
+        # i brani in coda e sui deck puntano ai WAV della frequenza di prima
+        self.state = replace(
+            state,
+            queue=tuple(self._repathed(ref) for ref in state.queue),
+            tracks=(
+                None if state.tracks[0] is None else self._repathed(state.tracks[0]),
+                None if state.tracks[1] is None else self._repathed(state.tracks[1]),
+            ),
+        )
+        self._prefetch_pending.clear()
+        self._prefetch_window = ()
 
     def remember_board_volume(self) -> None:
         """Il volume della soundboard si ritrova uguale alla prossima apertura."""
@@ -332,6 +506,11 @@ class PlayerService:
             track.id, self.cache.wav_path(track), self.sheet_for(track.id), track.duration_s
         )
 
+    def _repathed(self, ref: d.TrackRef) -> d.TrackRef:
+        """Lo stesso brano con il WAV della cache alla frequenza attuale."""
+        track = self.tracks.get(ref.id)
+        return ref if track is None else replace(ref, wav=self.cache.wav_path(track))
+
     async def save_sheet(self, track_id: str, sheet: Sheet) -> None:
         before = self.sheet_for(track_id)
         self.sheets.save(track_id, sheet)
@@ -344,19 +523,9 @@ class PlayerService:
         if require_engine and self.engine_status != "attivo":
             raise EngineDown(self.engine_message or "motore spento")
         assert self._queue is not None
-        if isinstance(action, d.PlayQueue):
-            # una coda nuova: le conversioni anticipate rimaste sono della vecchia
-            self._drop_queued_prefetch()
         future: asyncio.Future[None] = asyncio.get_running_loop().create_future()
         self._queue.put_nowait((action, future))
         await future
-        # solo dopo l'azione: il brano da suonare ha già avuto la sua conversione
-        if isinstance(action, d.PlayQueue):
-            # il brano scelto l'ha convertito il carica; gli altri, dal successivo in poi
-            for ref in action.tracks[action.index + 1 :] + action.tracks[: action.index]:
-                self._schedule_prefetch(ref.id)
-        elif isinstance(action, d.Enqueue):
-            self._schedule_prefetch(action.track.id)
 
     def _on_engine_event(self, event: p.Event) -> None:
         """Chiamata dal client del motore; sicura anche da un altro thread."""
@@ -377,10 +546,22 @@ class PlayerService:
         else:
             logger.warning("errore di carica del motore: deck %d%s", event.deck, took)
 
+    async def _flush_events(self) -> None:
+        """Aspetta che la coda abbia elaborato tutto ciò che c'era quando si chiama."""
+        if self._queue is None:
+            return
+        future: asyncio.Future[None] = asyncio.get_running_loop().create_future()
+        self._queue.put_nowait((_FLUSH, future))
+        await future
+
     async def _run(self) -> None:
         assert self._queue is not None
         while True:
             action, future = await self._queue.get()
+            if action is _FLUSH:
+                assert future is not None
+                future.set_result(None)
+                continue
             self._note_audio(action)
             try:
                 if isinstance(action, SOUNDBOARD_ACTIONS):
@@ -402,6 +583,8 @@ class PlayerService:
             finally:
                 if future is not None and not future.done():
                     future.set_result(None)
+                # dopo l'azione: il brano da suonare ha già avuto la sua conversione
+                self._sync_prefetch()
                 self._broadcast()
 
     def _note_audio(self, action: object) -> None:
@@ -413,9 +596,25 @@ class PlayerService:
                 "l'uscita audio non risponde più e Pd l'ha chiusa"
                 " (casse spente o scollegate, cambio di uscita, Mac in stop)"
             )
+        elif isinstance(action, p.ActualRate):
+            self._note_actual_rate(action.hz)
         elif isinstance(action, p.AudioRecovered) and self.engine_status == "errore":
             logger.info("audio ripreso: %s", action.detail)
             self.engine_status, self.engine_message = "attivo", None
+
+    def _note_actual_rate(self, hz: int) -> None:
+        """Pd può aprire l'uscita a una frequenza diversa da `-r`: i WAV in cache e le posizioni
+        del regista sono a quella chiesta, quindi il brano suonerebbe alterato."""
+        self.engine_rate = hz
+        if hz != self.state.rate:
+            logger.warning(
+                "Pd suona a %d Hz, ma la frequenza chiesta è %d Hz: i brani possono suonare "
+                "alterati (più veloci o più lenti, con interferenze)",
+                hz,
+                self.state.rate,
+            )
+        else:
+            logger.info("Pd suona a %d Hz, come chiesto", hz)
 
     async def _send(self, commands: list[p.Command]) -> None:
         """Manda i comandi; prima di un `carica` converte il WAV, se manca."""
@@ -498,11 +697,27 @@ class PlayerService:
             return False
         return True
 
-    async def _convert(self, track: Track) -> None:
-        """Una conversione per brano alla volta: chi arriva dopo trova il WAV pronto."""
+    async def _convert(self, track: Track, background: bool = False) -> None:
+        """Una conversione per brano alla volta: chi arriva dopo trova il WAV pronto.
+
+        `background`: conversione anticipata, con priorità di thread più bassa (su Windows) e
+        che non parte mentre ne gira una per il brano da suonare."""
         lock = self._convert_locks.setdefault(track.id, asyncio.Lock())
-        async with lock:
-            await asyncio.to_thread(self.cache.wav_for, track, self.paths.library)
+        if not background:
+            self._foreground_conversions += 1
+            self._foreground_idle.clear()
+        try:
+            async with lock:
+                await asyncio.to_thread(self._convert_blocking, track, background)
+        finally:
+            if not background:
+                self._foreground_conversions -= 1
+                if self._foreground_conversions == 0:
+                    self._foreground_idle.set()
+
+    def _convert_blocking(self, track: Track, background: bool) -> None:
+        with lowered_thread_priority() if background else nullcontext():
+            self.cache.wav_for(track, self.paths.library)
 
     def _schedule_prefetch(self, track_id: str) -> None:
         if self._prefetch_queue is None or track_id in self._prefetch_pending:
@@ -510,16 +725,57 @@ class PlayerService:
         self._prefetch_pending.add(track_id)
         self._prefetch_queue.put_nowait(track_id)
 
-    def _drop_queued_prefetch(self) -> None:
-        """Toglie le conversioni anticipate ancora in attesa; quella in corso finisce da sé."""
+    def _prefetch_targets(self) -> tuple[str, ...]:
+        """I brani da convertire in anticipo: i `PREFETCH_AHEAD` dopo quello corrente. La coda
+        non gira (niente casuale né ripeti): dopo l'ultimo brano non c'è altro da suonare."""
+        state = self.state
+        start = max(state.queue_index, -1) + 1
+        return tuple(ref.id for ref in state.queue[start : start + PREFETCH_AHEAD])
+
+    def _wavs_in_use(self) -> set[Path]:
+        """I WAV che la cache non deve eliminare (tetto): quelli sui deck, quello in arrivo, il
+        brano corrente della coda e i prossimi già programmati. Si chiama dal thread di una
+        conversione: legge solo `state` (immutabile) e copie degli insiemi."""
+        state = self.state
+        refs = [*state.tracks]
+        if state.transition is not None:
+            refs.append(state.transition.track)
+        if 0 <= state.queue_index < len(state.queue):
+            refs.append(state.queue[state.queue_index])
+        wavs = {ref.wav for ref in refs if ref is not None}
+        for track_id in {*self._prefetch_window, *self._prefetch_pending}:
+            if (track := self.tracks.get(track_id)) is not None:
+                wavs.add(self.cache.wav_path(track))
+        return wavs
+
+    def _sync_prefetch(self) -> None:
+        """Riprogramma le conversioni anticipate quando cambia il brano o la coda: via quelle in
+        attesa che non servono più, dentro quelle che mancano."""
+        targets = self._prefetch_targets()
+        if targets == self._prefetch_window:
+            return
+        self._prefetch_window = targets
+        self._drop_queued_prefetch(keep=set(targets))
+        for track_id in targets:
+            self._schedule_prefetch(track_id)
+
+    def _drop_queued_prefetch(self, keep: set[str]) -> None:
+        """Toglie le conversioni anticipate ancora in attesa, tranne `keep`; quella in corso
+        finisce da sé."""
         if self._prefetch_queue is None:
             return
+        kept: list[str] = []
         while True:
             try:
                 track_id = self._prefetch_queue.get_nowait()
             except asyncio.QueueEmpty:
-                return
-            self._prefetch_pending.discard(track_id)
+                break
+            if track_id in keep:
+                kept.append(track_id)
+            else:
+                self._prefetch_pending.discard(track_id)
+        for track_id in kept:
+            self._prefetch_queue.put_nowait(track_id)
 
     async def _run_prefetch(self, queue: asyncio.Queue[str]) -> None:
         """Converte in anticipo i brani della coda, uno alla volta, dopo quello da suonare."""
@@ -532,8 +788,9 @@ class PlayerService:
         track = self.tracks.get(track_id)
         if track is None:
             return
+        await self._foreground_idle.wait()
         try:
-            await self._convert(track)
+            await self._convert(track, background=True)
         except ConversionError as exc:
             logger.warning("conversione anticipata fallita: %s", exc)
         except Exception:

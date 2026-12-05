@@ -11,7 +11,7 @@ export type Pagina =
   | { tipo: 'preferiti' }
   | { tipo: 'playlist'; id: string }
   | { tipo: 'soundboard-tutte' }
-  | { tipo: 'soundboard'; id: string; nuova?: boolean }
+  | { tipo: 'soundboard'; id: string; nuova?: boolean; cerca?: boolean }
   | { tipo: 'coda' }
   | { tipo: 'impostazioni'; gruppo?: string }
 

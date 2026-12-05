@@ -41,12 +41,18 @@ SLOW_FILES = {
     "tests/analysis/test_tempo_map.py",
     "tests/api/test_api.py",
     "tests/api/test_api_real_engine.py",
+    "tests/engine/test_blackhole_rate.py",
     "tests/engine/test_director_with_engine.py",
+    "tests/engine/test_pd_windows_real.py",
 }
 
 
 def pytest_configure(config: pytest.Config) -> None:
     config.addinivalue_line("markers", "slow: test lento, escluso da make test-rapido")
+    config.addinivalue_line(
+        "markers",
+        "serie: misura tempi reali o cambia il dispositivo audio: da solo, dopo la parte in parallelo",
+    )
 
 
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:

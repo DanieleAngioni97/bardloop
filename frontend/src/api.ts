@@ -1,3 +1,5 @@
+import type { OpzioniAudio } from './lib/audio-pd'
+import type { Diagnostica } from './lib/diagnostica'
 import type { Griglia } from './lib/tempo'
 import type { InAttesa } from './lib/attesa'
 import type { Scheda } from './lib/editor'
@@ -69,7 +71,7 @@ export type StatoLettore = {
   clic: Clic
   /** Scelta al volo dalla barra: `brano` = come le schede. */
   dissolvenza: 'brano' | 'netto' | 'dissolvenza'
-  motore: { stato: 'attivo' | 'spento' | 'errore'; messaggio: string | null }
+  motore: { stato: 'attivo' | 'avvio' | 'spento' | 'errore'; messaggio: string | null }
   libreria_pronta: boolean
   errore: string | null
   soundboard: VistaSoundboard
@@ -138,6 +140,23 @@ export type RisultatoFreesound = {
   forma_onda: string | null
   /** peso dell'originale, se Freesound lo dice */
   peso_b: number | null
+  /** nome leggibile della licenza, es. «CC0» */
+  licenza: string | null
+  /** formato dell'originale: wav, flac, mp3… */
+  tipo_file: string | null
+  descrizione: string | null
+  /** da 0 a 5 */
+  voto_medio: number | null
+  num_voti: number | null
+  download: number | null
+  /** data e ora di creazione su Freesound, ISO 8601 */
+  creato: string | null
+  frequenza_hz: number | null
+  canali: number | null
+  /** forma d'onda grande */
+  forma_onda_l: string | null
+  /** spettrogramma grande */
+  spettrogramma_l: string | null
 }
 
 export type PaginaFreesound = { totale: number; altri: boolean; risultati: RisultatoFreesound[] }
@@ -238,6 +257,11 @@ export const api = {
   /** Avvia download, verifica e installazione; risponde subito con lo stato. 409 se non si può. */
   installaAggiornamento: () => richiesta<StatoAggiornamento>('/api/aggiornamento/installa', { method: 'POST' }),
   statoAggiornamento: () => richiesta<StatoAggiornamento>('/api/aggiornamento/stato'),
-  formaOnda: (id: string) =>
-    richiesta<{ punti_al_secondo: number; picchi: number[] }>(`/api/brani/${id}/forma-onda`),
+  /** Cosa sta facendo Pd; il server chiede a Pd i dispositivi a ogni richiesta, può volerci qualche secondo */
+  diagnostica: () => richiesta<Diagnostica>('/api/diagnostica'),
+  /** Le API audio di Pd che questo sistema ha, le frequenze e i valori predefiniti */
+  opzioniAudio: () => richiesta<OpzioniAudio>('/api/audio/opzioni'),
+  /** `punti`: picchi al secondo, 100 (vista d'insieme) o 1000 (zoom alto) */
+  formaOnda: (id: string, punti = 100) =>
+    richiesta<{ punti_al_secondo: number; picchi: number[] }>(`/api/brani/${id}/forma-onda?punti=${punti}`),
 }

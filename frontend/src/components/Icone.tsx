@@ -187,6 +187,14 @@ export const IconaRegistro = (p: Props) => (
   </Icona>
 )
 
+/** Guida al tempo: un foglio con le righe delle ricette. */
+export const IconaGuida = (p: Props) => (
+  <Icona {...p}>
+    <path d="M5 3h10v14H5z" />
+    <path d="M8 7h4M8 10h4M8 13h2.5" />
+  </Icona>
+)
+
 /** Impostazioni avanzate di una riga: due cursori. */
 export const IconaAvanzate = (p: Props) => (
   <Icona {...p}>

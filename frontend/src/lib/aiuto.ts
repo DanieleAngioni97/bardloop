@@ -16,6 +16,7 @@ export const ZONE_AIUTO = [
   'lista',
   'registro',
   'play',
+  'guida-tempo',
 ] as const
 
 export type ZonaAiuto = (typeof ZONE_AIUTO)[number]
@@ -31,6 +32,7 @@ const FRASI: Record<Exclude<ZonaAiuto, 'registro'>, string> = {
   tratto: 'Inizio e fine del tratto si scrivono in secondi · Analizza questo tratto: i marcatori cambiano solo qui · BPM dal tratto: inizio e fine sono due «uno», con le battute in mezzo · tasti punto (.) e virgola (,): punto da controllare dopo o prima',
   marcatore: 'Tempo e battiti dalla battuta del marcatore · graduale: il tempo va per gradi fino al marcatore dopo · + Marcatore: uno nuovo sulla battuta del cursore',
   lista: 'Clic su una riga per sceglierla · Analizza la sezione: il tempo cambia solo tra il suo inizio e quello della successiva · {Alt}+frecce su/giù: sezione prima o dopo · Canc: elimina la sezione scelta',
+  'guida-tempo': 'Ricette per il tempo: cambio netto, accelerando e rallentando (rampa, graduale), cambio di metro, stirare, BPM dal tratto, tap tempo, ×2 e ÷2, l\'uno, menu del tasto destro',
   play: 'Play o pausa del brano di questa scheda (Spazio) · se il lettore suona un altro brano, lo sostituisce con questo · doppio clic sull\'onda: suona da quel punto in adaptive',
 }
 
@@ -39,7 +41,7 @@ export function fraseAiuto(zona: ZonaAiuto | null, sistema: Sistema = 'altro'): 
     return `Clic su una riga per tornare a quel punto; ${tastiDi('annulla', sistema)} e ${tastiDi('ripeti', sistema)} vanno un passo alla volta`
   }
   if (zona) return FRASI[zona].replaceAll('{Alt}', etichettaTasto('Alt', sistema))
-  return `${tastiDi('annulla', sistema)} annulla · ${tastiDi('salva', sistema)} salva · ${tastiDi('aiuto', sistema)} mostra tutte le scorciatoie`
+  return `${tastiDi('annulla', sistema)} annulla · ${tastiDi('salva', sistema)} salva · ${tastiDi('aiuto', sistema)} mostra tutte le scorciatoie · guida al tempo: il pulsante accanto al registro`
 }
 
 export function zonaAiuto(valore: string | undefined): ZonaAiuto | null {

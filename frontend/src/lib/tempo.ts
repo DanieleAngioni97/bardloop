@@ -221,6 +221,35 @@ export function spostaBattuta(g: Griglia, n: number, t: number, sola: boolean): 
   return conMarcatori(base, [...g.marcatori, ...precedente, conDurata(g, n, dopo - nuovo), tempoDi(g, n + 1)])
 }
 
+/** Il BPM di un marcatore da stirare, come per una rampa: fuori da qui il trascinamento si ferma. */
+const BPM_STIRATO_MIN = 20
+const BPM_STIRATO_MAX = 400
+
+/**
+ * Trascinare il rombo della battuta n a t, come in Reaper: il tratto dal marcatore prima fino a n si
+ * stira in modo uniforme (il marcatore prima cambia BPM, le battute in mezzo si muovono insieme) e
+ * dalla n in poi ogni battuta tiene la sua durata. Se il marcatore prima è `graduale` resta una rampa:
+ * cambia il suo BPM di partenza, con la formula di `conRampa` (durata = 120·battiti / (bpm_da + bpm_a)).
+ * Il BPM risultante sta tra 20 e 400: oltre, il rombo si ferma al limite. La battuta 0 sposta tutta la griglia.
+ */
+export function stiraFinoA(g: Griglia, n: number, t: number): Griglia {
+  if (n <= 0) return spostaBattuta(g, n, t, false)
+  // un marcatore sulla n con il tempo che c'è già: le battute da lì in poi tengono la loro durata
+  const con = aggiungiMarcatore(g, n)
+  const prima = ultimoCon(con.marcatori, (m) => m.battuta < n)
+  const arrivo = con.marcatori.find((m) => m.battuta === n)!
+  const partenza = inizioBattuta(con, prima.battuta)
+  const battiti = (n - prima.battuta) * prima.battiti
+  // somma dei BPM per la durata del tratto: 120·battiti / durata; fisso = 2·bpm, graduale = bpm_da + bpm_a
+  const k = prima.graduale ? 120 * battiti : 60 * battiti
+  const fuori = prima.graduale ? arrivo.bpm : 0
+  const durata = Math.min(k / (BPM_STIRATO_MIN + fuori), Math.max(k / (BPM_STIRATO_MAX + fuori), t - partenza))
+  // uno spostamento nullo non scrive niente: un clic sul rombo non deve cambiare la griglia
+  if (Math.abs(partenza + durata - inizioBattuta(con, n)) < NESSUNO_SPOSTAMENTO_S) return g
+  const bpm = k / durata - fuori
+  return conMarcatori(con, [...con.marcatori, { ...prima, bpm }])
+}
+
 /** Toglie il marcatore della battuta n: continua il tempo del marcatore prima. Il primo resta. */
 export const togliMarcatore = (g: Griglia, n: number): Griglia =>
   n <= 0 ? g : { ...g, marcatori: g.marcatori.filter((m) => m.battuta !== n) }
@@ -267,16 +296,63 @@ export const dimezza = (g: Griglia): Griglia =>
     g.marcatori.map((m) => ({ ...m, battuta: Math.floor(m.battuta / 2), bpm: m.bpm / 2 })),
   )
 
+/** La battuta il cui inizio è più vicino a t. */
+export function battutaPiuVicina(g: Griglia, t: number): number {
+  const vicina = battutaIn(g, t)
+  return t - inizioBattuta(g, vicina) <= inizioBattuta(g, vicina + 1) - t ? vicina : vicina + 1
+}
+
 /**
  * BPM da due battute (Q8): la battuta più vicina ad `a` va ad `a`, e `battute` battute dopo cade
  * a `b`. In mezzo un solo tempo; dopo, le battute tengono la durata che avevano.
  */
 export function daDueBattute(g: Griglia, a: number, b: number, battute: number): Griglia {
-  const vicina = battutaIn(g, a)
-  const n = a - inizioBattuta(g, vicina) <= inizioBattuta(g, vicina + 1) - a ? vicina : vicina + 1
+  const n = battutaPiuVicina(g, a)
   const ferma = spostaBattuta(g, n, a, false)
   const fine = n + battute
   const dopo = tempoDi(ferma, fine)
   const fuori = ferma.marcatori.filter((m) => m.battuta < n || m.battuta > fine)
   return conMarcatori(ferma, [...fuori, conDurata(ferma, n, (b - a) / battute), dopo])
+}
+
+/** La griglia con la rampa fatta, oppure perché non si può fare (in italiano, per chi usa l'editor). */
+export type EsitoRampa = { griglia: Griglia } | { errore: string }
+
+/** Il BPM di partenza di una rampa deve stare qui in mezzo: fuori è quasi certamente un errore di numeri. */
+const BPM_RAMPA_MIN = 20
+const BPM_RAMPA_MAX = 400
+
+const scrivi = (x: number, decimali: number) => String(Math.round(x * 10 ** decimali) / 10 ** decimali).replace('.', ',')
+
+/** Il BPM che c'è all'inizio della battuta in cui finisce una rampa di `battute` battute da `a`. */
+export const bpmDopoTratto = (g: Griglia, a: number, battute: number): number =>
+  tempoDi(g, battutaPiuVicina(g, a) + battute).bpm
+
+/**
+ * Accelerando o rallentando tra due «uno»: la battuta più vicina ad `a` va ad `a`, e `battute`
+ * battute dopo cade a `b`. In mezzo il tempo va per gradi (marcatore con `graduale`) da un BPM di
+ * partenza, calcolato perché le battute durino quanto il tratto, fino a `bpmArrivo`, che è anche
+ * il tempo di quelle dopo. Con il BPM di arrivo che c'era (`bpmDopoTratto`) le battute dopo non
+ * cambiano durata, come in `daDueBattute`.
+ */
+export function conRampa(g: Griglia, a: number, b: number, battute: number, bpmArrivo: number): EsitoRampa {
+  if (!Number.isFinite(a) || !Number.isFinite(b) || b <= a) return { errore: 'Il tratto deve avere una fine dopo il suo inizio.' }
+  if (!Number.isInteger(battute) || battute < 1) return { errore: 'Servono almeno una battuta, intera, nel tratto.' }
+  if (!Number.isFinite(bpmArrivo) || bpmArrivo <= 0) return { errore: 'Il BPM di arrivo deve essere più di zero.' }
+  const n = battutaPiuVicina(g, a)
+  const fine = n + battute
+  const ferma = spostaBattuta(g, n, a, false)
+  const battiti = battitiDi(ferma, n)
+  // la prima battuta si scrive al decimillesimo: la rampa parte da dove è davvero la battuta n
+  const durata = b - inizioBattuta(ferma, n)
+  // durata = 120·battiti / (bpm_da + bpm_a), come ramp_offset_s in domain/grid.py
+  const somma = (120 * battute * battiti) / durata
+  const bpmDa = somma - bpmArrivo
+  const prefisso = `Con ${battute} ${battute === 1 ? 'battuta' : 'battute'} in ${scrivi(durata, 2)} s il BPM di partenza verrebbe ${scrivi(bpmDa, 1)}`
+  if (bpmDa <= 0) return { errore: `${prefisso}: il BPM di arrivo deve stare sotto ${scrivi(somma, 1)}. Abbassalo, o cambia le battute.` }
+  if (bpmDa < BPM_RAMPA_MIN || bpmDa > BPM_RAMPA_MAX)
+    return { errore: `${prefisso}, fuori da ${BPM_RAMPA_MIN}–${BPM_RAMPA_MAX}. Cambia il BPM di arrivo o le battute.` }
+  const dopo = { ...tempoDi(ferma, fine), bpm: bpmArrivo }
+  const fuori = ferma.marcatori.filter((m) => m.battuta < n || m.battuta > fine)
+  return { griglia: conMarcatori(ferma, [...fuori, { battuta: n, bpm: bpmDa, battiti, graduale: true }, dopo]) }
 }

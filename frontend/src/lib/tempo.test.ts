@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { aggancia } from './editor'
-import { aggiungiMarcatore, battutaIn, cambiaMarcatore, daDueBattute, dimezza, fissa, lunghezzaBattuta, marcatoreDi, raddoppia, formatBattute, formatMinutiSecondi, inizioBattuta, segniRighello, spostaBattuta, spostaDiBattiti, spostaGriglia, togliMarcatore, tratti, unoQui, type Griglia, type Marcatore } from './tempo'
+import { aggancia, type Scheda } from './editor'
+import { annulla, corrente, fai, inizia } from './cronologia'
+import { aggiungiMarcatore, battutaIn, bpmDopoTratto, conRampa, cambiaMarcatore, daDueBattute, dimezza, fissa, lunghezzaBattuta, marcatoreDi, raddoppia, formatBattute, formatMinutiSecondi, inizioBattuta, segniRighello, spostaBattuta, spostaDiBattiti, stiraFinoA, spostaGriglia, togliMarcatore, tratti, unoQui, type Griglia, type Marcatore } from './tempo'
 
 import casi from './casi-griglia.json'
 
@@ -215,6 +216,94 @@ describe('spostare una battuta', () => {
   })
 })
 
+describe('stirare il tratto fino a un marcatore (rombo trascinato, come in Reaper)', () => {
+  // confini non tondi: battute 0-3 in 3/4 a 97,3 BPM, 4-7 in 4/4 a 118,37, poi 4/4 a 90,5504
+  const g: Griglia = { prima_battuta_s: 0.4731, marcatori: [m(0, 97.3, 3), m(4, 118.37), m(8, 90.5504)] }
+  const durataTratto = (h: Griglia, da: number, a: number) => inizioBattuta(h, a) - inizioBattuta(h, da)
+  const bpmDi = (h: Griglia, n: number) => h.marcatori.find((x) => x.battuta === n)!.bpm
+
+  it('le battute in mezzo si stirano in modo uniforme e il rombo arriva dove si rilascia', () => {
+    const t = inizioBattuta(g, 8) + 0.6173
+    const h = stiraFinoA(g, 8, t)
+    expect(inizioBattuta(h, 8)).toBeCloseTo(t, 9)
+    const d = durataTratto(h, 4, 8) / 4
+    for (const k of [4, 5, 6, 7]) expect(inizioBattuta(h, k + 1) - inizioBattuta(h, k)).toBeCloseTo(d, 9)
+    // il marcatore prima cambia BPM (4 battute da 4 battiti in D secondi), il suo battiti resta
+    expect(bpmDi(h, 4)).toBeCloseTo((60 * 16) / (t - inizioBattuta(g, 4)), 9)
+    expect(h.marcatori.find((x) => x.battuta === 4)).toMatchObject({ battiti: 4, graduale: false })
+    // il tratto prima del precedente non si muove
+    for (const k of [0, 1, 2, 3, 4]) expect(inizioBattuta(h, k)).toBeCloseTo(inizioBattuta(g, k), 9)
+  })
+
+  it('le battute dopo tengono la durata di prima, al decimillesimo', () => {
+    const h = stiraFinoA(g, 8, inizioBattuta(g, 8) - 0.9021)
+    for (const k of [8, 9, 12, 30])
+      expect(inizioBattuta(h, k + 1) - inizioBattuta(h, k)).toBeCloseTo(inizioBattuta(g, k + 1) - inizioBattuta(g, k), 4)
+    expect(bpmDi(h, 8)).toBe(90.5504)
+    expect(h.marcatori.map((x) => x.battuta)).toEqual([0, 4, 8])
+  })
+
+  it('con marcatori dopo, anche loro tengono la durata e si spostano insieme', () => {
+    const con: Griglia = { ...g, marcatori: [...g.marcatori, m(12, 140.25, 3)] }
+    const t = inizioBattuta(con, 8) + 0.31
+    const h = stiraFinoA(con, 8, t)
+    for (const k of [8, 11, 12, 15]) expect(inizioBattuta(h, k + 1) - inizioBattuta(h, k)).toBeCloseTo(inizioBattuta(con, k + 1) - inizioBattuta(con, k), 4)
+    expect(inizioBattuta(h, 12) - inizioBattuta(h, 8)).toBeCloseTo(inizioBattuta(con, 12) - inizioBattuta(con, 8), 4)
+    expect(inizioBattuta(h, 12)).toBeCloseTo(inizioBattuta(con, 12) + 0.31, 4)
+  })
+
+  it('con il precedente a 3 battiti il BPM tiene conto dei battiti', () => {
+    const t = inizioBattuta(g, 4) + 1.9
+    const h = stiraFinoA(g, 4, t)
+    expect(bpmDi(h, 0)).toBeCloseTo((60 * 12) / (t - g.prima_battuta_s), 9)
+    expect(h.marcatori[0].battiti).toBe(3)
+    expect(inizioBattuta(h, 4)).toBeCloseTo(t, 9)
+  })
+
+  it('se il precedente è graduale conserva la rampa ricalcolando il BPM di partenza', () => {
+    const rampa: Griglia = { prima_battuta_s: 0.4731, marcatori: [m(0, 97.3, 3), { ...m(4, 118.37), graduale: true }, m(8, 126.7)] }
+    const t = inizioBattuta(rampa, 8) + 0.8317
+    const h = stiraFinoA(rampa, 8, t)
+    const d = t - inizioBattuta(rampa, 4)
+    const da = bpmDi(h, 4)
+    // durata = 120·battiti / (bpm_da + bpm_a), come ramp_offset_s
+    expect(d).toBeCloseTo((120 * 16) / (da + 126.7), 9)
+    expect(h.marcatori.find((x) => x.battuta === 4)!.graduale).toBe(true)
+    expect(bpmDi(h, 8)).toBe(126.7)
+    expect(inizioBattuta(h, 8)).toBeCloseTo(t, 6)
+    // la rampa passa davvero dal rombo: le battute sono ordinate e finiscono a t
+    expect(durataTratto(h, 4, 8)).toBeCloseTo(d, 6)
+    expect(inizioBattuta(h, 9) - inizioBattuta(h, 8)).toBeCloseTo((60 * 4) / 126.7, 4)
+  })
+
+  it('si ferma al limite di 20 e 400 BPM', () => {
+    const lento = stiraFinoA(g, 8, 1000)
+    expect(bpmDi(lento, 4)).toBeCloseTo(20, 9)
+    expect(inizioBattuta(lento, 8) - inizioBattuta(lento, 4)).toBeCloseTo((60 * 16) / 20, 9)
+    const veloce = stiraFinoA(g, 8, inizioBattuta(g, 4) + 0.001)
+    expect(bpmDi(veloce, 4)).toBeCloseTo(400, 9)
+    const rampa: Griglia = { prima_battuta_s: 0, marcatori: [{ ...m(0, 100), graduale: true }, m(4, 120)] }
+    const r = stiraFinoA(rampa, 4, 1000)
+    expect(bpmDi(r, 0)).toBeCloseTo(20, 9)
+    const r2 = stiraFinoA(rampa, 4, 0.001)
+    expect(bpmDi(r2, 0)).toBeCloseTo(400, 9)
+  })
+
+  it('senza spostamento la griglia è la stessa; la battuta 0 sposta tutta la griglia', () => {
+    expect(stiraFinoA(g, 8, inizioBattuta(g, 8))).toBe(g)
+    expect(stiraFinoA(g, 0, 2.5)).toEqual(spostaBattuta(g, 0, 2.5, false))
+  })
+
+  it('su una linea senza marcatore ne crea uno con il tempo che c\'era e stira dal precedente', () => {
+    const t = inizioBattuta(g, 6) + 0.4
+    const h = stiraFinoA(g, 6, t)
+    expect(h.marcatori.map((x) => x.battuta)).toEqual([0, 4, 6, 8])
+    expect(inizioBattuta(h, 6)).toBeCloseTo(t, 9)
+    expect(inizioBattuta(h, 7) - inizioBattuta(h, 6)).toBeCloseTo(inizioBattuta(g, 7) - inizioBattuta(g, 6), 4)
+    expect(inizioBattuta(h, 8) - inizioBattuta(h, 6)).toBeCloseTo(inizioBattuta(g, 8) - inizioBattuta(g, 6), 4)
+  })
+})
+
 describe('casi comuni con domain/grid.py (casi-griglia.json)', () => {
   for (const caso of casi.casi) {
     it(caso.nome, () => {
@@ -308,5 +397,123 @@ describe('marcatori nell\'editor', () => {
     // i marcatori che stavano in mezzo spariscono
     const conMezzo = daDueBattute({ prima_battuta_s: 1, marcatori: [m(0, 120), m(4, 100)] }, 5.02, 13.4, 4)
     expect(conMezzo.marcatori.filter((x) => x.battuta > 2 && x.battuta < 6)).toEqual([])
+  })
+})
+
+describe('rampa nel tratto (accelerando e rallentando)', () => {
+  // 120 BPM in 4/4, battute di 2 s dalla 0 a 0,5 s
+  const g = fissa(120, 0.5, 4)
+  // dalla battuta 45 (90,5 s, qui «uno» a 90,5504 s) per 16 battute fino a 130,5504 s
+  const a = 90.5504
+  const b = 130.5504
+  const durata = (h: Griglia, n: number) => inizioBattuta(h, n + 1) - inizioBattuta(h, n)
+  const fatta = (esito: ReturnType<typeof conRampa>): Griglia => {
+    if ('errore' in esito) throw new Error(esito.errore)
+    return esito.griglia
+  }
+
+  it('la rampa parte sul primo «uno» e finisce esattamente sul secondo, anche con confini non tondi', () => {
+    const h = fatta(conRampa(g, a, b, 16, 120))
+    expect(Math.abs(inizioBattuta(h, 45) - a)).toBeLessThan(1e-4)
+    expect(Math.abs(inizioBattuta(h, 61) - b)).toBeLessThan(1e-4)
+  })
+
+  it('il BPM di partenza viene dalla durata: 120·battiti/(da + a) dura quanto il tratto', () => {
+    const h = fatta(conRampa(g, a, b, 16, 120))
+    const marcatore = marcatoreDi(h, 45)
+    expect(marcatore.graduale).toBe(true)
+    expect(marcatore.battiti).toBe(4)
+    // 16 battute da 4 battiti in 40 s: media 96 BPM, quindi si parte da 72 per arrivare a 120
+    expect(marcatore.bpm).toBeCloseTo((120 * 16 * 4) / 40 - 120, 9)
+    expect(marcatoreDi(h, 61)).toMatchObject({ battuta: 61, bpm: 120, graduale: false })
+  })
+
+  it("le battute della rampa si accorciano a ogni battuta, quelle dopo restano a 2 s", () => {
+    const h = fatta(conRampa(g, a, b, 16, 120))
+    const lunghe = Array.from({ length: 16 }, (_, j) => durata(h, 45 + j))
+    expect(lunghe.every((d, j) => j === 0 || d < lunghe[j - 1])).toBe(true)
+    for (let n = 61; n < 70; n++) expect(durata(h, n)).toBeCloseTo(2, 9)
+  })
+
+  it('le battute prima della 44 non si muovono', () => {
+    const h = fatta(conRampa(g, a, b, 16, 120))
+    for (const n of [0, 10, 44]) expect(inizioBattuta(h, n)).toBeCloseTo(inizioBattuta(g, n), 9)
+  })
+
+  it('anche un rallentando: si parte più veloci di dove si arriva', () => {
+    const h = fatta(conRampa(g, a, b, 16, 60))
+    expect(marcatoreDi(h, 45).bpm).toBeCloseTo(132, 9)
+    expect(Math.abs(inizioBattuta(h, 61) - b)).toBeLessThan(1e-4)
+  })
+
+  it('i marcatori in mezzo spariscono; quelli dopo e il loro tempo restano, battute dopo comprese', () => {
+    // 120 BPM dalla 0, 100 BPM dalla 10, 90 BPM in 3/4 dalla 30
+    const molti: Griglia = { prima_battuta_s: 0.8123, marcatori: [m(0, 120), m(10, 100), m(30, 90, 3)] }
+    const da = inizioBattuta(molti, 4) + 0.0031
+    const fine = inizioBattuta(molti, 20)
+    const h = fatta(conRampa(molti, da, fine + 0.0017, 16, bpmDopoTratto(molti, da, 16)))
+    // il 3 è della battuta prima, accorciata o allungata di qualche millesimo come in spostaBattuta
+    expect(h.marcatori.map((x) => x.battuta)).toEqual([0, 3, 4, 20, 30])
+    expect(marcatoreDi(h, 20)).toMatchObject({ bpm: 100, battiti: 4, graduale: false })
+    expect(marcatoreDi(h, 30)).toMatchObject({ bpm: 90, battiti: 3 })
+    expect(Math.abs(inizioBattuta(h, 20) - (fine + 0.0017))).toBeLessThan(1e-4)
+    for (const n of [20, 25, 29, 30, 40]) expect(durata(h, n)).toBeCloseTo(durata(molti, n), 9)
+  })
+
+  it('i battiti per battuta del tratto restano quelli del suo marcatore', () => {
+    const valzer = fissa(120, 0, 3)
+    const h = fatta(conRampa(valzer, 10.5003, 40.5003, 20, 100))
+    // 20 battute da 3 battiti in 30 s: 120·60/30 = 240 BPM di somma, quindi si parte da 140
+    expect(marcatoreDi(h, 7).bpm).toBeCloseTo(140, 9)
+    expect(marcatoreDi(h, 7).battiti).toBe(3)
+    expect(Math.abs(inizioBattuta(h, 27) - 40.5003)).toBeLessThan(1e-4)
+  })
+
+  it('dalla battuta 0 la griglia intera si sposta e la rampa finisce comunque sul secondo «uno»', () => {
+    // la prima battuta si scrive al decimillesimo: 0,50004 diventa 0,5
+    const h = fatta(conRampa(g, 0.50004, 8.50004, 4, 120))
+    expect(Math.abs(inizioBattuta(h, 4) - 8.50004)).toBeLessThan(1e-4)
+  })
+
+  it('con un BPM di arrivo diverso, dopo il tratto si va a quello', () => {
+    const h = fatta(conRampa(g, a, b, 16, 150))
+    expect(marcatoreDi(h, 61).bpm).toBe(150)
+    expect(durata(h, 70)).toBeCloseTo(240 / 150, 9)
+    expect(Math.abs(inizioBattuta(h, 61) - b)).toBeLessThan(1e-4)
+  })
+
+  it('il BPM che c\'è dopo il tratto è quello della battuta dove finisce', () => {
+    const molti: Griglia = { prima_battuta_s: 0.8123, marcatori: [m(0, 120), m(10, 100)] }
+    expect(bpmDopoTratto(molti, inizioBattuta(molti, 4) + 0.01, 12)).toBeCloseTo(100, 9)
+    expect(bpmDopoTratto(molti, inizioBattuta(molti, 4), 3)).toBeCloseTo(120, 9)
+  })
+
+  it('un BPM di partenza a zero o negativo non si applica: dice cosa cambiare', () => {
+    // 4 battute in 8,05 s: la somma dei BPM è 238,5; arrivare a 400 vorrebbe partire sotto zero
+    const esito = conRampa(g, 10, 18.05, 4, 400)
+    expect(esito).toHaveProperty('errore')
+    expect((esito as { errore: string }).errore).toMatch(/BPM di partenza/)
+    expect((esito as { errore: string }).errore).toMatch(/238,5/)
+  })
+
+  it('un BPM di partenza assurdo non si applica', () => {
+    // 4 battute in 3 s: la somma dei BPM è 640; arrivando a 60 si partirebbe da 580
+    expect(conRampa(g, 10, 13, 4, 60)).toHaveProperty('errore')
+  })
+
+  it('tratto vuoto, zero battute o BPM di arrivo non valido: nessuna rampa', () => {
+    expect(conRampa(g, 10, 10, 4, 120)).toHaveProperty('errore')
+    expect(conRampa(g, 10, 18, 0, 120)).toHaveProperty('errore')
+    expect(conRampa(g, 10, 18, 2.5, 120)).toHaveProperty('errore')
+    expect(conRampa(g, 10, 18, 4, 0)).toHaveProperty('errore')
+    expect(conRampa(g, 10, 18, 4, Number.NaN)).toHaveProperty('errore')
+  })
+
+  it('la cronologia la annulla con una voce sola', () => {
+    const scheda = { griglia: g } as unknown as Scheda
+    let c = inizia(scheda)
+    c = fai(c, { ...corrente(c), griglia: fatta(conRampa(g, a, b, 16, 120)) }, 'Rampa di 16 battute a 120 BPM', null)
+    expect(corrente(c).griglia).not.toBe(g)
+    expect(corrente(annulla(c)).griglia).toBe(g)
   })
 })

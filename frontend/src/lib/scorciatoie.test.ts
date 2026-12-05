@@ -1,15 +1,19 @@
 import { describe, expect, it } from 'vitest'
 import {
   chiaveDa,
+  eGesto,
   etichettaTasto,
   filtraScorciatoie,
   GRUPPI_SCORCIATOIE,
   SCORCIATOIE,
   sistemaDa,
   tastiDi,
+  titoloConTasto,
+  type IdScorciatoia,
   type Sistema,
   type VoceScorciatoia,
 } from './scorciatoie'
+import { voceDopoTasto } from './menu'
 import { AZIONI_LETTORE, COMANDI_EDITOR, comandoEditor, shortcutFor } from './shortcuts'
 
 const SISTEMI: Sistema[] = ['mac', 'altro']
@@ -30,8 +34,7 @@ function evento(combinazione: string, sistema: Sistema) {
   return e
 }
 
-const GESTI = ['Clic', 'Doppio clic', 'Clic destro', 'Trascina', 'Swipe a destra', 'Swipe a sinistra']
-const conGesto = (combinazione: string) => combinazione.split('+').some((t) => GESTI.includes(t))
+const conGesto = (combinazione: string) => combinazione.split('+').some(eGesto)
 
 describe('GRUPPI_SCORCIATOIE', () => {
   it('raggruppa per uso: lettore, editor in quattro gruppi, soundboard, navigazione', () => {
@@ -82,20 +85,70 @@ describe('SCORCIATOIE e i gestori di tastiera', () => {
       for (const c of v.tasti) {
         for (const t of c.split('+')) {
           const noto =
-            GESTI.includes(t) || ['Mod', 'Ctrl', 'Alt', 'Maiusc', 'Tasto del riquadro'].includes(t) || chiaveDa(t) !== null
+            eGesto(t) || ['Mod', 'Ctrl', 'Alt', 'Maiusc', 'Tasto del riquadro'].includes(t) || chiaveDa(t) !== null
           expect(noto, `«${t}» in «${c}»`).toBe(true)
         }
       }
     }
   })
 
-  it('una voce con tasti da tastiera dice quale comando fa partire, tranne Esc e i riquadri', () => {
-    const senza = SCORCIATOIE.filter((v) => !v.azione && !v.comando && v.tasti.some((c) => !conGesto(c)))
-    expect(senza.map((v) => v.tasti[0]).sort()).toEqual(['Esc', 'Esc', 'Maiusc+Esc', 'Tasto del riquadro'].sort())
+  it('una voce con tasti da tastiera dice quale comando fa partire, tranne Esc, i riquadri e i menu', () => {
+    const senza = SCORCIATOIE.filter(
+      (v) => !v.azione && !v.comando && !v.soundboard && !v.contesto && v.tasti.some((c) => !conGesto(c)),
+    )
+    expect(senza.map((v) => v.tasti[0]).sort()).toEqual(['Esc', 'Maiusc+Esc', 'Tasto del riquadro'].sort())
+  })
+
+  it('i tasti di un menu aperto muovono davvero il fuoco, come in MenuAzioni (voceDopoTasto)', () => {
+    const muovono = SCORCIATOIE.filter((v) => v.contesto === 'menu')
+      .flatMap((v) => v.tasti)
+      .filter((t) => ['↑', '↓', 'Home', 'Fine'].includes(t))
+    expect(muovono.sort()).toEqual(['Fine', 'Home', '↑', '↓'])
+    for (const t of muovono) expect(voceDopoTasto(chiaveDa(t)!, 1, [true, true, true]), t).not.toBeNull()
+  })
+})
+
+describe('SCORCIATOIE: nessun tasto fa due cose nello stesso contesto', () => {
+  /** Le voci di un contesto, con i tasti da tastiera (senza gesti) e cosa fanno. */
+  const voci = (contesto: 'azione' | 'comando') =>
+    SCORCIATOIE.flatMap((v) =>
+      v[contesto] ? v.tasti.filter((t) => !conGesto(t)).map((t) => ({ tasto: t, fa: v[contesto]!, descrizione: v.descrizione })) : [],
+    )
+  const perTasto = (elenco: ReturnType<typeof voci>) => {
+    const mappa = new Map<string, Set<string>>()
+    for (const { tasto, fa } of elenco) mappa.set(tasto, (mappa.get(tasto) ?? new Set()).add(fa))
+    return mappa
+  }
+
+  it('lettore: ogni tasto ha una sola azione', () => {
+    for (const [tasto, azioni] of perTasto(voci('azione'))) expect([...azioni], `lettore, tasto ${tasto}`).toHaveLength(1)
+  })
+
+  it('editor: ogni tasto ha un solo comando', () => {
+    for (const [tasto, comandi] of perTasto(voci('comando'))) expect([...comandi], `editor, tasto ${tasto}`).toHaveLength(1)
+  })
+
+  it('i tasti dell\'editor passano davanti a quelli del lettore: solo N lo fa di proposito', () => {
+    const lettore = perTasto(voci('azione'))
+    const sovrapposti = [...perTasto(voci('comando'))]
+      .filter(([tasto, comandi]) => {
+        const azioni = lettore.get(tasto)
+        return azioni !== undefined && ![...comandi].every((c) => azioni.has(c))
+      })
+      .map(([tasto]) => tasto)
+    expect(sovrapposti).toEqual(['N'])
   })
 })
 
 describe('SCORCIATOIE: il contenuto vero', () => {
+  it('il tap tempo è il tasto T, nel gruppo dei marcatori di tempo', () => {
+    const voce = SCORCIATOIE.find((v) => v.comando === 'tap-tempo')
+    expect(voce?.tasti).toEqual(['T'])
+    expect(voce?.gruppo).toBe('editor-marcatori')
+    expect(voce?.descrizione).toMatch(/tap|BPM/i)
+    expect(tastiDi('tap-tempo', 'mac')).toBe('T')
+  })
+
   const trova = (gruppo: string, tasto: string) =>
     SCORCIATOIE.find((v) => v.gruppo === gruppo && v.tasti.includes(tasto))
 
@@ -129,9 +182,56 @@ describe('SCORCIATOIE: il contenuto vero', () => {
     expect(trova('navigazione', '?')?.comando).toBe('aiuto')
   })
 
-  it('la soundboard: tasti dei riquadri ed Esc', () => {
-    const tasti = SCORCIATOIE.filter((v) => v.gruppo === 'soundboard').map((v) => v.tasti[0])
-    expect(tasti).toEqual(['Tasto del riquadro', 'Esc', 'Maiusc+Esc'])
+  it('la soundboard: Esc, Mod+E e «?» ovunque; i riquadri in Suona; selezione, duplica, elimina e annulla in Modifica', () => {
+    const di = (momento: string) => SCORCIATOIE.filter((v) => v.gruppo === 'soundboard' && v.momento === momento).map((v) => v.tasti[0])
+    expect(di('ovunque')).toEqual(['Esc', 'Maiusc+Esc', 'Mod+E', '?'])
+    expect(di('suona')).toEqual(['Tasto del riquadro', 'Clic', 'Clic destro'])
+    expect(di('modifica')).toEqual([
+      'Clic',
+      'Doppio clic',
+      'Trascina',
+      'Alt+Trascina',
+      'Alt+←',
+      'Alt+Maiusc+←',
+      'Mod+D',
+      'Canc',
+      'Mod+Z',
+      'Mod+Maiusc+Z',
+    ])
+  })
+
+  it('i tasti della soundboard si cercano per nome e si scrivono per il sistema; il tasto vince sul gesto', () => {
+    expect(tastiDi('passa-momento', 'mac')).toBe('Cmd+E')
+    expect(tastiDi('duplica-suono', 'altro')).toBe('Ctrl+D')
+    expect(tastiDi('rinomina-suono', 'mac')).toBe('Invio')
+    expect(tastiDi('apri-tasti', 'altro')).toBe('?')
+    expect(tastiDi('sposta-suono', 'mac')).toBe('Option+Maiusc+←')
+    expect(titoloConTasto('Passa a Modifica', 'passa-momento', 'altro')).toBe('Passa a Modifica (Ctrl+E)')
+  })
+})
+
+describe("SCORCIATOIE: le funzioni già nell'interfaccia", () => {
+  it("lo zoom dell'onda: Mod+rotella o pizzico sul trackpad", () => {
+    const zoom = SCORCIATOIE.find((v) => v.gruppo === 'editor-onda' && v.tasti.includes('Mod+Rotella'))
+    expect(zoom?.tasti).toEqual(['Mod+Rotella', 'Pizzica'])
+    expect(zoom?.descrizione).toMatch(/zoom/i)
+    expect(eGesto('Rotella')).toBe(true)
+    expect(eGesto('Pizzica')).toBe(true)
+  })
+
+  it("il clic destro sull'onda apre il menu delle azioni", () => {
+    const destro = SCORCIATOIE.find((v) => v.gruppo === 'editor-onda' && v.tasti.includes('Clic destro'))
+    expect(destro?.descrizione).toMatch(/menu/)
+  })
+
+  it('un menu aperto: frecce su e giù, Home, Fine, Invio, Spazio ed Esc, tutti nel contesto «menu»', () => {
+    const tasti = SCORCIATOIE.filter((v) => v.contesto === 'menu').flatMap((v) => v.tasti)
+    for (const t of ['↑', '↓', 'Home', 'Fine', 'Invio', 'Spazio', 'Esc']) expect(tasti, t).toContain(t)
+  })
+
+  it('Home e Fine sono tasti noti', () => {
+    expect(chiaveDa('Home')).toBe('Home')
+    expect(chiaveDa('Fine')).toBe('End')
   })
 })
 
@@ -205,5 +305,28 @@ describe('filtraScorciatoie', () => {
 
   it('cerca nel titolo del gruppo', () => {
     expect(filtraScorciatoie(voci, 'riproduzione', 'mac').map((v) => v.tasti[0])).toEqual(['Spazio'])
+  })
+})
+
+describe('titoloConTasto', () => {
+  it('scrive il tasto dell\'elenco tra parentesi, col nome giusto per il sistema', () => {
+    expect(titoloConTasto('Salva la scheda', 'salva', 'mac')).toBe('Salva la scheda (Cmd+S)')
+    expect(titoloConTasto('Salva la scheda', 'salva', 'altro')).toBe('Salva la scheda (Ctrl+S)')
+    expect(titoloConTasto('Play', 'play-pausa', 'mac')).toBe('Play (Spazio)')
+    expect(titoloConTasto('Muto', 'muto', 'altro')).toBe('Muto (M)')
+    expect(titoloConTasto('Brano successivo', 'brano-successivo', 'mac')).toBe('Brano successivo (N)')
+    expect(titoloConTasto('Nuova sezione', 'nuova-sezione', 'altro')).toBe('Nuova sezione (N)')
+    expect(titoloConTasto('Sfuma tutto', 'sfuma-soundboard', 'mac')).toBe('Sfuma tutto (Esc)')
+    expect(titoloConTasto('Ferma subito', 'ferma-soundboard', 'mac')).toBe('Ferma subito (Maiusc+Esc)')
+    expect(titoloConTasto('Cursore alla battuta prima', 'cursore-indietro', 'mac')).toBe('Cursore alla battuta prima (Option+←)')
+    expect(titoloConTasto('Cursore alla battuta prima', 'cursore-indietro', 'altro')).toBe('Cursore alla battuta prima (Alt+←)')
+    expect(titoloConTasto('Ripeti', 'ripeti', 'mac')).toBe('Ripeti (Cmd+Maiusc+Z)')
+  })
+
+  it('ogni azione del lettore e ogni comando dell\'editor ha un tasto da mostrare', () => {
+    const ids: IdScorciatoia[] = [...AZIONI_LETTORE, ...COMANDI_EDITOR, 'sfuma-soundboard', 'ferma-soundboard']
+    for (const id of ids) {
+      for (const sistema of SISTEMI) expect(titoloConTasto('X', id, sistema), id).toMatch(/^X \(.+\)$/)
+    }
   })
 })

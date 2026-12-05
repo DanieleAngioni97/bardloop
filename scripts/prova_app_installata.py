@@ -20,7 +20,7 @@ import urllib.request
 from collections.abc import Callable
 from pathlib import Path
 
-from installa_app import INSTALLATA, app_aperta, chiudi_app, istanze
+from installa_app import INSTALLATA, app_aperta, chiudi_app, istanze, richiedi_app_chiusa
 from playwright.sync_api import Locator, Page, Route, expect, sync_playwright
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
@@ -50,8 +50,8 @@ def porta_di(pid: int) -> int | None:
     return porte[0] if porte else None
 
 
-def leggi(url: str) -> object:
-    with urllib.request.urlopen(url, timeout=5) as risposta:
+def leggi(url: str, attesa_s: float = 5) -> object:
+    with urllib.request.urlopen(url, timeout=attesa_s) as risposta:
         return json.load(risposta)
 
 
@@ -123,8 +123,9 @@ def prova_scheda(pagina: Page, cartella: Path, adaptive: list[str]) -> Esito:
 
 
 def prova_anteprima(pagina: Page, cartella: Path, brani: list[dict]) -> Esito:
-    """Nella pagina Brani ogni brano con scheda mostra i box delle sezioni, larghi uguali e tutti
-    dentro la colonna Titolo, senza coprire l'album."""
+    """Nella pagina Brani ogni brano con scheda mostra i box delle sezioni: larghi quanto il nome,
+    che si legge intero, grandi abbastanza da colpirli, tutti dentro la colonna Titolo (vanno a
+    capo, anche con 10 o più sezioni) e mai sopra l'album."""
     pagina.get_by_role("button", name="Brani", exact=True).click()
     pagina.locator(".elenco-brani .riga:not(.testa)").first.wait_for(timeout=ATTESA_S * 1000)
     pagina.screenshot(path=cartella / "anteprima.png")
@@ -136,7 +137,12 @@ def prova_anteprima(pagina: Page, cartella: Path, brani: list[dict]) -> Esito:
             return {
                 titolo: r.querySelector('.titolo-testo .titolo')?.firstChild?.textContent ?? '',
                 nomi: box.map(b => b.title),
-                larghezze: box.map(b => b.getBoundingClientRect().width),
+                minima: Math.min(...box.map(b => b.getBoundingClientRect().width)),
+                bassa: Math.min(...box.map(b => b.getBoundingClientRect().height)),
+                // oltre il tetto (9rem) un nome finisce in puntini: voluto, contano i nomi normali
+                tagliati: box
+                    .filter(b => b.title.length <= 14 && b.scrollWidth > b.clientWidth)
+                    .map(b => b.title),
                 destra: Math.max(0, ...box.map(b => b.getBoundingClientRect().right)),
                 limite: album.width > 0 ? Math.min(cella.right, album.left) : cella.right,
             }
@@ -156,8 +162,13 @@ def prova_anteprima(pagina: Page, cartella: Path, brani: list[dict]) -> Esito:
         elif riga is None:
             trovate = [r["nomi"] for r in omonime]
             errori.append(f"{b['titolo']}: {trovate} invece di {b['sezioni']}")
-        elif riga["larghezze"] and max(riga["larghezze"]) - min(riga["larghezze"]) > 1:
-            errori.append(f"{b['titolo']}: larghezze diverse {riga['larghezze']}")
+        elif riga["tagliati"]:
+            errori.append(f"{b['titolo']}: nomi tagliati {riga['tagliati']}")
+        elif riga["nomi"] and (riga["minima"] < 40 or riga["bassa"] < 24):
+            errori.append(
+                f"{b['titolo']}: box troppo piccoli per un clic al volo "
+                f"({riga['minima']:.0f}×{riga['bassa']:.0f} px)"
+            )
         elif riga["destra"] > riga["limite"] + 0.5:
             errori.append(
                 f"{b['titolo']}: box fino a {riga['destra']:.0f} px, oltre la colonna Titolo "
@@ -1408,41 +1419,147 @@ def _aspetta_soundboard(pagina: Page, condizione: Callable[[dict], bool], second
     return stato
 
 
+def _scheda_soundboard(contenitore: Page | Locator, nome: str) -> Locator:
+    """La card di una soundboard nell'elenco, dal nome esatto (il «⋯» lo ripete nell'etichetta)."""
+    return contenitore.locator(f".card-sb:has(.nome:text-is({json.dumps(nome)}))").first
+
+
+def _apri_soundboard(pagina: Page, nome: str | None = None) -> None:
+    """Dalla voce Soundboard apre una soundboard dall'elenco a schede: quella chiamata `nome`, o la
+    prima dell'elenco."""
+    pagina.locator(".sidebar").get_by_role("button", name="Soundboard", exact=True).click(
+        timeout=ATTESA_S * 1000
+    )
+    elenco = pagina.locator(".vista")
+    scheda = _scheda_soundboard(elenco, nome) if nome else elenco.locator(".card-sb").first
+    scheda.locator(".apri").click(timeout=ATTESA_S * 1000)
+
+
+def _card_fuori_dalla_finestra(pagina: Page) -> list[int]:
+    """Il bordo destro delle card che escono dalla finestra (vuoto = tutte dentro)."""
+    return pagina.evaluate(
+        "[...document.querySelectorAll('.elenco-sb .card-sb')]"
+        ".map((e) => Math.round(e.getBoundingClientRect().right)).filter((r) => r > innerWidth)"
+    )
+
+
+def _prova_azioni_card(pagina: Page, base: str, tavola: dict) -> str | None:
+    """Il menu della card, su una copia di prova: duplica, rinomina sul posto con l'avviso del nome
+    doppio, elimina e annulla. La soundboard vera non si tocca. Restituisce il problema, o None."""
+    nome = tavola["nome"]
+    elenco = pagina.locator(".vista")
+    copia, ritoccata = f"{nome} copia", f"{nome} prova"
+
+    def da_server(nome_cercato: str) -> dict | None:
+        return next((t for t in leggi(f"{base}/api/soundboard") if t["nome"] == nome_cercato), None)  # type: ignore[union-attr]
+
+    def voce(nome_voce: str, su: str) -> None:
+        _scheda_soundboard(elenco, su).click(button="right", timeout=ATTESA_S * 1000)
+        pagina.get_by_role("menuitem", name=nome_voce, exact=True).click(timeout=ATTESA_S * 1000)
+
+    _scheda_soundboard(elenco, nome).click(button="right", timeout=ATTESA_S * 1000)
+    voci = pagina.get_by_role("menuitem").all_inner_texts()
+    if voci != ["Apri", "Rinomina", "Duplica", "Elimina"]:
+        return f"il menu della card ha le voci {voci}"
+    pagina.get_by_role("menuitem", name="Duplica", exact=True).click()
+    try:
+        _scheda_soundboard(elenco, copia).wait_for(timeout=ATTESA_S * 1000)
+        sul_server = da_server(copia)
+        if not sul_server or sul_server["suoni"] != tavola["suoni"]:
+            return f"la copia sul server non ha gli stessi suoni: {sul_server}"
+        # rinomina sul posto: un nome già usato avvisa ma non blocca, Esc lascia tutto com'era
+        voce("Rinomina", copia)
+        campo = elenco.locator("input.nome-in-modifica")
+        campo.fill(nome)
+        avviso = pagina.locator(".card-sb .nome-doppio")
+        avviso.wait_for(timeout=ATTESA_S * 1000)
+        if f"«{nome} 2»" not in avviso.inner_text():
+            return f"l'avviso del nome doppio non propone «{nome} 2»: {avviso.inner_text()}"
+        campo.press("Escape")
+        if da_server(copia) is None:
+            return "Esc ha cambiato il nome"
+        voce("Rinomina", copia)
+        elenco.locator("input.nome-in-modifica").fill(ritoccata)
+        elenco.locator("input.nome-in-modifica").press("Enter")
+        _scheda_soundboard(elenco, ritoccata).wait_for(timeout=ATTESA_S * 1000)
+        if da_server(ritoccata) is None:
+            return "il nuovo nome non è arrivato al server"
+        # elimina con l'avviso e annulla: la soundboard torna con gli stessi suoni
+        voce("Elimina", ritoccata)
+        pagina.locator(".avviso-annulla").wait_for(timeout=ATTESA_S * 1000)
+        if da_server(ritoccata) is not None:
+            return "eliminata ma ancora sul server"
+        pagina.locator(".avviso-annulla").get_by_role("button", name="Annulla").click()
+        _scheda_soundboard(elenco, ritoccata).wait_for(timeout=ATTESA_S * 1000)
+        rimessa = da_server(ritoccata)
+        if not rimessa or rimessa["suoni"] != tavola["suoni"]:
+            return f"l'Annulla non ha rimesso la soundboard coi suoi suoni: {rimessa}"
+        return None
+    finally:
+        # la copia di prova sparisce comunque, con il nome che ha in quel momento
+        for presente in (copia, ritoccata):
+            if da_server(presente):
+                with contextlib.suppress(PlaywrightTimeout):
+                    voce("Elimina", presente)
+        pagina.wait_for_timeout(500)
+
+
 def prova_soundboard_tutte(pagina: Page, cartella: Path, base: str) -> Esito:
-    """Tutte le soundboard a schede dalla voce Soundboard: ognuna c'è, aperta la voce resta
-    evidenziata, un'ambientazione nuova crea la sua sezione; poi l'ambientazione torna com'era."""
+    """Tutte le soundboard a schede dalla voce Soundboard: ognuna c'è con la sua miniatura, nessuna
+    esce dalla finestra (anche stretta), aperta la voce resta evidenziata, un'ambientazione nuova
+    crea la sua sezione (poi torna com'era), il menu della card duplica, rinomina ed elimina."""
     tavole = leggi(f"{base}/api/soundboard")
     if not tavole:
         return ("tutte le soundboard", True, "nessuna soundboard da mostrare")
     tavola = tavole[0]  # type: ignore[index]
     nome, prima = tavola["nome"], tavola["ambientazione"]
-    griglia = pagina.locator(".vista .griglia")
+    griglia = pagina.locator(".vista")
     voce = pagina.locator(".sidebar").get_by_role("button", name="Soundboard", exact=True)
     campo = pagina.get_by_label("Ambientazione")
 
     def ambientazione(valore: str) -> None:
         pagina.get_by_role("button", name="Modifica", exact=True).click()
         campo.fill(valore)
-        pagina.get_by_role("button", name="Fine", exact=True).click()
+        campo.press("Enter")  # il campo salva quando si esce
+        pagina.get_by_role("button", name="Suona", exact=True).click()
 
     try:
         pagina.locator(".sidebar").get_by_role("button", name="Soundboard", exact=True).click(
             timeout=ATTESA_S * 1000
         )
         for t in tavole:  # type: ignore[union-attr]
-            griglia.get_by_role("button", name=t["nome"]).first.wait_for(timeout=ATTESA_S * 1000)
-        griglia.get_by_role("button", name=nome).first.click()
+            _scheda_soundboard(griglia, t["nome"]).wait_for(timeout=ATTESA_S * 1000)
+        if pagina.locator(".card-sb .miniatura-sb").count() != len(tavole):  # type: ignore[arg-type]
+            return ("tutte le soundboard", False, "non ogni card ha la sua miniatura")
+        finestra = pagina.viewport_size
+        altezza = finestra["height"] if finestra else 800
+        for larghezza in (900, 1280):
+            pagina.set_viewport_size({"width": larghezza, "height": altezza})
+            fuori = _card_fuori_dalla_finestra(pagina)
+            if fuori:
+                pagina.screenshot(path=cartella / "soundboard-tutte.png")
+                return (
+                    "tutte le soundboard",
+                    False,
+                    f"con la finestra a {larghezza} px escono dal bordo: {fuori}",
+                )
+        if finestra:
+            pagina.set_viewport_size(finestra)
+        problema = _prova_azioni_card(pagina, base, tavola)  # type: ignore[arg-type]
+        pagina.screenshot(path=cartella / "soundboard-tutte.png")
+        if problema:
+            return ("tutte le soundboard", False, problema)
+        _scheda_soundboard(griglia, nome).locator(".apri").click()
         pagina.get_by_role("heading", name=nome, level=1).wait_for(timeout=ATTESA_S * 1000)
         if voce.get_attribute("aria-current") != "page":
             pagina.screenshot(path=cartella / "soundboard-tutte.png")
             return ("tutte le soundboard", False, f"voce Soundboard non evidenziata dentro {nome}")
         ambientazione("Prova app")
         pagina.get_by_role("button", name="Prova app").click(timeout=ATTESA_S * 1000)
-        pagina.get_by_role("region", name="Prova app").get_by_role("button", name=nome).wait_for(
-            timeout=ATTESA_S * 1000
-        )
-        pagina.screenshot(path=cartella / "soundboard-tutte.png")
-        pagina.get_by_role("region", name="Prova app").get_by_role("button", name=nome).click()
+        regione = pagina.get_by_role("region", name="Prova app")
+        _scheda_soundboard(regione, nome).wait_for(timeout=ATTESA_S * 1000)
+        pagina.screenshot(path=cartella / "soundboard-tutte-ambientazione.png")
+        _scheda_soundboard(regione, nome).locator(".apri").click()
         ambientazione(prima or "")
         rimessa = next(t for t in leggi(f"{base}/api/soundboard") if t["id"] == tavola["id"])  # type: ignore[union-attr,index]
         if rimessa["ambientazione"] != prima:  # type: ignore[index]
@@ -1454,20 +1571,20 @@ def prova_soundboard_tutte(pagina: Page, cartella: Path, base: str) -> Esito:
     return (
         "tutte le soundboard",
         True,
-        f"{len(tavole)} a schede; in {nome} la voce resta accesa; sezione per ambientazione",  # type: ignore[arg-type]
+        f"{len(tavole)} a schede con miniatura, dentro la finestra; "  # type: ignore[arg-type]
+        "menu: duplica, rinomina, elimina e annulla; "
+        f"in {nome} la voce resta accesa; sezione per ambientazione",
     )
 
 
 def prova_cerca_suoni(pagina: Page, cartella: Path, base: str) -> Esito:
-    """Il pannello Cerca suoni si apre dalla soundboard: senza chiavi rimanda alle Impostazioni,
-    con le chiavi mostra il campo di ricerca. Non cerca davvero: la prova non usa la rete."""
+    """Il pannello Cerca suoni si apre dalla soundboard a tutta finestra: senza chiavi rimanda alle
+    Impostazioni, con le chiavi mostra il campo di ricerca; Esc lo chiude. Non cerca davvero: la
+    prova non usa la rete."""
     stato = leggi(f"{base}/api/freesound")
     pannello = pagina.get_by_role("complementary", name="Cerca suoni su Freesound")
     try:
-        pagina.locator(".sidebar").get_by_role("button", name="Soundboard", exact=True).click(
-            timeout=ATTESA_S * 1000
-        )
-        pagina.locator(".vista .griglia").get_by_role("button").first.click()
+        _apri_soundboard(pagina)
         pagina.get_by_role("button", name="Cerca suoni", exact=True).click(timeout=ATTESA_S * 1000)
         if stato["configurato"]:  # type: ignore[index]
             pannello.get_by_role("searchbox", name="Cosa cerchi").wait_for(timeout=ATTESA_S * 1000)
@@ -1478,17 +1595,71 @@ def prova_cerca_suoni(pagina: Page, cartella: Path, base: str) -> Esito:
             )
             atteso = "senza chiavi rimanda alle Impostazioni"
         pagina.screenshot(path=cartella / "cerca-suoni.png")
-        pannello.get_by_role("button", name="Chiudi la ricerca").click()
+        # a tutta finestra: il pannello copre il contenuto, non la barra laterale né il lettore
+        riquadro = pannello.bounding_box()
+        contenuto = pagina.locator(".contenuto").bounding_box()
+        if riquadro is None or contenuto is None or riquadro["width"] < contenuto["width"] - 2:
+            return ("cerca suoni", False, "il pannello non copre tutto il contenuto")
+        # Esc lo chiude; lo stesso pulsante lo riapre
+        pagina.keyboard.press("Escape")
+        pannello.wait_for(state="detached", timeout=ATTESA_S * 1000)
+        pagina.get_by_role("button", name="Cerca suoni", exact=True).click(timeout=ATTESA_S * 1000)
+        pannello.get_by_role("button", name="Torna alla soundboard").click()
+        pannello.wait_for(state="detached", timeout=ATTESA_S * 1000)
         pagina.get_by_role("button", name="Impostazioni", exact=True).click()
         pagina.get_by_role("heading", name="Freesound").wait_for(timeout=ATTESA_S * 1000)
         pagina.get_by_role("button", name="Album", exact=True).click()
     except PlaywrightTimeout as exc:
         pagina.screenshot(path=cartella / "cerca-suoni.png")
         return ("cerca suoni", False, exc.message.splitlines()[0])
-    return ("cerca suoni", True, f"pannello aperto ({atteso}); Freesound nelle Impostazioni")
+    return (
+        "cerca suoni",
+        True,
+        f"pannello a tutta finestra ({atteso}); Esc lo chiude; Freesound nelle Impostazioni",
+    )
 
 
-SEZIONI_IMPOSTAZIONI = ["Ascolto", "Libreria", "Soundboard", "Temi", "Scorciatoie", "Avanzate"]
+SEZIONI_IMPOSTAZIONI = [
+    "Ascolto",
+    "Libreria",
+    "Soundboard",
+    "Temi",
+    "Scorciatoie",
+    "Avanzate",
+    "Diagnostica del motore",
+]
+
+
+def _controlla_diagnostica(pagina: Page, base: str) -> str | None:
+    """La sezione «Diagnostica del motore» mostra la riga di comando con cui è partito Pd (senza
+    audio nella prova: `-noaudio`) e si può aggiornare e copiare. None se va, altrimenti perché no.
+    Non si legge cosa finisce negli appunti: il permesso dipende dalla finestra dell'app."""
+    sezione = pagina.get_by_role("region", name="Diagnostica del motore")
+    blocco = sezione.locator("pre.diagnostica-testo")
+    blocco.wait_for(timeout=ATTESA_S * 1000)
+    dati = leggi(f"{base}/api/diagnostica", attesa_s=ATTESA_S)
+    riga = dati["riga_di_comando"]  # type: ignore[index]
+    testo = blocco.inner_text()
+    frequenze = sezione.get_by_label("Frequenze dell'audio").inner_text()
+    if f"Chiesta a Pd: {dati['frequenza_hz']} Hz" not in frequenze:  # type: ignore[index]
+        return f"diagnostica: la frequenza chiesta non è nel riepilogo ({frequenze!r})"
+    hz = dati["frequenza_dispositivo_hz"]  # type: ignore[index]
+    if hz is not None and f"{hz} Hz" not in frequenze:
+        return (
+            f"diagnostica: la frequenza dell'uscita ({hz} Hz) non è nel riepilogo ({frequenze!r})"
+        )
+    if hz is None and not dati["frequenza_dispositivo_nota"]:  # type: ignore[index]
+        return "diagnostica: frequenza dell'uscita non letta e senza motivo"
+    if not riga or riga not in testo:
+        return f"diagnostica: la riga di comando {riga!r} non è nel blocco"
+    if "-noaudio" not in riga:
+        return f"diagnostica: la prova gira senza audio, ma Pd è partito con {riga!r}"
+    if not sezione.get_by_role("button", name="Copia").is_enabled():
+        return "diagnostica: Copia non è attivo con i dati letti"
+    sezione.get_by_role("button", name="Aggiorna").click()
+    sezione.get_by_role("button", name="Aggiorna").wait_for(timeout=ATTESA_S * 1000)
+    blocco.wait_for(timeout=ATTESA_S * 1000)
+    return None
 
 
 def prova_impostazioni(pagina: Page, cartella: Path, base: str) -> Esito:
@@ -1503,11 +1674,13 @@ def prova_impostazioni(pagina: Page, cartella: Path, base: str) -> Esito:
             return ("impostazioni", False, f"indice: {voci}")
         indice.get_by_role("link", name="Avanzate").click()
         avanzate = pagina.get_by_role("region", name="Avanzate")
-        # la sezione si vede tutta, sotto la barra in alto (l'ultima non può salire di più)
+        # la sezione si vede tutta, sotto la barra in alto (l'ultima non può salire di più); se è
+        # più alta della finestra (c'è il blocco Audio di Pd) parte appena sotto la barra
         pagina.wait_for_function(
             "el => { const r = el.getBoundingClientRect(); "
             "const barra = document.querySelector('.barra-alta').getBoundingClientRect(); "
-            "return r.top >= barra.bottom && r.bottom <= innerHeight }",
+            "return r.top >= barra.bottom && "
+            "(r.bottom <= innerHeight || r.top <= barra.bottom + 100) }",
             arg=avanzate.element_handle(),
             timeout=ATTESA_S * 1000,
         )
@@ -1517,6 +1690,10 @@ def prova_impostazioni(pagina: Page, cartella: Path, base: str) -> Esito:
             return ("impostazioni", False, f"Riavvia motore largo {larghezza:.0f} px")
         soundboard = pagina.get_by_role("region", name="Soundboard")
         soundboard.get_by_role("heading", name="Freesound").wait_for(timeout=ATTESA_S * 1000)
+        errore = _controlla_diagnostica(pagina, base)
+        if errore:
+            pagina.screenshot(path=cartella / "impostazioni.png")
+            return ("impostazioni", False, errore)
         dettaglio = "registro vuoto"
         if registro:
             apri = pagina.get_by_role("button", name="Mostra il registro")
@@ -1533,7 +1710,11 @@ def prova_impostazioni(pagina: Page, cartella: Path, base: str) -> Esito:
     except PlaywrightTimeout as exc:
         pagina.screenshot(path=cartella / "impostazioni.png")
         return ("impostazioni", False, exc.message.splitlines()[0])
-    return ("impostazioni", True, f"indice a 6 sezioni, Avanzate raggiunta; {dettaglio}")
+    return (
+        "impostazioni",
+        True,
+        f"indice a 7 sezioni, Avanzate raggiunta, diagnostica con la riga di Pd; {dettaglio}",
+    )
 
 
 def prova_predefiniti(pagina: Page, cartella: Path, base: str) -> Esito:
@@ -1577,12 +1758,80 @@ def prova_predefiniti(pagina: Page, cartella: Path, base: str) -> Esito:
     return ("predefiniti", True, f"dissolvenza {atteso} s → {nuovo:g} s sul server, poi rimessa")
 
 
+def prova_audio_pd(pagina: Page, cartella: Path, base: str) -> Esito:
+    """Impostazioni → Avanzate → Audio di Pd: API e frequenze sono quelle del server; un buffer
+    cambiato e applicato arriva a Pd (lo dice la diagnostica) e si salva; poi si rimette com'era."""
+    opzioni = leggi(f"{base}/api/audio/opzioni")
+    prima = leggi(f"{base}/api/predefiniti")
+    nuovo = 120 if prima["buffer_ms"] != 120 else 150  # type: ignore[index]
+    attesa_ms = ATTESA_AVVIO_S * 1000
+    try:
+        pagina.get_by_role("button", name="Impostazioni", exact=True).click(timeout=ATTESA_S * 1000)
+        blocco = pagina.get_by_role("region", name="Avanzate").locator(".audio-pd")
+        blocco.get_by_role("heading", name="Audio di Pd").wait_for(timeout=ATTESA_S * 1000)
+        applica = blocco.get_by_role("button", name="Applica e riavvia il motore")
+        expect(applica).to_be_visible(timeout=ATTESA_S * 1000)
+        # il titolo e «Applica» ci sono subito; l'elenco delle API arriva con la risposta del server
+        # («Leggo le opzioni…» prima): senza questa attesa le option lette sono vuote
+        expect(blocco.get_by_label("API audio")).to_be_visible(timeout=ATTESA_S * 1000)
+        api = [a["nome"] for a in opzioni["api"]]  # type: ignore[index]
+        if blocco.get_by_label("API audio").locator("option").all_inner_texts() != api:
+            return ("audio di Pd", False, f"le API della pagina non sono quelle del server ({api})")
+        frequenze = [f"{hz} Hz" for hz in opzioni["frequenze_hz"]]  # type: ignore[index]
+        if blocco.get_by_label("Frequenza").locator("option").all_inner_texts() != frequenze:
+            return ("audio di Pd", False, f"le frequenze della pagina non sono {frequenze}")
+        if applica.is_enabled():
+            return ("audio di Pd", False, "Applica è attivo senza nessuna modifica")
+        blocco.get_by_label("Buffer", exact=True).select_option("manuale")
+        campo = blocco.get_by_role("spinbutton", name="Buffer in millisecondi")
+        campo.fill(str(nuovo))
+        campo.press("Enter")
+        expect(applica).to_be_enabled(timeout=ATTESA_S * 1000)
+        applica.click()
+        # il motore riparte con il buffer nuovo: la diagnostica, riletta da sola, mostra la sua riga
+        diagnostica = pagina.get_by_role("region", name="Diagnostica del motore")
+        expect(diagnostica.locator("pre.diagnostica-testo")).to_contain_text(
+            f"-audiobuf {nuovo}", timeout=attesa_ms
+        )
+        expect(applica).to_be_visible(timeout=attesa_ms)
+        salvato = leggi(f"{base}/api/predefiniti")["buffer_ms"]  # type: ignore[index]
+        if salvato != nuovo:
+            return ("audio di Pd", False, f"buffer sul server {salvato}, atteso {nuovo}")
+        if leggi(f"{base}/api/diagnostica")["buffer_ms"] != nuovo:  # type: ignore[index]
+            return ("audio di Pd", False, f"Pd non è ripartito con un buffer di {nuovo} ms")
+        if applica.is_enabled():
+            return ("audio di Pd", False, "Applica è ancora attivo dopo aver applicato")
+        pagina.screenshot(path=cartella / "audio-pd.png")
+        pagina.get_by_role("button", name="Album", exact=True).click()
+    except PlaywrightTimeout as exc:
+        pagina.screenshot(path=cartella / "audio-pd.png")
+        return ("audio di Pd", False, exc.message.splitlines()[0])
+    except AssertionError as exc:
+        pagina.screenshot(path=cartella / "audio-pd.png")
+        return ("audio di Pd", False, str(exc).splitlines()[0])
+    finally:
+        # ogni valore com'era: se il buffer è cambiato il motore riparte un'altra volta
+        richiesta = urllib.request.Request(
+            f"{base}/api/predefiniti",
+            data=json.dumps(prima).encode(),
+            headers={"Content-Type": "application/json"},
+            method="PUT",
+        )
+        urllib.request.urlopen(richiesta, timeout=ATTESA_AVVIO_S).close()
+    return (
+        "audio di Pd",
+        True,
+        f"API e frequenze dal server; buffer {nuovo} ms applicato, visto in diagnostica, rimesso",
+    )
+
+
 ID_PROVA_FREESOUND = 900001
 
 
 def prova_scaricamento_freesound(pagina: Page, cartella: Path) -> Esito:
-    """Peso nei risultati e avanzamento in MB durante lo scaricamento. Freesound è simulato nel
-    browser: niente rete, e lo scaricamento finisce con un errore, così nessun suono si aggiunge."""
+    """Peso del file nella scheda del suono e avanzamento in MB durante lo scaricamento. Freesound
+    è simulato nel browser: niente rete, e lo scaricamento finisce con un errore, così nessun
+    suono si aggiunge."""
     sospese: list[Route] = []
 
     def rispondi(dati: object) -> Callable[[Route], None]:
@@ -1601,6 +1850,17 @@ def prova_scaricamento_freesound(pagina: Page, cartella: Path) -> Esito:
         "pagina": "https://freesound.org/",
         "forma_onda": None,
         "peso_b": 2_400_000,
+        "licenza": "CC0",
+        "tipo_file": "wav",
+        "descrizione": None,
+        "voto_medio": None,
+        "num_voti": None,
+        "download": None,
+        "creato": None,
+        "frequenza_hz": None,
+        "canali": None,
+        "forma_onda_l": None,
+        "spettrogramma_l": None,
     }
     finti = {
         r"/api/freesound$": rispondi({"configurato": True, "collegato": True}),
@@ -1617,24 +1877,23 @@ def prova_scaricamento_freesound(pagina: Page, cartella: Path) -> Esito:
         pagina.route(re.compile(percorso), gestore)
     pannello = pagina.get_by_role("complementary", name="Cerca suoni su Freesound")
     try:
-        pagina.locator(".sidebar").get_by_role("button", name="Soundboard", exact=True).click(
-            timeout=ATTESA_S * 1000
-        )
-        pagina.locator(".vista .griglia").get_by_role("button").first.click()
+        _apri_soundboard(pagina)
         pagina.get_by_role("button", name="Cerca suoni", exact=True).click(timeout=ATTESA_S * 1000)
-        pannello.get_by_role("searchbox", name="Cosa cerchi").fill("pioggia")
-        pannello.get_by_role("button", name="Cerca", exact=True).click()
-        pannello.get_by_text("41 di prova · 2,4 MB", exact=False).wait_for(timeout=ATTESA_S * 1000)
-        pannello.get_by_role("button", name="Scegli").click()
-        pannello.get_by_role("button", name="Aggiungi 1 suono alla soundboard").click()
+        campo = pannello.get_by_role("searchbox", name="Cosa cerchi")
+        campo.fill("pioggia")
+        campo.press("Enter")
+        pannello.get_by_role("option", name="Prova pioggia.wav").wait_for(timeout=ATTESA_S * 1000)
+        # la scheda del primo risultato è già aperta: il peso sta nella riga del file
+        pannello.get_by_text("WAV, 2,4 MB").wait_for(timeout=ATTESA_S * 1000)
+        pannello.get_by_role("button", name=re.compile(r"^Aggiungi in «")).click()
         pannello.get_by_text("1,2 MB di 2,4 MB").wait_for(timeout=ATTESA_S * 1000)
-        pannello.get_by_role("button", name="Scarico 1 di 1…").wait_for(timeout=ATTESA_S * 1000)
+        pannello.get_by_role("button", name="Scarico…").first.wait_for(timeout=ATTESA_S * 1000)
         pagina.screenshot(path=cartella / "scaricamento-freesound.png")
         sospese[0].fulfill(status=400, json={"detail": "prova: scaricamento interrotto"})
         pannello.get_by_text("Non scaricato: prova: scaricamento interrotto").wait_for(
             timeout=ATTESA_S * 1000
         )
-        pannello.get_by_role("button", name="Chiudi la ricerca").click()
+        pannello.get_by_role("button", name="Torna alla soundboard").click()
         pagina.get_by_role("button", name="Album", exact=True).click()
     except PlaywrightTimeout as exc:
         pagina.screenshot(path=cartella / "scaricamento-freesound.png")
@@ -1642,7 +1901,11 @@ def prova_scaricamento_freesound(pagina: Page, cartella: Path) -> Esito:
     finally:
         for percorso, gestore in finti.items():
             pagina.unroute(re.compile(percorso), gestore)
-    return ("scaricamento freesound", True, "peso nei risultati, 1,2 MB di 2,4 MB, Scarico 1 di 1")
+    return (
+        "scaricamento freesound",
+        True,
+        "peso nella scheda, 1,2 MB di 2,4 MB, errore sotto «Aggiungi»",
+    )
 
 
 NOME_PROVA_SOUNDBOARD = "Prova nuova soundboard"
@@ -1668,7 +1931,9 @@ def prova_nuova_soundboard(pagina: Page, cartella: Path, base: str) -> Esito:
             pannello.get_by_role("radiogroup", name="Tipo di suono").wait_for(
                 timeout=ATTESA_S * 1000
             )
-        pagina.get_by_role("button", name="Fine").wait_for(timeout=ATTESA_S * 1000)
+        pagina.locator('.momento button[data-momento="modifica"][aria-pressed="true"]').wait_for(
+            timeout=ATTESA_S * 1000
+        )
         pagina.screenshot(path=cartella / "nuova-soundboard.png")
     except PlaywrightTimeout as exc:
         pagina.screenshot(path=cartella / "nuova-soundboard.png")
@@ -1697,12 +1962,7 @@ def prova_soundboard(pagina: Page, cartella: Path) -> Esito:
     colpo che abbassa la musica; la striscia resta da ogni pagina; Esc sfuma."""
     striscia = pagina.locator(".striscia-soundboard")
     try:
-        pagina.locator(".sidebar").get_by_role("button", name="Soundboard", exact=True).click(
-            timeout=ATTESA_S * 1000
-        )
-        pagina.locator(".vista .griglia").get_by_role("button", name="Taverna del Drago").click(
-            timeout=ATTESA_S * 1000
-        )
+        _apri_soundboard(pagina, "Taverna del Drago")
         # 21 file convertiti e caricati a pezzi nel motore: la prima volta ci vuole qualche secondo
         stato = _aspetta_soundboard(
             pagina, lambda s: s["file"] and set(s["file"].values()) <= {"pronto", "errore"}, 60
@@ -2300,6 +2560,125 @@ def prova_temi(pagina: Page, cartella: Path, base: str) -> Esito:
     )
 
 
+NOME_PROVA_MODIFICA = "Prova modifica soundboard"
+
+
+def prova_pagina_soundboard(pagina: Page, cartella: Path, base: str) -> Esito:
+    """F1 della pagina soundboard, su una soundboard di prova (creata ed eliminata dalla prova):
+    l'interruttore Suona/Modifica è sempre lì; in Suona il tasto di un riquadro suona, in Modifica
+    no; Mod+D duplica, Canc elimina con un avviso e Annulla riporta il suono, Mod+Z disfa la
+    copia."""
+    nome = "pagina soundboard"
+    id_ = None
+    premuti: list[str] = []
+
+    def ascolta(richiesta: object) -> None:
+        if "/premi/" in richiesta.url:  # type: ignore[attr-defined]
+            premuti.append(richiesta.url)  # type: ignore[attr-defined]
+
+    def suoni() -> int:
+        return len(_json(base, f"/api/soundboard/{id_}")["suoni"])  # type: ignore[index]
+
+    def aspetta_suoni(quanti: int) -> bool:
+        for _ in range(20):  # il salvataggio sul server segue il gesto di un attimo
+            if suoni() == quanti:
+                return True
+            time.sleep(0.2)
+        return False
+
+    try:
+        tavola = _json(
+            base, "/api/soundboard", "POST", {"nome": NOME_PROVA_MODIFICA, "ambientazione": "Prova"}
+        )
+        id_ = tavola["id"]  # type: ignore[index]
+        tavola["suoni"] = [  # type: ignore[index]
+            {
+                "id": f"s{i}",
+                "nome": titolo,
+                "tipo": "colpo",
+                "gruppo": "Suoni",
+                "varianti": [],
+                "volume": 0.8,
+                "dissolvenza_ms": 0,
+                "intervallo_s": None,
+                "icona": None,
+                "colore": None,
+                "immagine": None,
+                "tasto": str(i),
+            }
+            for i, titolo in enumerate(["Vento", "Pioggia", "Tuono"], start=1)
+        ]
+        _json(base, f"/api/soundboard/{id_}", "PUT", tavola)
+        pagina.reload()  # l'interfaccia rilegge le soundboard solo all'avvio
+        pagina.wait_for_load_state("networkidle")
+        _apri_soundboard(pagina, NOME_PROVA_MODIFICA)
+        pagina.on("request", ascolta)
+        momento = pagina.get_by_role("group", name="Momento")
+        suona = momento.get_by_role("button", name="Suona", exact=True)
+        modifica = momento.get_by_role("button", name="Modifica", exact=True)
+        expect(suona).to_have_attribute("aria-pressed", "true")
+        # in Suona il tasto 2 lancia la pioggia
+        pagina.keyboard.press("2")
+        for _ in range(15):
+            if premuti:
+                break
+            time.sleep(0.2)
+        if not premuti:
+            return _fallita(pagina, cartella, base, nome, "in Suona il tasto 2 non lancia il suono")
+        premuti.clear()
+        # Mod+E: in Modifica i tasti dei riquadri sono spenti e compare la barra con Annulla
+        pagina.keyboard.press("Control+e")
+        expect(modifica).to_have_attribute("aria-pressed", "true")
+        expect(pagina.get_by_role("button", name="Annulla", exact=True)).to_be_disabled()
+        pagina.keyboard.press("2")
+        time.sleep(0.6)
+        if premuti:
+            return _fallita(
+                pagina, cartella, base, nome, f"in Modifica il tasto 2 suona: {premuti}"
+            )
+        # un clic seleziona e apre l'Ispettore; Mod+D duplica
+        pagina.locator(".riquadro", has_text="Vento").get_by_role("button").first.click()
+        expect(pagina.get_by_role("complementary", name="Impostazioni di Vento")).to_be_visible()
+        pagina.keyboard.press("Control+d")
+        if not aspetta_suoni(4):
+            return _fallita(pagina, cartella, base, nome, f"Mod+D non duplica: {suoni()} suoni")
+        expect(
+            pagina.get_by_role("complementary", name="Impostazioni di Vento copia")
+        ).to_be_visible()
+        # Canc elimina la copia senza chiedere: avviso con Annulla, e Annulla la riporta
+        pagina.keyboard.press("Delete")
+        avviso = pagina.get_by_role("status").filter(has_text="Eliminato «Vento copia»")
+        expect(avviso).to_be_visible()
+        if not aspetta_suoni(3):
+            return _fallita(pagina, cartella, base, nome, "Canc non elimina il suono")
+        pagina.screenshot(path=cartella / "pagina-soundboard.png")
+        avviso.get_by_role("button", name="Annulla").click()
+        if not aspetta_suoni(4):
+            return _fallita(
+                pagina, cartella, base, nome, "Annulla dell'avviso non riporta il suono"
+            )
+        # Mod+Z disfa la duplicazione
+        pagina.keyboard.press("Control+z")
+        if not aspetta_suoni(3):
+            return _fallita(pagina, cartella, base, nome, "Mod+Z non disfa la copia")
+        pagina.keyboard.press("Control+e")
+        expect(suona).to_have_attribute("aria-pressed", "true")
+    except (PlaywrightTimeout, AssertionError) as exc:
+        return _fallita(pagina, cartella, base, nome, _messaggio(exc))
+    finally:
+        pagina.remove_listener("request", ascolta)
+        if id_:
+            _json(base, f"/api/soundboard/{id_}", "DELETE")
+        pagina.reload()
+        pagina.wait_for_load_state("networkidle")
+    return (
+        nome,
+        True,
+        "interruttore Suona/Modifica, tasti spenti in Modifica, Mod+D duplica, Canc elimina con "
+        "Annulla, Mod+Z disfa",
+    )
+
+
 NOME_PROVA_ICONE = "Prova icone suoni"
 
 
@@ -2334,16 +2713,12 @@ def prova_icone_soundboard(pagina: Page, cartella: Path, base: str) -> Esito:
         _json(base, f"/api/soundboard/{id_}", "PUT", tavola)
         pagina.reload()  # l'interfaccia rilegge le soundboard solo all'avvio
         pagina.wait_for_load_state("networkidle")
-        pagina.locator(".sidebar").get_by_role("button", name="Soundboard", exact=True).click(
-            timeout=ATTESA_S * 1000
-        )
-        pagina.locator(".vista .griglia").get_by_role("button", name=NOME_PROVA_ICONE).first.click(
-            timeout=ATTESA_S * 1000
-        )
+        _apri_soundboard(pagina, NOME_PROVA_ICONE)
         pagina.get_by_role("button", name="Modifica", exact=True).click()
         riquadro.get_by_role("button").first.click()
         pannello = pagina.get_by_role("complementary", name="Impostazioni di Lupi nel bosco")
         expect(gettone).to_have_count(0)
+        pannello.locator("details.aspetto summary").click()  # l'aspetto è chiuso finché non serve
         cerca = pannello.get_by_label("Cerca un'icona")
         cerca.fill("xyzqw")
         expect(pannello.get_by_text("Nessuna icona per")).to_be_visible()
@@ -2417,7 +2792,7 @@ def main(cartella: Path) -> int:
     for chiave in [k for k in os.environ if k.startswith("LETTORE_")]:
         del os.environ[chiave]
     cartella.mkdir(parents=True, exist_ok=True)
-    chiudi_app()
+    richiedi_app_chiusa()
     # senza audio: Pd parte con -noaudio, nessun suono dalle casse
     subprocess.run(
         ["open", "-n", "-a", str(INSTALLATA), "--env", "LETTORE_MOTORE_SENZA_AUDIO=1"], check=True
@@ -2494,10 +2869,12 @@ def main(cartella: Path) -> int:
             esiti.append(prova_soundboard_tutte(pagina, cartella, base))
             esiti.append(prova_impostazioni(pagina, cartella, base))
             esiti.append(prova_predefiniti(pagina, cartella, base))
+            esiti.append(prova_audio_pd(pagina, cartella, base))
             esiti.append(prova_temi(pagina, cartella, base))
             esiti.append(prova_cerca_suoni(pagina, cartella, base))
             esiti.append(prova_scaricamento_freesound(pagina, cartella))
             esiti.append(prova_icone_soundboard(pagina, cartella, base))
+            esiti.append(prova_pagina_soundboard(pagina, cartella, base))
             esiti.append(prova_nuova_soundboard(pagina, cartella, base))
             browser.close()
     finally:
@@ -2525,6 +2902,7 @@ def sviluppo(base: str, nomi: list[str], cartella: Path) -> int:
         "cerca-suoni": lambda pg: prova_cerca_suoni(pg, cartella, base),
         "impostazioni": lambda pg: prova_impostazioni(pg, cartella, base),
         "predefiniti": lambda pg: prova_predefiniti(pg, cartella, base),
+        "audio-pd": lambda pg: prova_audio_pd(pg, cartella, base),
         "scaricamento-freesound": lambda pg: prova_scaricamento_freesound(pg, cartella),
         "scheda-corrente": lambda pg: prova_scheda_corrente(pg, cartella, con_scheda[0]),
         "vai": lambda pg: prova_vai_da_brano(pg, cartella, base, con_scheda[0]),
@@ -2555,6 +2933,7 @@ def sviluppo(base: str, nomi: list[str], cartella: Path) -> int:
         "play-editor": lambda pg: prova_play_editor(pg, cartella, base, con_scheda),
         "temi": lambda pg: prova_temi(pg, cartella, base),
         "icone-soundboard": lambda pg: prova_icone_soundboard(pg, cartella, base),
+        "pagina-soundboard": lambda pg: prova_pagina_soundboard(pg, cartella, base),
         "swipe": lambda pg: prova_swipe(
             pg,
             cartella,

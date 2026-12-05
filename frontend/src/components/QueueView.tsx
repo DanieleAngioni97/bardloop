@@ -1,8 +1,8 @@
-import type { StatoLettore } from '../api'
+import type { StatoLento } from '../lib/player-store'
 import { useComandi } from '../comandi'
 import { formatMinutiSecondi } from '../lib/tempo'
 
-export function QueueView({ stato }: { stato: StatoLettore }) {
+export function QueueView({ stato }: { stato: StatoLento }) {
   const { azione } = useComandi()
   const ids = stato.coda.map((v) => v.id)
   return (

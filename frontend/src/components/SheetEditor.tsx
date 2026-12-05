@@ -1,7 +1,11 @@
 import { Fragment, useCallback, useEffect, useMemo, useImperativeHandle, useRef, useState, type Ref } from 'react'
-import { api, type Sospetto, type StatoLettore } from '../api'
+import { api, type Sospetto } from '../api'
+import type { StatoLento } from '../lib/player-store'
+import { useDallaPosizione, usePlayerStore } from '../usePlayer'
 import { fraseAiuto, zonaAiuto, type ZonaAiuto } from '../lib/aiuto'
-import { sistemaDa } from '../lib/scorciatoie'
+import { etichettaTasto, sistemaCorrente, tastiDi, titoloConTasto } from '../lib/scorciatoie'
+import type { Punto } from '../lib/menu'
+import { applicaVoceMenuOnda, puntoDelMenu, vociMenuOnda, type ContestoMenuOnda, type IdVoceMenuOnda } from '../lib/menu-onda'
 import { annulla, corrente, fai, inizia, ripeti, vaiA as tornaA, type Cronologia } from '../lib/cronologia'
 import { tastoSceglieMarcatore } from '../lib/gesti-battuta'
 import { comandoEditor, staScrivendo } from '../lib/shortcuts'
@@ -43,6 +47,8 @@ import {
   suonaDaPunto,
   TRATTO_MINIMO_S,
   trattoTra,
+  trattoAgganciato,
+  trattoDelMarcatore,
   type Scheda,
 } from '../lib/editor'
 import {
@@ -57,12 +63,13 @@ import {
   marcatoreDi,
   raddoppia,
   spostaBattuta,
+  stiraFinoA,
   spostaDiBattiti,
   spostaGriglia,
   unoQui,
   type Griglia,
 } from '../lib/tempo'
-import { zoomPossibili } from '../lib/vista'
+import { LIVELLI_ZOOM, livelloDopoPassi, pixelAlSecondoVista, servonoPicchiFini, zoomPossibili } from '../lib/vista'
 import {
   IconaAggancio,
   IconaAllontana,
@@ -74,6 +81,7 @@ import {
   IconaBattutaIndietro,
   IconaMovimentoAvanti,
   IconaMovimentoIndietro,
+  IconaGuida,
   IconaRegistro,
   IconaAvvicina,
   IconaChiudi,
@@ -87,10 +95,14 @@ import {
   IconaSalto,
 } from './Icone'
 import { CampoNumero } from './CampoNumero'
+import { MenuAzioni, type Apertura } from './MenuAzioni'
 import { Metronomo } from './Metronomo'
 import { clicSeEditorNonAttivo, clicUscendoDallEditor } from '../lib/clic-editor'
 import { rinominaStandard } from '../lib/nomi-sezioni'
 import { Onda } from './Onda'
+import { PannelloRampa } from './PannelloRampa'
+import { PannelloTap } from './PannelloTap'
+import { GuidaTempo } from './GuidaTempo'
 import { RigaAiuto } from './RigaAiuto'
 import { Waveform } from './Waveform'
 
@@ -100,7 +112,7 @@ const ANALISI_TRATTO = 'Analizzo il tratto (qualche secondo)'
 
 type Props = {
   branoId: string
-  stato: StatoLettore
+  stato: StatoLento
   azione: (nome: string, corpo?: unknown) => void
   avviso: (testo: string) => void
   onSporco: (sporco: boolean) => void
@@ -118,7 +130,6 @@ type Props = {
 export type TastiEditor = (e: KeyboardEvent) => boolean
 export type SalvaScheda = () => Promise<boolean>
 
-const ZOOM = [2, 5, 10, 20, 40, 80]
 // come MIN_TAIL_S nel backend: una coda più corta non diventa la sezione END
 const CODA_MINIMA_S = 0.1
 
@@ -144,12 +155,21 @@ export function SheetEditor({
   // un gesto = un clic, un trascinamento o un campo dal focus all'uscita: le sue modifiche
   // diventano una voce sola della cronologia
   const gestoN = useRef(0)
+  // il tocco del tap tempo: lo mette il pannello del marcatore, e il tasto T lo chiama
+  const tappa = useRef<(() => void) | null>(null)
   const gesto = (tipo: string) => `${tipo}-${gestoN.current}`
   const modifica = useCallback((cambia: (b: Scheda) => Scheda, etichetta: string, gesto: string | null = null) => {
     setCronologia((c) => (c ? fai(c, cambia(corrente(c)), etichetta, gesto) : c))
   }, [])
   const [onda, setOnda] = useState<{ punti_al_secondo: number; picchi: number[] } | null>(null)
   const [zoom, setZoom] = useState(2)
+  // il livello più recente, anche prima del render: più passi di rotella ravvicinati si sommano invece di ripartire dallo stesso
+  const zoomCorrente = useRef(zoom)
+  useEffect(() => {
+    zoomCorrente.current = zoom
+  }, [zoom])
+  // i picchi fitti (1000 al secondo) si chiedono la prima volta che lo zoom li richiede
+  const [ondaFine, setOndaFine] = useState<{ branoId: string; onda: { punti_al_secondo: number; picchi: number[] } } | null>(null)
   const [vaiA, setVaiA] = useState<{ t: number; n: number } | null>(null)
   const [agganciaAttivo, setAgganciaAttivo] = useState(true)
   const [grigliaProposta, setGrigliaProposta] = useState(false)
@@ -167,9 +187,13 @@ export function SheetEditor({
   // i punti da controllare a orecchio, dall'ultima analisi
   const [sospetti, setSospetti] = useState<Sospetto[]>([])
   const [rinominando, setRinominando] = useState<number | null>(null)
+  // il menu del tasto destro sull'onda: dove si è aperto, il punto cliccato e il rombo sotto il puntatore
+  const [menuOnda, setMenuOnda] = useState<{ apertura: Punto; t: number; rombo: number | null } | null>(null)
+  const trattoAzioni = useRef<HTMLSpanElement>(null)
   const [zona, setZona] = useState<ZonaAiuto | null>(null)
+  const sistema = sistemaCorrente()
   // pannelli chiusi di default: l'editor resta pulito (Q22)
-  const [pannello, setPannello] = useState<'registro' | null>(null)
+  const [pannello, setPannello] = useState<'registro' | 'guida-tempo' | null>(null)
   const daAscoltare = useRef<number | null>(null)
   const [lavoro, setLavoro] = useState<string | null>(null)
   // la dissolvenza del salto prima di passare a «netto»: tornando indietro riprende quella
@@ -198,6 +222,22 @@ export function SheetEditor({
       attivo = false
     }
   }, [branoId, avviso])
+
+  // sul pixel che la vista usa davvero (su un brano lunghissimo i livelli alti non ci sono): niente picchi fitti scaricati per niente
+  const durataScheda = originale?.durata_s
+  const serveFine = durataScheda !== undefined && servonoPicchiFini(pixelAlSecondoVista(durataScheda, zoom))
+  const haFine = ondaFine?.branoId === branoId
+  useEffect(() => {
+    if (!serveFine || haFine) return
+    let attivo = true
+    api
+      .formaOnda(branoId, 1000)
+      .then((fine) => attivo && setOndaFine({ branoId, onda: fine }))
+      .catch((e: Error) => avviso(e.message))
+    return () => {
+      attivo = false
+    }
+  }, [serveFine, haFine, branoId, avviso])
 
   const sporco = useMemo(
     () => nuova || JSON.stringify(bozza) !== JSON.stringify(originale),
@@ -280,7 +320,11 @@ export function SheetEditor({
       else if (comando === 'ripeti') setCronologia((c) => (c ? ripeti(c) : c))
       else if (comando === 'salva') void salva()
       else if (comando === 'aiuto') onScorciatoie()
-      else if (comando === 'play-pausa') {
+      else if (comando === 'tap-tempo') {
+        // il pannello c'è solo con la griglia accesa: senza, il tasto non fa niente
+        if (!tappa.current) return false
+        tappa.current()
+      } else if (comando === 'play-pausa') {
         // lo stesso del pulsante: sul brano dell'editor come lo Spazio del lettore, su un altro lo carica
         const { chiamata } = playEditor(stato, branoId)
         if (chiamata) azione(chiamata.azione, chiamata.corpo)
@@ -374,6 +418,12 @@ export function SheetEditor({
     }
   }, [stato.brano?.id, stato.trasporto, branoId, azione])
 
+  // la posizione arriva 20 volte al secondo: l'editor si ridisegna solo quando cambia la sezione che suona
+  const store = usePlayerStore()
+  const suona = useDallaPosizione((posizione_s) =>
+    bozza ? sezioneCheSuona({ ...stato, posizione_s }, branoId, bozza) : null,
+  )
+
   if (!cronologia || !bozza || !onda || !originale) {
     return (
       <section className="vista attesa-centrata">
@@ -385,12 +435,12 @@ export function SheetEditor({
   const problemi = errori(bozza)
   const derivate = derivaSezioni(bozza)
   const g = bozza.griglia
-  const livelli = zoomPossibili(bozza.durata_s, ZOOM, window.devicePixelRatio || 1)
+  const livelli = zoomPossibili(bozza.durata_s, LIVELLI_ZOOM)
   const livello = Math.min(zoom, livelli.length - 1)
-  const pixel = livelli[livello]
-  const testina = stato.brano?.id === branoId ? stato.posizione_s : null
+  const pixel = pixelAlSecondoVista(bozza.durata_s, zoom)
+  const ondaUsata = servonoPicchiFini(pixel) && ondaFine?.branoId === branoId ? ondaFine.onda : onda
+  const testina = stato.brano?.id === branoId
   // due evidenziazioni (Q14): la sezione che suona e quella su cui si lavora
-  const suona = sezioneCheSuona(stato, branoId, bozza)
   const classiRiga = (i: number | 'fine') =>
     [selezionata === i ? 'scelta' : '', suona === i ? 'suona' : ''].filter(Boolean).join(' ')
 
@@ -535,6 +585,40 @@ export function SheetEditor({
     if (!righe.delete(i)) righe.add(i)
     setApertura({ sezioni: bozza.sezioni.length, righe })
   }
+  // il menu del tasto destro: le voci le decide `vociMenuOnda`, qui si eseguono
+  const contestoMenu: ContestoMenuOnda | null = menuOnda && {
+    t: menuOnda.t,
+    scheda: bozza,
+    agganciaAttivo,
+    tratto,
+    rombo: menuOnda.rombo,
+    caricamento: stato.brano?.id === branoId && stato.trasporto === 'caricamento',
+    occupato: lavoro !== null,
+    battuteTratto,
+  }
+  const eseguiVoceMenu = (id: IdVoceMenuOnda, c: ContestoMenuOnda) => {
+    if (id === 'ascolta') {
+      const punto = puntoDelMenu(c)
+      setCursore(punto)
+      void ascolta(punto)
+    } else if (id === 'rampa') {
+      // la rampa vuole il BPM di arrivo: il fuoco va sul campo nel pannello del tratto
+      const campo = trattoAzioni.current?.querySelector<HTMLInputElement>('input[aria-label="BPM di arrivo"]')
+      campo?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+      campo?.focus()
+      campo?.select()
+    } else if (id === 'analizza-tratto') {
+      if (tratto) void analizzaTratto(tratto)
+    } else {
+      const esito = applicaVoceMenuOnda(id, c)
+      if (!esito) return
+      // sulla bozza di adesso, non su quella di quando il menu si è aperto
+      modifica((b) => applicaVoceMenuOnda(id, { ...c, scheda: b })?.scheda ?? b, esito.etichetta)
+      if (esito.selezionaSezione !== undefined) setSelezionata(esito.selezionaSezione)
+      if (esito.scegliMarcatore !== undefined) scegliMarcatore(esito.scegliMarcatore)
+      else if (id === 'togli-marcatore') setMarcatoreScelto(null)
+    }
+  }
   const coda = bozza.durata_s - bozza.fine_s >= CODA_MINIMA_S
   const netto = saltoNetto(bozza.dissolvenze_ms.salto)
 
@@ -552,7 +636,7 @@ export function SheetEditor({
           <p className="artista">
             {nuova ? 'Nuova scheda, non ancora salvata' : 'Scheda adaptive'}
             {sporco && !nuova && (
-              <span className="non-salvata" title="Ci sono modifiche non salvate: Cmd/Ctrl+S per salvarle">
+              <span className="non-salvata" title={`Ci sono modifiche non salvate: ${tastiDi('salva', sistema)} per salvarle`}>
                 non salvata
               </span>
             )}
@@ -578,7 +662,7 @@ export function SheetEditor({
             if (nuova) onChiudi()
           }}
           disabled={!sporco || lavoro !== null}
-          title="Torna alla scheda salvata; Cmd/Ctrl+Z la riporta indietro"
+          title={`Torna alla scheda salvata; ${tastiDi('annulla', sistema)} la riporta indietro`}
         >
           Annulla modifiche
         </button>
@@ -586,7 +670,7 @@ export function SheetEditor({
           className="primario"
           onClick={salva}
           disabled={!sporco || problemi.length > 0 || lavoro !== null}
-          title="Salva la scheda (Cmd/Ctrl+S)"
+          title={titoloConTasto('Salva la scheda', 'salva', sistema)}
         >
           Salva
         </button>
@@ -600,9 +684,19 @@ export function SheetEditor({
           <IconaRegistro />
         </button>
         <button
+          className="icona"
+          aria-pressed={pannello === 'guida-tempo'}
+          aria-label="Guida al tempo"
+          title="Guida al tempo: le ricette per tempo, rampe, metro e tap tempo"
+          data-aiuto="guida-tempo"
+          onClick={() => setPannello(pannello === 'guida-tempo' ? null : 'guida-tempo')}
+        >
+          <IconaGuida />
+        </button>
+        <button
           className="icona aiuto"
           aria-label="Scorciatoie"
-          title="Tutte le scorciatoie, in Impostazioni (?)"
+          title={titoloConTasto('Tutte le scorciatoie, in Impostazioni', 'aiuto', sistema)}
           onClick={onScorciatoie}
         >
           ?
@@ -625,6 +719,11 @@ export function SheetEditor({
                 </li>
               ))}
             </ol>
+          </div>
+        )}
+        {pannello === 'guida-tempo' && (
+          <div className="pannello-editor pannello-guida">
+            <GuidaTempo sistema={sistema} />
           </div>
         )}
       </header>
@@ -699,7 +798,7 @@ export function SheetEditor({
                 </button>
                 <button
                   title="Il battito più vicino alla testina (o al cursore, da fermo) diventa il primo della battuta"
-                  onClick={() => setGriglia(unoQui(g, testina !== null && stato.trasporto === 'suona' ? testina : cursore), 'L\'uno è qui')}
+                  onClick={() => setGriglia(unoQui(g, testina && stato.trasporto === 'suona' ? store.posizione() : cursore), 'L\'uno è qui')}
                 >
                   L'uno è qui
                 </button>
@@ -718,7 +817,7 @@ export function SheetEditor({
               </span>
               <button
                 disabled={lavoro !== null || conGrigliaAzzerata(bozza) === bozza}
-                title="Toglie tutti i marcatori tranne il primo e riporta il primo uno a 0 s: poi puoi rilanciare Analizza. Cmd/Ctrl+Z la riporta indietro"
+                title={`Toglie tutti i marcatori tranne il primo e riporta il primo uno a 0 s: poi puoi rilanciare Analizza. ${tastiDi('annulla', sistema)} la riporta indietro`}
                 onClick={() => {
                   modifica(conGrigliaAzzerata, ETICHETTA_AZZERA_GRIGLIA)
                   setMarcatoreScelto(null)
@@ -777,9 +876,19 @@ export function SheetEditor({
               />
               graduale
             </label>
+            <PannelloTap
+              tasto={tastiDi('tap-tempo', sistema)}
+              onUsa={(bpm) => cambiaMarcatoreScelto({ bpm }, 'BPM dal tap tempo', null)}
+              tappa={tappa}
+            />
             <button
               disabled={marcatore.battuta === 0}
-              title={marcatore.battuta === 0 ? 'Il primo marcatore resta: dà il tempo dall\'inizio' : 'Toglie il marcatore scelto (o quello al cursore): continua il tempo di quello prima. Anche Canc, Alt+clic o doppio clic sul rombo'}
+              title={
+                marcatore.battuta === 0
+                  ? "Il primo marcatore resta: dà il tempo dall'inizio"
+                  : titoloConTasto('Toglie il marcatore scelto (o quello al cursore): continua il tempo di quello prima', 'elimina-sezione', sistema) +
+                    `. Anche ${etichettaTasto('Alt', sistema)}+clic o doppio clic sul rombo`
+              }
               onClick={() => togliMarcatoreN(marcatore.battuta)}
             >
               Togli
@@ -884,13 +993,22 @@ export function SheetEditor({
       )}
 
       <Waveform
-        picchi={onda.picchi}
-        puntiAlSecondo={onda.punti_al_secondo}
+        picchi={ondaUsata.picchi}
+        puntiAlSecondo={ondaUsata.punti_al_secondo}
         scheda={bozza}
         pixelAlSecondo={pixel}
+        onZoom={(passi) => {
+          const prima = Math.min(zoomCorrente.current, livelli.length - 1)
+          const dopo = livelloDopoPassi(zoomCorrente.current, passi, livelli.length)
+          zoomCorrente.current = dopo
+          setZoom(dopo)
+          // false: il livello non cambia (già al massimo o al minimo), l'onda non si sposta
+          return dopo !== prima
+        }}
         onPrendiGriglia={() => (grigliaPresa.current = bozza.griglia)}
         onSpostaGriglia={(delta) => grigliaPresa.current && setGriglia(spostaGriglia(grigliaPresa.current, delta), 'Spostata la griglia', gesto('griglia'))}
         onSpostaBattuta={(n, t, sola) => grigliaPresa.current && setGriglia(spostaBattuta(grigliaPresa.current, n, t, sola), `Spostata la battuta ${n}`, gesto('battuta'))}
+        onStiraBattuta={(n, t) => grigliaPresa.current && setGriglia(stiraFinoA(grigliaPresa.current, n, t), `Stirato il tratto fino alla battuta ${n}`, gesto('battuta'))}
         rinominando={rinominando}
         onAvviaRinomina={(i) => {
           setSelezionata(i)
@@ -918,8 +1036,17 @@ export function SheetEditor({
           // si lavora sul tratto: Canc non deve togliere un marcatore scelto prima
           setMarcatoreScelto(null)
         }}
+        onMenu={({ x, y, t, rombo }) => setMenuOnda({ apertura: { x, y }, t, rombo })}
+        onTrattoTraMarcatori={(t) => {
+          const tra = g ? trattoDelMarcatore(g, t, bozza.durata_s) : null
+          if (!tra) return
+          setTratto(tra)
+          setBattuteTratto(null)
+          // si lavora sul tratto: Canc non deve togliere un marcatore scelto prima
+          setMarcatoreScelto(null)
+        }}
         onTratto={(nuovo, libero) => {
-          setTratto(nuovo && { da: aggancia(nuovo.da, g, agganciaAttivo && !libero), a: aggancia(nuovo.a, g, agganciaAttivo && !libero) })
+          setTratto(nuovo && trattoAgganciato(nuovo, g, agganciaAttivo && !libero))
           setBattuteTratto(null)
         }}
         sospetti={sospetti}
@@ -930,6 +1057,38 @@ export function SheetEditor({
         onPre={pre}
       />
 
+      {menuOnda && contestoMenu && (
+        <MenuAzioni
+          etichetta="Azioni sull'onda"
+          senzaPulsante
+          apertura={menuOnda.apertura}
+          onApertura={(a: Apertura) => {
+            if (a === null) setMenuOnda(null)
+          }}
+        >
+          {vociMenuOnda(contestoMenu).map((v, i, voci) => (
+            <Fragment key={v.id}>
+              {i > 0 && voci[i - 1].gruppo !== v.gruppo && <hr />}
+              <button
+                role="menuitem"
+                className={v.dettaglio || v.scorciatoia ? 'con-dettaglio' : undefined}
+                aria-disabled={!v.attiva || undefined}
+                title={v.motivo}
+                onClick={() => eseguiVoceMenu(v.id, contestoMenu)}
+              >
+                {v.etichetta}
+                {(v.dettaglio || v.scorciatoia) && (
+                  <span className="dettaglio">
+                    {v.dettaglio}
+                    {v.scorciatoia && <kbd className="tasto-voce">{tastiDi(v.scorciatoia, sistema)}</kbd>}
+                  </span>
+                )}
+              </button>
+            </Fragment>
+          ))}
+        </MenuAzioni>
+      )}
+
       <div className="cursore-azioni">
         <button
           className={`icona play-editor${play.mostra === 'carico' ? ' in-caricamento' : ''}`}
@@ -938,12 +1097,12 @@ export function SheetEditor({
           aria-label={play.mostra === 'pausa' ? 'Pausa' : play.mostra === 'carico' ? 'Carico il brano' : 'Play'}
           title={
             play.mostra === 'pausa'
-              ? 'Pausa (Spazio)'
+              ? titoloConTasto('Pausa', 'play-pausa', sistema)
               : play.mostra === 'carico'
                 ? 'Carico il brano'
                 : stato.brano?.id === branoId
-                  ? 'Play (Spazio)'
-                  : 'Play (Spazio): carica questo brano nel lettore'
+                  ? titoloConTasto('Play', 'play-pausa', sistema)
+                  : `${titoloConTasto('Play', 'play-pausa', sistema)}: carica questo brano nel lettore`
           }
           data-aiuto="play"
         >
@@ -960,19 +1119,19 @@ export function SheetEditor({
           className="icona"
           onClick={() => modifica((b) => aggiungiSezione(b, cursore), 'Nuova sezione')}
           aria-label="Nuova sezione al cursore"
-          title="Nuova sezione al cursore"
+          title={titoloConTasto('Nuova sezione al cursore', 'nuova-sezione', sistema)}
         >
           <IconaNuovaSezione />
         </button>
         <button
           disabled={rinominaStandard(bozza) === bozza}
           onClick={() => modifica(rinominaStandard, 'Sezioni rinominate INTRO, A, B…')}
-          title="Rinomina tutte le sezioni in ordine di inizio: INTRO, A, B, C… (Cmd/Ctrl+Z la riporta indietro)"
+          title={`Rinomina tutte le sezioni in ordine di inizio: INTRO, A, B, C… (${tastiDi('annulla', sistema)} la riporta indietro)`}
         >
           Nomi standard
         </button>
         {tratto && (
-          <span className="tratto-azioni" role="group" aria-label="Tratto selezionato" data-aiuto="tratto">
+          <span className="tratto-azioni" ref={trattoAzioni} role="group" aria-label="Tratto selezionato" data-aiuto="tratto">
             <span className="artista">Tratto da</span>
             <CampoNumero
               valore={Math.round(tratto.da * 1000) / 1000}
@@ -1017,6 +1176,13 @@ export function SheetEditor({
                 >
                   BPM dal tratto
                 </button>
+                <PannelloRampa
+                  key={`${tratto.da}-${tratto.a}`}
+                  griglia={g}
+                  tratto={tratto}
+                  battute={battuteTratto ?? battuteNelTratto(g, tratto.da, tratto.a)}
+                  onApplica={setGriglia}
+                />
               </>
             )}
             <button className="icona" aria-label="Togli la selezione" title="Togli la selezione" onClick={() => setTratto(null)}>
@@ -1301,7 +1467,7 @@ export function SheetEditor({
           </tbody>
         </table>
       </div>
-      <RigaAiuto frase={fraseAiuto(zona, sistemaDa(navigator.userAgent))} />
+      <RigaAiuto frase={fraseAiuto(zona, sistema)} />
     </section>
   )
 }

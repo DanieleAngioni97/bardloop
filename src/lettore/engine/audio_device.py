@@ -58,9 +58,9 @@ def default_output_name() -> str | None:
     - Linux: «default», il PCM predefinito di ALSA, che passa da PipeWire o PulseAudio. Il motore
       lo aggiunge a Pd con `-alsaadd default`; senza, Pd con `-alsa` apre la scheda 0, spesso
       l'HDMI, in esclusiva (s_audio_alsa.c, `alsa_numbertoname`).
-    - Windows: None, senza toccare ctypes. Pd con PortAudio apre il dispositivo 0
-      (s_stuff.h: DEFAULTAUDIODEV), il «Sound Mapper» di MME, cioè l'uscita predefinita di
-      Windows (vedi `process.command_line`)."""
+    - Windows: None, senza toccare ctypes. Pd con `-mmio` apre il dispositivo 0
+      (s_stuff.h: DEFAULTAUDIODEV), che dovrebbe essere l'uscita predefinita di Windows (vedi
+      `process.command_line`)."""
     if sys.platform.startswith("linux"):
         return ALSA_DEFAULT
     if sys.platform != "darwin":

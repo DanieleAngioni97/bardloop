@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
+from functools import cache
 from pathlib import Path
 from typing import Literal
 
@@ -232,15 +233,30 @@ def _downbeats(strengths: np.ndarray, first: int, beats_per_bar: int) -> tuple[l
 # --- 4. tratti ---
 
 
+@cache
+def _least_squares(points: int, degree: int) -> tuple[np.ndarray, np.ndarray]:
+    """Matrice di Vandermonde dei battiti 0..points-1 e la sua pseudo-inversa: la segmentazione
+    adatta lo stesso numero di punti decine di migliaia di volte, e `np.polyfit` rifà ogni volta
+    la scomposizione (tre quarti del tempo della mappa)."""
+    design = np.vander(np.arange(points, dtype=float), degree + 1)
+    return design, np.linalg.pinv(design)
+
+
 def _fit(
     times: np.ndarray, a: int, b: int, ramp: bool, trusted: np.ndarray | None = None
 ) -> tuple[float, np.ndarray]:
     """Retta o parabola battito → tempo, sui soli battiti `trusted` (quelli di un passaggio in
     controtempo, riconosciuti da `_clean`, non spostano il tempo)."""
-    x = np.arange(b - a + 1, dtype=float)
+    degree = 2 if ramp else 1
     y = times[a : b + 1]
+    if trusted is None and len(y) > degree:
+        design, pinv = _least_squares(len(y), degree)
+        coef = pinv @ y
+        residual = y - design @ coef
+        return float(residual @ residual), coef
+    x = np.arange(b - a + 1, dtype=float)
     keep = trusted[a : b + 1] if trusted is not None else np.ones(len(x), dtype=bool)
-    coef = np.polyfit(x[keep], y[keep], 2 if ramp else 1)
+    coef = np.polyfit(x[keep], y[keep], degree)
     residual = y[keep] - np.polyval(coef, x[keep])
     return float(np.sum(residual**2)), coef
 

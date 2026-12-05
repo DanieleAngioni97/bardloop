@@ -38,8 +38,17 @@ describe('riga di aiuto dell\'editor', () => {
   })
 
   it('fuori da ogni zona ricorda le scorciatoie, coi tasti del sistema in uso', () => {
-    expect(fraseAiuto(null, 'mac')).toBe('Cmd+Z annulla · Cmd+S salva · ? mostra tutte le scorciatoie')
-    expect(fraseAiuto(null, 'altro')).toBe('Ctrl+Z annulla · Ctrl+S salva · ? mostra tutte le scorciatoie')
+    expect(fraseAiuto(null, 'mac')).toMatch(/^Cmd\+Z annulla · Cmd\+S salva · \? mostra tutte le scorciatoie/)
+    expect(fraseAiuto(null, 'altro')).toMatch(/^Ctrl\+Z annulla · Ctrl\+S salva · \? mostra tutte le scorciatoie/)
+  })
+
+  it('fuori da ogni zona dice anche dove sta la guida al tempo', () => {
+    expect(fraseAiuto(null, 'mac')).toMatch(/guida al tempo/i)
+  })
+
+  it('sul pulsante della guida dice cosa c\'è dentro', () => {
+    expect(fraseAiuto('guida-tempo')).toMatch(/ricette/i)
+    expect(fraseAiuto('guida-tempo')).toMatch(/rampa/i)
   })
 
   it('sul registro cita annulla e ripeti dell\'elenco unico', () => {

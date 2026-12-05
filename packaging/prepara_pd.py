@@ -4,7 +4,7 @@ Uso (in CI): `python packaging/prepara_pd.py {windows,macos,linux} CARTELLA_DI_L
 Stampa su stdout solo il percorso della cartella pronta, da mettere in `BARDLOOP_PD_DIR`;
 tutto il resto va su stderr.
 
-- **windows**: lo zip ufficiale (`pd.exe` e le sue DLL), verificato con SHA-256.
+- **windows**: lo zip ufficiale (`pd.exe`, `pd.com` e le DLL), verificato con SHA-256.
 - **macos**: il disco ufficiale; ne copia solo `bin/pd` (universale) e la licenza.
 - **linux**: compila Pd dai sorgenti ufficiali, senza JACK, e controlla con `ldd` che dipenda
   solo da librerie di sistema.
@@ -83,8 +83,10 @@ def prepare_windows(work: Path) -> Path:
     archive = download(artifact.url, work / "scaricati", sha256=artifact.sha256)
     extract_zip(archive, work / "windows")
     root = work / "windows" / f"pd-{PD_VERSION}"
-    if not (root / "bin" / "pd.exe").is_file():
-        raise FileNotFoundError(f"pd.exe non trovato in {root / 'bin'}: lo zip è cambiato?")
+    # pd.com è lo stesso Pd come programma a console: il motore parte con quello
+    for name in ("pd.exe", "pd.com"):
+        if not (root / "bin" / name).is_file():
+            raise FileNotFoundError(f"{name} non trovato in {root / 'bin'}: lo zip è cambiato?")
     return root
 
 

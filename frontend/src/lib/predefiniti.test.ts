@@ -15,6 +15,9 @@ describe('predefiniti', () => {
       tema: 'base',
       decorazioni: true,
       colori_personali: { fondo: '#12131f', primario: '#4fe3d6', secondario: '#f2b33d' },
+      api_audio: 'predefinita',
+      frequenza_hz: 48000,
+      buffer_ms: null,
     })
   })
 
@@ -29,6 +32,12 @@ describe('predefiniti', () => {
     const p = creaPredefiniti(vi.fn().mockRejectedValue(new Error('offline')))
     await p.carica()
     expect(p.valori()).toEqual(PREDEFINITI_DI_FABBRICA)
+  })
+
+  it('carica dice se i valori del server sono stati letti davvero', async () => {
+    expect(await creaPredefiniti(vi.fn().mockResolvedValue(risposta(PREDEFINITI_DI_FABBRICA))).carica()).toBe(true)
+    expect(await creaPredefiniti(vi.fn().mockRejectedValue(new Error('offline'))).carica()).toBe(false)
+    expect(await creaPredefiniti(vi.fn().mockResolvedValue(risposta({}, 500))).carica()).toBe(false)
   })
 
   it('salvare manda tutto al server e tiene la sua risposta', async () => {
@@ -47,6 +56,26 @@ describe('predefiniti', () => {
     const p = creaPredefiniti(vi.fn().mockResolvedValue(risposta({ detail: 'no' }, 422)))
     await expect(p.salva({ ...PREDEFINITI_DI_FABBRICA, musica_sotto_colpi: 2 })).rejects.toThrow()
     expect(p.valori().musica_sotto_colpi).toBe(0.5)
+  })
+
+  it('dopo un salvataggio fallito rilegge quelli del server, così il prossimo non rimanda i vecchi', async () => {
+    const delServer = { ...PREDEFINITI_DI_FABBRICA, volume_soundboard: 0.3, frequenza_hz: 44100 as const }
+    const fetch = vi.fn((_url: string, init?: RequestInit) =>
+      Promise.resolve(init?.method === 'PUT' && fetch.mock.calls.length === 1 ? risposta({}, 500) : risposta(delServer)),
+    )
+    const p = creaPredefiniti(fetch)
+    await expect(p.modifica({ tema: 'x' })).rejects.toThrow('500')
+    expect(p.valori()).toEqual(delServer)
+    await p.modifica({ tema: 'y' })
+    const ultimo = JSON.parse(fetch.mock.calls.at(-1)![1]!.body as string)
+    expect(ultimo).toEqual({ ...delServer, tema: 'y' })
+  })
+
+  it('se anche la rilettura fallisce, l’errore è quello del salvataggio e i valori restano', async () => {
+    const fetch = vi.fn().mockResolvedValueOnce(risposta({}, 500)).mockRejectedValueOnce(new Error('offline'))
+    const p = creaPredefiniti(fetch)
+    await expect(p.salva({ ...PREDEFINITI_DI_FABBRICA, tema: 'x' })).rejects.toThrow('500')
+    expect(p.valori()).toEqual(PREDEFINITI_DI_FABBRICA)
   })
 
   describe('modifica', () => {

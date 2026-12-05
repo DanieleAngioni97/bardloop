@@ -1,5 +1,7 @@
 import type { RisultatoFreesound } from '../api'
 import { nomeDaFile, tipoDaDurata, type TipoSuono, type Variante } from './soundboard'
+import { predefiniti } from './predefiniti'
+import { formatMinutiSecondi } from './tempo'
 
 export type Ordine = 'score' | 'downloads_desc' | 'rating_desc' | 'duration_asc'
 
@@ -96,6 +98,62 @@ export function pesoTotale(voci: VoceSelezione[]): { byte: number; tutti: boolea
   }
 }
 
+/** La data di Freesound (ISO 8601) come «12 mar 2019»; null se manca o non si legge. */
+export function formatData(iso: string | null): string | null {
+  if (!iso) return null
+  const data = new Date(iso)
+  if (Number.isNaN(data.getTime())) return null
+  return data.toLocaleDateString('it-IT', { day: 'numeric', month: 'short', year: 'numeric' })
+}
+
+/** Il file originale in una riga: «WAV, 44,1 kHz, stereo, 712 kB»; mette solo ciò che Freesound dice. */
+export function formatFile(r: RisultatoFreesound): string | null {
+  const parti = [
+    r.tipo_file?.toUpperCase(),
+    r.frequenza_hz ? `${(r.frequenza_hz / 1000).toLocaleString('it-IT', { maximumFractionDigits: 1 })} kHz` : null,
+    r.canali === 1 ? 'mono' : r.canali === 2 ? 'stereo' : r.canali ? `${r.canali} canali` : null,
+    r.peso_b !== null ? formatPeso(r.peso_b) : null,
+  ].filter((p): p is string => !!p)
+  return parti.length ? parti.join(', ') : null
+}
+
+/** Il voto medio come lo legge una persona: «4,6 su 5»; null senza voti. */
+export function formatVoto(r: RisultatoFreesound): { voto: string; voti: string | null } | null {
+  if (!r.voto_medio) return null
+  return {
+    voto: `${r.voto_medio.toLocaleString('it-IT', { maximumFractionDigits: 1 })} su 5`,
+    voti: r.num_voti ? r.num_voti.toLocaleString('it-IT') : null,
+  }
+}
+
+const ENTITA: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'", nbsp: ' ' }
+
+/** La descrizione di Freesound può contenere tag HTML: resta il testo, con gli a capo. */
+export function testoDescrizione(grezzo: string | null): string {
+  return (grezzo ?? '')
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<[^>]*>/g, '')
+    .replace(/&(amp|lt|gt|quot|#39|nbsp);/g, (_, nome: string) => ENTITA[nome])
+    .trim()
+}
+
+/** Le prime righe di una descrizione lunga; `tagliato` dice se c'è altro da mostrare con «altro». */
+export function riassunto(testo: string, aperto: boolean, max = 220): { testo: string; tagliato: boolean } {
+  if (testo.length <= max) return { testo, tagliato: false }
+  if (aperto) return { testo, tagliato: true }
+  const intero = testo.slice(0, max)
+  // taglia su una parola intera, se ce n'è una prima del limite
+  const spazio = intero.search(/\s\S*$/)
+  return { testo: `${(spazio > 0 ? intero.slice(0, spazio) : intero).trimEnd()}…`, tagliato: true }
+}
+
+/** Dove va la selezione nella lista dei risultati con un tasto: frecce di un posto, Home e End agli estremi. */
+export function spostaSelezione(corrente: number, totale: number, tasto: string): number {
+  if (totale === 0) return 0
+  const passo = tasto === 'ArrowDown' ? corrente + 1 : tasto === 'ArrowUp' ? corrente - 1 : tasto === 'Home' ? 0 : totale - 1
+  return Math.max(0, Math.min(totale - 1, passo))
+}
+
 /**
  * Avvolge `scarica`: mentre il server scarica l'originale, ogni `ogniMs` legge quanto è arrivato e
  * lo passa ad `aggiorna`; alla fine, riuscita o no, `aggiorna` riceve null.
@@ -124,4 +182,22 @@ export function conAvanzamento<V>(
       aggiorna(id, null)
     }
   }
+}
+
+/** Che tipo diventa il suono se lo aggiungi, e perché: il filtro scelto, o la durata contro la soglia. */
+export function tipoPrevisto(
+  r: RisultatoFreesound,
+  filtro: TipoSuono | null,
+  soglia_s = predefiniti.valori().soglia_colpo_s,
+): { tipo: TipoSuono; nota: string } {
+  if (filtro) return { tipo: filtro, nota: 'scelto nel filtro' }
+  const tipo = tipoDaDurata(r.durata_s, soglia_s)
+  return { tipo, nota: tipo === 'colpo' ? `sotto ${soglia_s} s` : `da ${soglia_s} s in su` }
+}
+
+/** La durata di un suono: «0,4 s» per un colpo, «1:04» da dieci secondi in su. */
+export function formatDurataSuono(s: number): string {
+  const decimi = Math.round(s * 10) / 10
+  if (decimi < 10) return `${decimi.toLocaleString('it-IT', { minimumFractionDigits: 1 })} s`
+  return formatMinutiSecondi(Math.round(s))
 }

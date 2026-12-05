@@ -581,6 +581,99 @@ input[type='color'].campo-colore {
   overflow-wrap: anywhere;
 }
 
+/* Impostazioni → Diagnostica del motore: un blocco di testo da leggere e copiare */
+.diagnostica-azioni {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.8rem;
+}
+
+.diagnostica-errore {
+  color: var(--errore);
+}
+
+/* le tre frequenze una sotto l'altra, e cosa non va, prima del blocco di testo */
+.diagnostica-frequenze {
+  margin: 0.8rem 0 0;
+  padding: 0;
+  list-style: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.diagnostica-avvisi,
+.audio-pd-avviso {
+  margin-top: 0.8rem;
+  padding: 0.1rem 1rem;
+  max-width: 62ch;
+  background: var(--ambra-scuro);
+  border-left: 3px solid var(--ambra);
+  border-radius: var(--raggio);
+}
+
+/* Impostazioni → Avanzate → Audio di Pd: tre scelte spiegate, poi il pulsante che le applica */
+.audio-pd-buffer {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+/* la riga per chi conosce Pd si distingue da quella per tutti con un filetto, non con un altro colore */
+.audio-pd-pd {
+  padding-left: 0.7rem;
+  border-left: 2px solid var(--linea);
+}
+
+.audio-pd-pd code {
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, Menlo, monospace;
+  font-size: 0.95em;
+}
+
+/* mentre il motore riparte (o c'è una sola scelta) i controlli si vedono fermi */
+.audio-pd select:disabled,
+.audio-pd .campo input:disabled {
+  opacity: 0.55;
+}
+
+.audio-pd-avviso {
+  padding: 0.1rem 1rem;
+  max-width: 62ch;
+}
+
+.audio-pd-azioni {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+
+.audio-pd-stato {
+  margin: 0.6rem 0 0;
+  color: var(--ambra);
+}
+
+.audio-pd-errore {
+  margin: 0.6rem 0 0;
+  max-width: 62ch;
+  color: var(--errore);
+}
+
+.diagnostica-testo {
+  margin: 0.8rem 0 0;
+  padding: 0.8rem 1rem;
+  max-height: 24rem;
+  overflow: auto;
+  background: var(--notte);
+  border: 1px solid var(--linea);
+  border-radius: var(--raggio);
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, Menlo, monospace;
+  font-size: 0.82rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
 kbd {
   font: inherit;
   font-size: 0.85rem;
@@ -899,6 +992,7 @@ button.tempo:hover {
 
 .avviso {
   position: fixed;
+  z-index: 10;
   right: 1.25rem;
   bottom: 9rem;
   max-width: 28rem;
@@ -1419,7 +1513,8 @@ button.icona.tonda {
 }
 
 .elenco-brani.con-album .riga {
-  grid-template-columns: 2.5rem minmax(0, 1.4fr) minmax(0, 1fr) 2.5rem 4rem 2.5rem;
+  /* il titolo ha più posto dell'album: sotto di lui vanno a capo i box delle sezioni */
+  grid-template-columns: 2.5rem minmax(0, 2.2fr) minmax(0, 1fr) 2.5rem 4rem 2.5rem;
 }
 
 .elenco-brani .riga.testa {
@@ -1506,21 +1601,23 @@ button.icona.tonda {
   grid-template-columns: auto minmax(0, 1fr);
 }
 
-/* La mappa del brano in miniatura: box uguali, conta l'ordine delle sezioni, non la durata.
-   Allineati al titolo, vanno a capo quando non ci stanno: tutti cliccabili, mai oltre la colonna. */
+/* La mappa del brano in miniatura: un tasto per sezione, nell'ordine della scheda. Ogni box è largo
+   quanto il suo nome (almeno 3,25rem per colpirlo al volo, al più 9rem) e i box vanno a capo dentro
+   la colonna Titolo: con 15 sezioni o un nome lungo la riga si fa più alta, mai più larga. */
 .anteprima-sezioni {
   grid-row: 2;
   grid-column: -2;
-  display: grid;
-  /* box più grandi dove c'è spazio, mai sotto 3,25rem: si colpiscono al volo */
-  grid-template-columns: repeat(auto-fill, minmax(clamp(3.25rem, 9%, 5rem), 1fr));
+  display: flex;
+  flex-wrap: wrap;
   gap: 4px;
 }
 
 .anteprima-sezioni .box {
-  min-width: 0;
-  height: 1.6rem;
-  padding: 0 0.45rem;
+  flex: 0 0 auto;
+  min-width: 3.25rem;
+  max-width: 9rem;
+  height: 1.75rem;
+  padding: 0 0.6rem;
   border: 1px solid var(--linea);
   border-radius: var(--raggio);
   background: var(--asfalto);
@@ -1528,7 +1625,7 @@ button.icona.tonda {
   font-family: var(--insegna);
   font-size: 0.75rem;
   font-weight: 600;
-  text-align: left;
+  text-align: center;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1661,8 +1758,14 @@ button.icona.cuore.attivo {
   padding: 0.45rem 0.65rem;
 }
 
-.menu button:hover:not(:disabled) {
+.menu button:hover:not(:disabled):not([aria-disabled='true']) {
   background: var(--linea);
+}
+
+/* spenta ma a fuoco: il motivo (title) si legge, l'azione non parte */
+.menu button[aria-disabled='true'] {
+  opacity: 0.45;
+  cursor: default;
 }
 
 .menu hr {
@@ -1675,6 +1778,33 @@ button.icona.cuore.attivo {
 .menu-gruppo {
   margin: 0.2rem 0.65rem;
   font-size: 0.8rem;
+  color: var(--tenue);
+}
+
+/* la voce con una nota a destra (il menu dell'onda: dove agisce) */
+.menu button.con-dettaglio {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.5rem;
+  white-space: nowrap;
+}
+
+.menu .dettaglio {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  color: var(--tenue);
+  font-size: 0.8rem;
+}
+
+/* il tasto che fa la stessa cosa della voce, in fondo a destra */
+.menu .tasto-voce {
+  font: inherit;
+  font-size: 0.75rem;
+  padding: 0 0.35rem;
+  border: 1px solid var(--linea);
+  border-radius: 0.25rem;
   color: var(--tenue);
 }
 
@@ -2003,6 +2133,12 @@ button.con-icona {
 
 .onda-piano canvas {
   display: block;
+}
+
+/* l'onda è fatta di tessere affiancate (un canvas ciascuna): ognuna sta alla sua x */
+.onda-piano .tessera-onda {
+  position: absolute;
+  top: 0;
 }
 
 .fascia-pre {
@@ -2535,40 +2671,206 @@ button.icona.play-editor.in-caricamento {
 .pagina-soundboard {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 1.5rem;
+  gap: 0 1.5rem;
   align-items: start;
 }
 
 .pagina-soundboard.con-ispettore {
-  grid-template-columns: minmax(0, 1fr) 19rem;
+  grid-template-columns: minmax(0, 1fr) 19.5rem;
 }
 
-.titolo-in-modifica {
-  flex: 1;
-  min-width: 0;
-  margin-right: auto;
-  font-family: var(--insegna);
-  font-size: 1.9rem;
-  font-weight: 600;
+/* la testa, la barra dei gesti e le scene stanno sopra tutte e due le colonne: l'Ispettore parte sotto */
+.soundboard-alto {
+  grid-column: 1 / -1;
 }
 
-.titolo-in-modifica,
 .ispettore input[type='text'],
 .ispettore input[type='number'] {
+  padding: 0.3rem 0.6rem;
   background: var(--notte);
   border: 1px solid var(--linea);
   border-radius: var(--raggio);
-  padding: 0.3rem 0.6rem;
   color: var(--testo);
 }
 
-/* scene: pillole, una sola accesa */
+/* testa della pagina: titolo a sinistra, a destra gli strumenti e l'interruttore dei due momenti */
+.testa-soundboard {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  margin-bottom: 0.75rem;
+}
+
+.testa-titolo {
+  min-width: 0;
+}
+
+.testa-titolo h1 {
+  margin: 0;
+  overflow: hidden;
+  font-family: var(--insegna);
+  font-size: 1.9rem;
+  font-weight: 600;
+  line-height: 1.1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.testa-titolo .sotto {
+  margin-top: 0.1rem;
+  color: var(--tenue);
+  font-size: 0.85rem;
+}
+
+.testa-soundboard .spazio,
+.barra-gesti .spazio {
+  flex: 1;
+}
+
+.testa-soundboard button {
+  white-space: nowrap;
+}
+
+.testa-soundboard .interruttore {
+  color: var(--tenue);
+  font-size: 0.85rem;
+}
+
+button.con-icona {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+svg.ic {
+  width: 1rem;
+  height: 1rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* l'interruttore dei due momenti: sempre visibile, sempre nello stesso posto. Ciano = suona, ambra = in attesa */
+.momento {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  background: var(--notte);
+  border: 1px solid var(--linea-forte);
+  border-radius: var(--raggio);
+}
+
+.momento button {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.35rem 0.85rem;
+  background: none;
+  border: 0;
+  border-radius: 2px;
+  color: var(--tenue);
+  font-weight: 600;
+}
+
+.momento button[aria-pressed='true'][data-momento='suona'] {
+  background: var(--ciano-scuro);
+  color: var(--ciano);
+}
+
+.momento button[aria-pressed='true'][data-momento='modifica'] {
+  background: var(--ambra-scuro);
+  color: var(--ambra);
+}
+
+.momento kbd {
+  min-width: 0;
+  padding: 0.12rem 0.3rem;
+  background: transparent;
+  border-color: currentColor;
+  color: inherit;
+  font-size: 0.68rem;
+  opacity: 0.7;
+}
+
+.momento button[aria-pressed='false'] kbd {
+  display: none;
+}
+
+/* barra dei gesti: compare solo in Modifica */
+.barra-gesti {
+  display: flex;
+  align-items: center;
+  gap: 1.1rem;
+  margin-bottom: 0.7rem;
+  padding: 0.4rem 0.5rem 0.4rem 0.8rem;
+  background: var(--ambra-scuro);
+  border: 1px solid color-mix(in srgb, var(--ambra) 35%, transparent);
+  border-radius: var(--raggio);
+  color: color-mix(in srgb, var(--testo) 82%, var(--ambra));
+  font-size: 0.82rem;
+}
+
+.barra-gesti strong {
+  color: var(--ambra);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.barra-gesti .gesto {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  white-space: nowrap;
+}
+
+.barra-gesti .gesto kbd {
+  background: color-mix(in srgb, var(--notte) 70%, var(--ambra-scuro));
+}
+
+button.icona-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+}
+
+.barra-gesti .icona-btn {
+  width: 1.8rem;
+  height: 1.8rem;
+  background: transparent;
+  border-color: color-mix(in srgb, var(--ambra) 30%, transparent);
+  color: var(--ambra);
+}
+
+@media (max-width: 1240px) {
+  .barra-gesti .gesto.facoltativo {
+    display: none;
+  }
+}
+
+@media (max-width: 1180px) {
+  .testa-soundboard .testo-musica {
+    display: none;
+  }
+}
+
+/* scene: una sola accesa */
 .scene {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
-  margin-bottom: 1.75rem;
+  min-height: 2.1rem;
+  margin-bottom: 0.9rem;
+}
+
+.scene .etichetta {
+  margin-right: 0.2rem;
+  color: var(--tenue);
+  font-size: 0.85rem;
 }
 
 .scena-voce {
@@ -2577,11 +2879,16 @@ button.icona.play-editor.in-caricamento {
 }
 
 button.scena {
-  border-radius: 999px;
-  padding: 0.4rem 1.1rem;
-  font-family: var(--insegna);
-  font-size: 1rem;
-  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  background: var(--asfalto);
+  font-size: 0.9rem;
+}
+
+button.scena small {
+  color: var(--tenue);
+  font-size: 0.75rem;
 }
 
 button.scena.attiva {
@@ -2590,13 +2897,31 @@ button.scena.attiva {
   color: var(--ciano);
 }
 
-button.scena.nuova {
+button.scena.attiva small {
+  color: inherit;
+  opacity: 0.8;
+}
+
+button.scena.salva-scena {
   background: none;
   border-style: dashed;
   color: var(--tenue);
-  font-family: var(--corpo);
-  font-size: 0.85rem;
-  font-weight: 400;
+  font-size: 0.88rem;
+}
+
+.scena-voce .campo-rinomina {
+  width: 9rem;
+}
+
+/* un nome che si scrive sul posto: gruppo o scena */
+.campo-rinomina {
+  padding: 0.1rem 0.35rem;
+  background: var(--notte);
+  border: 1px solid var(--ciano);
+  border-radius: var(--raggio);
+  box-shadow: 0 0 0 1px var(--ciano);
+  color: var(--testo);
+  outline: none;
 }
 
 .gruppo-suoni {
@@ -2609,10 +2934,51 @@ button.scena.nuova {
   outline-offset: 6px;
 }
 
-.gruppo-suoni h2 {
-  margin-bottom: 0.6rem;
-  font-family: var(--corpo);
-  font-size: 0.9rem;
+.gruppo-testa {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
+  margin-bottom: 0.4rem;
+}
+
+.gruppo-testa h2 {
+  margin: 0;
+  font-family: var(--insegna);
+  font-size: 1rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  line-height: 1.3;
+}
+
+.in-modifica .gruppo-testa h2 {
+  cursor: text;
+}
+
+.gruppo-testa small {
+  color: var(--tenue);
+  font-size: 0.78rem;
+}
+
+.gruppo-testa .campo-rinomina {
+  width: 14rem;
+  font-family: var(--insegna);
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+button.togli-gruppo {
+  margin-left: auto;
+  opacity: 0;
+}
+
+.gruppo-testa:hover button.togli-gruppo,
+button.togli-gruppo:focus-visible {
+  opacity: 1;
+}
+
+button.nuovo-gruppo {
+  background: none;
+  border-style: dashed;
   color: var(--tenue);
 }
 
@@ -2633,9 +2999,12 @@ button.scena.nuova {
   --suono-inchiostro: #14151f;
 }
 
+/* ---- griglia della soundboard ----
+   Ogni gruppo è una griglia a cinque colonne fisse, come le righe dei tasti; tutti i riquadri hanno la
+   stessa altezza, anche con icona o immagine. Sotto: il trascinamento, le celle vuote, le intestazioni. */
 .griglia-suoni {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 0.6rem;
 }
 
@@ -2644,7 +3013,7 @@ button.scena.nuova {
   position: relative;
   display: flex;
   flex-direction: column;
-  min-height: 7.6rem;
+  height: 7.5rem;
   background: var(--asfalto);
   border: 1px solid var(--linea);
   border-radius: 6px;
@@ -2659,17 +3028,31 @@ button.scena.nuova {
   border-color: var(--linea-forte);
 }
 
-button.riquadro-tocco {
+.riquadro-tocco {
   flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 0.35rem;
+  gap: 0.3rem;
   width: 100%;
-  padding: 0.6rem 0.7rem 0.45rem;
+  padding: 0.55rem 0.7rem 0.4rem;
   text-align: left;
-  background: none;
-  border: none;
-  border-radius: 0;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* il centro del riquadro: il nome, col gettone a sinistra se c'è */
+.riquadro-medio {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+
+.riquadro.con-gettone .riquadro-medio {
+  align-items: center;
 }
 
 .riquadro-testa {
@@ -2701,29 +3084,42 @@ kbd {
 }
 
 .riquadro-nome {
+  flex: 1;
+  min-width: 0;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
+  overflow-wrap: anywhere;
   font-family: var(--insegna);
   font-size: 1.05rem;
   font-weight: 600;
   line-height: 1.2;
 }
 
-/* gettone: l'icona o l'immagine del suono, grande e al centro; il nome resta sotto */
-.riquadro.con-gettone .riquadro-nome {
-  text-align: center;
+.riquadro-nome-campo {
+  width: calc(100% + 0.6rem);
+  margin: -0.1rem -0.3rem;
+  padding: 0.05rem 0.25rem;
+  background: var(--notte);
+  border: 1px solid var(--ambra);
+  border-radius: 3px;
+  color: var(--testo);
+  font: inherit;
+  user-select: text;
+  -webkit-user-select: text;
 }
 
+/* gettone: l'icona o l'immagine del suono, a sinistra del nome; piccolo, così il riquadro
+   non diventa più alto di quelli senza */
 .gettone {
   display: grid;
   place-items: center;
-  width: 3.6rem;
-  height: 3.6rem;
-  margin: 0.15rem auto 0.1rem;
+  flex: none;
+  width: 2.5rem;
+  height: 2.5rem;
   background: var(--asfalto-alto);
-  border-radius: 10px;
+  border-radius: 8px;
   color: var(--testo);
   overflow: hidden;
 }
@@ -2734,8 +3130,6 @@ kbd {
 }
 
 .gettone.con-immagine {
-  width: 100%;
-  height: 4.2rem;
   border-radius: 4px;
 }
 
@@ -2914,14 +3308,37 @@ kbd {
 }
 
 .riquadro.selezionato {
-  outline: 2px solid var(--ambra);
-  outline-offset: 2px;
+  border-color: var(--ambra);
+  box-shadow: 0 0 0 1px var(--ambra);
+}
+
+.riquadro.selezionato.colorato:not(.con-gettone) {
+  box-shadow:
+    0 0 0 1px var(--ambra),
+    inset 0 3px 0 var(--suono);
 }
 
 .riquadro-volume {
   width: auto;
   height: 4px;
   margin: 0 0.7rem 0.6rem;
+}
+
+/* in Modifica il volume è una barra ferma, alta come il cursore di Suona: i riquadri non cambiano misura */
+.riquadro-volume-fermo {
+  display: block;
+  position: relative;
+  height: 4px;
+  margin: 0 0.7rem 0.6rem;
+  background: var(--linea);
+  border-radius: 2px;
+}
+
+.riquadro-volume-fermo > span {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--onda);
+  border-radius: 2px;
 }
 
 .riquadro.aggiungi {
@@ -2940,7 +3357,7 @@ kbd {
 
 /* i campi file si aprono dalla loro etichetta: il controllo nativo resta nascosto */
 .riquadro.aggiungi input,
-.soundboard-vuota input,
+.strada input,
 .pulsante-file input {
   position: absolute;
   width: 1px;
@@ -2950,7 +3367,7 @@ kbd {
 
 .riquadro.aggiungi:focus-within,
 .pulsante-file:focus-within,
-.soundboard-vuota:focus-within {
+.strada:focus-within {
   outline: 2px solid var(--ciano);
   outline-offset: 2px;
 }
@@ -2966,37 +3383,289 @@ kbd {
   cursor: pointer;
 }
 
-.soundboard-vuota {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.6rem;
-  padding: 4rem 2rem;
-  border: 2px dashed var(--linea-forte);
+/* la soundboard vuota: tre strade per riempirla, le stesse del dialogo di creazione */
+.vuota {
+  margin-top: 0.4rem;
+  padding: 2.4rem 2rem 2.2rem;
+  border: 1.5px dashed var(--linea-forte);
   border-radius: 8px;
-  color: var(--tenue);
   text-align: center;
-  cursor: pointer;
 }
 
-.soundboard-vuota strong {
-  font-family: var(--insegna);
-  font-size: 1.5rem;
-  color: var(--testo);
-}
-
-.soundboard-vuota.sopra {
+.vuota.sopra {
   border-color: var(--ciano);
   background: var(--ciano-scuro);
 }
 
-.soundboard-fondo {
+/* gruppi: l'intestazione è anche un bersaglio (un riquadro lasciato lì va in fondo al gruppo) */
+.gruppo-soundboard {
+  margin-bottom: 1.25rem;
+}
+
+.gruppo-testa {
   display: flex;
-  gap: 0.75rem;
-  margin-top: 0.5rem;
-  padding-top: 1rem;
-  border-top: 1px solid var(--linea);
+  align-items: baseline;
+  gap: 0.6rem;
+  padding: 0.25rem 0.4rem;
+  margin: 0 -0.4rem 0.4rem;
+  border: 1px dashed transparent;
+  border-radius: var(--raggio);
+}
+
+.gruppo-testa h2 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: 0.01em;
+}
+
+.gruppo-testa small {
+  color: var(--tenue);
+  font-size: 0.78rem;
+}
+
+.gruppo-testa .arrivo {
+  margin-left: auto;
+  color: var(--ambra);
+  font-size: 0.8rem;
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+
+.gruppo-testa.bersaglio {
+  border-color: var(--ambra);
+  background: var(--ambra-scuro);
+}
+
+.gruppo-testa.bersaglio .arrivo {
+  opacity: 1;
+}
+
+/* celle vuote: il resto della riga, tratteggiato in Modifica; la prima aggiunge suoni */
+.cella-vuota {
+  height: 7.5rem;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  background: none;
+  border: 1px dashed var(--linea-forte);
+  border-radius: 6px;
+  color: var(--tenue);
+  font-size: 0.8rem;
+  text-align: center;
+}
+
+.cella-vuota.aggiungi b {
+  display: block;
+  color: var(--testo);
+  font-size: 0.88rem;
+  font-weight: 500;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .cella-vuota.aggiungi:hover:not(:disabled) {
+    border-color: var(--tenue);
+    color: var(--testo);
+  }
+}
+
+.cella-vuota.bersaglio {
+  border-style: solid;
+  border-color: var(--ambra);
+  background: var(--ambra-scuro);
+  color: var(--ambra);
+}
+
+/* Modifica: il riquadro si prende e si sposta. Suona: nessuna maniglia, il clic lancia */
+.riquadro.in-modifica .riquadro-tocco {
+  cursor: grab;
+}
+
+.riquadro-presa {
+  display: inline-flex;
+  margin-left: 0.3rem;
+  color: var(--tenue);
+  opacity: 0.5;
+}
+
+.riquadro-presa svg {
+  width: 0.7rem;
+  height: 0.9rem;
+  fill: currentColor;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .riquadro.in-modifica:hover .riquadro-presa {
+    opacity: 1;
+  }
+}
+
+.riquadro-tocco:focus-visible {
+  outline-offset: -3px;
+}
+
+/* trascinamento: il riquadro preso lascia un buco, il vicino scivola, il fantasma segue il puntatore */
+body.trascina,
+body.trascina * {
+  cursor: grabbing !important;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.riquadro.buco {
+  opacity: 0.25;
+  border-style: dashed;
+}
+
+.riquadro.buco.copia {
+  opacity: 1;
+  border-style: solid;
+}
+
+.riquadro.buco.coperto {
+  visibility: hidden;
+}
+
+.riquadro.scosta {
+  transition: transform 180ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.riquadro.bersaglio-scambio {
+  border-color: var(--ambra);
+  border-style: dashed;
+  opacity: 0.45;
+}
+
+.riquadro.sopra-file {
+  border-color: var(--ciano);
+  background: var(--ciano-scuro);
+}
+
+.riquadro.fantasma {
+  position: fixed;
+  z-index: 50;
+  margin: 0;
+  pointer-events: none;
+  border-color: var(--ambra);
+  box-shadow:
+    0 14px 30px color-mix(in srgb, var(--ombra) calc(55% * var(--ombra-forza)), transparent),
+    0 0 0 1px var(--ambra);
+  opacity: 0.9;
+}
+
+.riquadro.fantasma.anteprima-scambio {
+  z-index: 45;
+  border: 1px dashed var(--ambra);
+  box-shadow: none;
+}
+
+.etichetta-gesto {
+  position: fixed;
+  z-index: 51;
+  padding: 0.12rem 0.45rem;
+  background: var(--ambra);
+  border-radius: 3px;
+  color: var(--notte);
+  font-size: 0.72rem;
+  font-weight: 700;
+  white-space: nowrap;
+  pointer-events: none;
+  transform: translateX(-50%);
+}
+
+.segno-inserisci {
+  position: fixed;
+  z-index: 40;
+  width: 3px;
+  background: var(--ambra);
+  border-radius: 2px;
+  pointer-events: none;
+}
+
+/* il testo che i lettori di schermo leggono senza che si veda: gli spostamenti da tastiera */
+.solo-lettori {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .riquadro.scosta {
+    transition: none;
+  }
+}
+
+.vuota h2 {
+  margin: 0;
+  font-family: var(--insegna);
+  font-size: 1.45rem;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.vuota p {
+  max-width: 44ch;
+  margin: 0.4rem auto 0;
+  color: var(--tenue);
+  font-size: 0.92rem;
+}
+
+.strade {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 13.5rem));
+  gap: 0.8rem;
+  justify-content: center;
+  margin-top: 1.5rem;
+}
+
+.strada {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 1rem 0.8rem;
+  background: var(--asfalto);
+  border: 1px solid var(--linea);
+  border-radius: 6px;
+  color: var(--testo);
+  text-align: center;
+  cursor: pointer;
+}
+
+.strada svg.ic {
+  width: 1.4rem;
+  height: 1.4rem;
+  color: var(--ciano);
+}
+
+.strada b {
+  font-size: 0.92rem;
+  font-weight: 600;
+}
+
+.strada small {
+  color: var(--tenue);
+  font-size: 0.78rem;
+  line-height: 1.35;
+}
+
+.strada.non-pulsante {
+  background: none;
+  border-style: dashed;
+  border-color: var(--linea-forte);
+  cursor: default;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  button.strada:hover,
+  label.strada:hover {
+    border-color: var(--linea-forte);
+  }
 }
 
 button.elimina {
@@ -3018,6 +3687,316 @@ button.elimina {
   background: var(--asfalto);
   border: 1px solid var(--linea);
   border-radius: 6px;
+}
+
+/* l'Ispettore di un suono o della soundboard: intestazione, corpo che scorre, azioni sempre in vista */
+.ispettore.con-corpo {
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
+.isp-testa {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.75rem 0.6rem 0.7rem 0.85rem;
+  border-bottom: 1px solid var(--linea);
+}
+
+.isp-colore {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 1.9rem;
+  height: 1.9rem;
+  background: var(--asfalto-alto);
+  border: 1px solid var(--linea-forte);
+  border-radius: 6px;
+}
+
+.isp-colore.colorato {
+  background: var(--suono);
+  border-color: var(--suono);
+}
+
+.isp-colore kbd {
+  min-width: 0;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  color: var(--testo);
+  font-size: 0.8rem;
+}
+
+.isp-colore.colorato kbd {
+  color: var(--suono-inchiostro);
+}
+
+.isp-titolo {
+  min-width: 0;
+}
+
+.isp-titolo h3 {
+  margin: 0;
+  overflow: hidden;
+  font-family: var(--insegna);
+  font-size: 1.15rem;
+  font-weight: 600;
+  line-height: 1.15;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.isp-titolo .stato {
+  color: var(--tenue);
+  font-size: 0.75rem;
+}
+
+.isp-titolo .stato.salvato {
+  color: var(--ciano);
+}
+
+.isp-testa .chiudi {
+  margin-left: auto;
+}
+
+.nota-ritocco {
+  margin: 0.6rem 0.85rem 0;
+  padding: 0.45rem 0.6rem;
+  background: var(--ciano-scuro);
+  border-radius: var(--raggio);
+  color: color-mix(in srgb, var(--testo) 80%, var(--ciano));
+  font-size: 0.8rem;
+}
+
+.isp-corpo {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 1rem;
+  min-height: 0;
+  padding: 0.85rem 0.85rem 0.8rem;
+  overflow-y: auto;
+}
+
+.isp-azioni {
+  display: flex;
+  gap: 0.5rem;
+  padding: 0.7rem 0.85rem;
+  border-top: 1px solid var(--linea);
+}
+
+.isp-azioni button {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  font-size: 0.88rem;
+}
+
+.isp-azioni kbd {
+  min-width: 0;
+  font-size: 0.66rem;
+  opacity: 0.8;
+}
+
+button.pericolo {
+  color: var(--errore);
+}
+
+.riga-cursore {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin-top: 0.35rem;
+}
+
+.riga-cursore input {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  accent-color: var(--ciano);
+}
+
+.ispettore-campo .riga-cursore .valore {
+  float: none;
+  width: 2.8rem;
+  text-align: right;
+}
+
+button.largo {
+  display: block;
+  width: 100%;
+  margin-top: 0.35rem;
+}
+
+/* il tasto del suono: un clic e si preme quello nuovo */
+.tasto-btn {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  width: 100%;
+  margin-top: 0.35rem;
+  padding: 0.35rem 0.5rem;
+  background: var(--notte);
+  border-color: var(--linea-forte);
+  color: var(--testo);
+  text-align: left;
+}
+
+.tasto-btn kbd {
+  min-width: 1.7rem;
+  font-size: 0.85rem;
+}
+
+.tasto-btn span {
+  color: var(--tenue);
+  font-size: 0.82rem;
+}
+
+.tasto-btn.ascolta {
+  border-color: var(--ambra);
+  box-shadow: 0 0 0 1px var(--ambra);
+}
+
+.tasto-btn.ascolta span {
+  color: var(--ambra);
+}
+
+.conflitto {
+  margin-top: 0.45rem;
+  padding: 0.55rem 0.6rem;
+  background: var(--ambra-scuro);
+  border-radius: var(--raggio);
+  color: var(--testo);
+  font-size: 0.84rem;
+}
+
+.conflitto .riga {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.45rem;
+}
+
+.conflitto button {
+  padding: 0.25rem 0.6rem;
+  font-size: 0.82rem;
+}
+
+button.collegamento {
+  display: block;
+  margin-top: 0.35rem;
+  padding: 0;
+  background: none;
+  border: 0;
+  color: var(--tenue);
+  font-size: 0.78rem;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+button.collegamento:hover {
+  color: var(--testo);
+}
+
+/* l'aspetto (colore, icona, immagine) sta in fondo e si apre solo quando serve */
+details.aspetto {
+  border-top: 1px solid var(--linea);
+}
+
+details.aspetto > summary {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.6rem 0 0.4rem;
+  font-size: 0.9rem;
+  list-style: none;
+  cursor: pointer;
+}
+
+details.aspetto > summary::-webkit-details-marker {
+  display: none;
+}
+
+details.aspetto > summary small {
+  margin-left: auto;
+  color: var(--tenue);
+  font-size: 0.76rem;
+}
+
+.freccia-aspetto {
+  width: 0.45rem;
+  height: 0.45rem;
+  border-right: 1.7px solid currentColor;
+  border-bottom: 1.7px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+details.aspetto[open] > summary .freccia-aspetto {
+  transform: rotate(45deg);
+}
+
+details.aspetto > .ispettore-campo {
+  margin-top: 0.7rem;
+}
+
+/* avviso con Annulla: in basso a sinistra, sopra la striscia della soundboard */
+.avvisi-pagina {
+  position: fixed;
+  bottom: 9.6rem;
+  left: calc(16rem + 2rem);
+  z-index: 60;
+  pointer-events: none;
+}
+
+.avviso-pagina {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  padding: 0.5rem 0.55rem 0.5rem 0.95rem;
+  background: var(--testo);
+  border-radius: 6px;
+  box-shadow: 0 0.6rem 1.75rem color-mix(in srgb, var(--ombra) calc(50% * var(--ombra-forza)), transparent);
+  color: var(--notte);
+  font-size: 0.92rem;
+  pointer-events: auto;
+  animation: avviso-entra 200ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.avviso-pagina button {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.28rem 0.7rem;
+  background: var(--notte);
+  border-color: var(--notte);
+  color: var(--testo);
+  font-size: 0.86rem;
+  font-weight: 600;
+}
+
+.avviso-pagina kbd {
+  min-width: 0;
+  background: transparent;
+  border-color: var(--linea-forte);
+  color: var(--tenue);
+  font-size: 0.66rem;
+}
+
+@keyframes avviso-entra {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .avviso-pagina {
+    animation: none;
+  }
 }
 
 .ispettore-testa {
@@ -3437,46 +4416,208 @@ button.striscia-nome {
   }
 }
 
-/* pagina di tutte le soundboard: schede come gli album, una sezione per ambientazione */
+/* pagina di tutte le soundboard: una sezione per ambientazione, le card vanno a capo e restano in finestra */
 .gruppo-soundboard h2 {
-  margin: 0 0 0.5rem;
+  margin: 0 0 0.6rem;
   font-size: 1.15rem;
 }
 
-/* copertina grande: 3 × 3 tasti, pieni quanti sono i suoni */
-.copertina.soundboard.grande {
-  padding: 18%;
-}
-
-.tasti-copertina {
+.elenco-sb {
+  list-style: none;
+  margin: 0 0 2rem;
+  padding: 0;
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 12%;
-  width: 100%;
-  height: 100%;
+  /* min(100%, …): in una finestra stretta la colonna non supera mai la pagina */
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));
+  gap: 0.9rem;
 }
 
-.tasti-copertina span {
-  border-radius: calc(var(--raggio) / 2);
-  border: 1.5px solid currentColor;
-  opacity: 0.35;
+.card-sb {
+  position: relative;
+  min-width: 0;
+  display: grid;
+  align-content: start;
+  background: var(--asfalto);
+  border: 1px solid var(--linea);
+  border-radius: calc(var(--raggio) * 2);
+  transition: border-color 120ms ease-out;
 }
 
-.tasti-copertina span.pieno {
-  background: currentColor;
-  opacity: 0.85;
+.card-sb:hover,
+.card-sb:focus-within,
+.card-sb:has([aria-expanded='true']) {
+  border-color: var(--linea-forte);
 }
 
+.card-sb.attiva {
+  border-color: color-mix(in srgb, var(--ciano) 55%, var(--linea));
+}
 
-.campo-ambientazione {
-  display: flex;
+.card-sb .apri {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
-  gap: 0.6rem;
+  gap: 0.9rem;
+  width: 100%;
+  min-width: 0;
+  /* a destra resta il posto del «⋯», che non copre il nome */
+  padding: 0.75rem 2.4rem 0.75rem 0.75rem;
+  text-align: left;
+  background: none;
+  border: none;
+  border-radius: inherit;
+}
+
+.card-sb button.apri:hover {
+  background: var(--asfalto-alto);
+}
+
+.card-sb .testi {
+  display: grid;
+  gap: 0.2rem;
+  min-width: 0;
+}
+
+.card-sb .nome {
+  font: 600 1.1rem/1.2 var(--insegna);
+  /* i nomi lunghi vanno a capo su due righe al massimo, poi si tagliano */
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.card-sb .sotto {
+  font-size: 0.85rem;
   color: var(--tenue);
 }
 
-.campo-ambientazione input {
-  width: 16rem;
+.card-sb .sotto.suona-ora {
+  color: var(--ciano);
+}
+
+.card-sb .nome-in-modifica {
+  width: 100%;
+  min-width: 0;
+}
+
+/* il «⋯» in alto a destra: compare al passaggio e con la tastiera, resta mentre la tendina è aperta */
+.card-menu {
+  position: absolute;
+  top: 0.4rem;
+  right: 0.35rem;
+}
+
+.card-menu .menu-azioni > .icona {
+  opacity: 0;
+  font-size: 1.2rem;
+}
+
+.card-sb:hover .card-menu .menu-azioni > .icona,
+.card-sb:focus-within .card-menu .menu-azioni > .icona,
+.card-menu .menu-azioni > .icona[aria-expanded='true'] {
+  opacity: 1;
+}
+
+.card-sb .nome-doppio {
+  margin: 0;
+  padding: 0 0.75rem 0.7rem;
+  font-size: 0.82rem;
+  color: var(--ambra);
+}
+
+.nome-doppio button {
+  padding: 0;
+  background: none;
+  border: none;
+  color: var(--testo);
+  text-decoration: underline;
+}
+
+.finestra-nuova .nome-doppio {
+  margin: -0.25rem 0 0.5rem;
+  font-size: 0.82rem;
+  color: var(--ambra);
+}
+
+.menu button.pericolo:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--errore) 18%, transparent);
+  border-color: transparent;
+}
+
+/* la soundboard in piccolo: 3 × 3 riquadri, ognuno col colore e l'icona del suo suono */
+.miniatura-sb {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 3px;
+  width: 5.5rem;
+  aspect-ratio: 1;
+  padding: 5px;
+  background: var(--notte);
+  border-radius: calc(var(--raggio) * 1.5);
+}
+
+.miniatura-sb.suona {
+  box-shadow: 0 0 0 1px var(--ciano);
+}
+
+.miniatura-sb .cella {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  border-radius: 3px;
+  color: var(--testo);
+}
+
+.miniatura-sb .cella.colorata {
+  background: var(--suono);
+  color: var(--suono-inchiostro);
+}
+
+.miniatura-sb .cella.piena {
+  background: var(--linea-forte);
+}
+
+.miniatura-sb .cella.vuota {
+  border: 1px dashed var(--linea);
+}
+
+.miniatura-sb .maschera-icona {
+  width: 70%;
+  height: 70%;
+}
+
+/* l'avviso con «Annulla» dopo l'eliminazione: resta qualche secondo, poi sparisce */
+.avviso-annulla {
+  position: fixed;
+  right: 1.25rem;
+  bottom: 9rem;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  max-width: 28rem;
+  padding: 0.6rem 0.9rem;
+  background: var(--asfalto-alto);
+  border: 1px solid var(--linea-forte);
+  border-radius: var(--raggio);
+  box-shadow: 0 0.75rem 2rem color-mix(in srgb, var(--ombra) calc(50% * var(--ombra-forza)), transparent);
+}
+
+.avviso-annulla span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.avviso-annulla button {
+  padding: 0;
+  background: none;
+  border: none;
+  color: var(--ciano);
+  font-weight: 600;
 }
 
 /* l'ambientazione sotto il titolo: porta alla pagina di tutte le soundboard */
@@ -3493,219 +4634,329 @@ button.striscia-nome {
   text-decoration: underline;
 }
 
-/* pannello Cerca suoni: nella colonna dell'ispettore, più largo per i nomi dei suoni */
-.pagina-soundboard.con-ispettore:has(.cerca-suoni) {
-  grid-template-columns: minmax(0, 1fr) 24rem;
-}
-
-.cerca-campo {
-  display: flex;
-  gap: 0.5rem;
-}
-
-.cerca-campo input {
-  flex: 1;
+/* Cerca suoni: pannello a tutta finestra sopra il contenuto, tra la barra laterale e il lettore.
+   Due colonne: a sinistra filtri e risultati, a destra la scheda del suono scelto. */
+.cerca-suoni {
+  grid-area: contenuto;
+  position: relative;
+  z-index: 5;
   min-width: 0;
-}
-
-.risultati-freesound {
-  list-style: none;
-  margin: 0;
-  padding: 0;
+  min-height: 0;
   display: flex;
   flex-direction: column;
+  background: var(--notte);
+  overflow: hidden;
+  animation: cerca-entra 200ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 
-.risultati-freesound li {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: 0.25rem 0.6rem;
+@keyframes cerca-entra {
+  from {
+    opacity: 0;
+    transform: scale(0.99);
+  }
+}
+
+.cerca-suoni .ric-testa {
+  display: flex;
   align-items: center;
-  padding: 0.55rem 0;
-  border-top: 1px solid var(--linea);
-}
-
-.risultati-freesound .ascolta.attivo {
-  color: var(--ciano);
-}
-
-.risultato-testo {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.risultato-testo .nome {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.risultato-testo .sotto {
-  color: var(--tenue);
-  font-size: 0.85em;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* filtri: tipo come interruttori, durata e ordine come menu, su una riga che va a capo */
-.filtri-freesound {
-  display: flex;
+  gap: 0.8rem;
   flex-wrap: wrap;
-  gap: 0.4rem;
+  padding: 0.9rem 1.5rem 0.7rem;
+  border-bottom: 1px solid var(--linea);
 }
 
-.scelta-tipo {
+.cerca-suoni .ric-testa h2 {
+  margin-right: auto;
+  font-size: 1.45rem;
+  line-height: 1.1;
+}
+
+.cerca-suoni .ric-testa h2 small {
+  display: block;
+  margin-top: 0.15rem;
+  font: 400 0.8rem/1.3 var(--corpo);
+  color: var(--tenue);
+}
+
+.cerca-suoni .arrivo-gruppo {
   display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.86rem;
+  color: var(--tenue);
+}
+
+.cerca-suoni .arrivo-gruppo select {
+  min-width: 10rem;
+  color: var(--testo);
+}
+
+.cerca-suoni .ric-filtri {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.7rem 1.5rem;
+  border-bottom: 1px solid var(--linea);
+}
+
+.cerca-suoni .campo-cerca {
+  position: relative;
+  flex: 0 1 24rem;
+  margin: 0;
+}
+
+.cerca-suoni .campo-cerca svg {
+  position: absolute;
+  left: 0.6rem;
+  top: 50%;
+  width: 1rem;
+  height: 1rem;
+  transform: translateY(-50%);
+  fill: none;
+  stroke: var(--tenue);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  pointer-events: none;
+}
+
+.cerca-suoni .campo-cerca input {
+  width: 100%;
+  padding-left: 2rem;
+}
+
+.cerca-suoni .conta-risultati {
+  margin-left: auto;
+  color: var(--tenue);
+  font-size: 0.84rem;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* tipo come interruttori, nello stile dei menu accanto */
+.cerca-suoni .scelta-tipo {
+  display: inline-flex;
+  flex: none;
   border: 1px solid var(--linea-forte);
   border-radius: var(--raggio);
   overflow: hidden;
 }
 
-.scelta-tipo button {
+.cerca-suoni .scelta-tipo button {
   border: none;
   border-radius: 0;
-  padding: 0.2rem 0.55rem;
-  font-size: 0.85em;
+  padding: 0.32rem 0.7rem;
   background: none;
 }
 
-.scelta-tipo button + button {
+.cerca-suoni .scelta-tipo button + button {
   border-left: 1px solid var(--linea-forte);
 }
 
-.scelta-tipo button.attivo {
+.cerca-suoni .scelta-tipo button.attivo {
   background: var(--ciano-scuro);
   color: var(--ciano);
 }
 
-.filtri-freesound select {
-  font-size: 0.85em;
-}
-
-/* l'immagine di Freesound ha il fondo nero e l'onda colorata: in grigio e in screen resta solo
-   l'onda, nei toni di quelle dell'app */
-.onda-freesound {
-  grid-column: 2;
-  width: 100%;
-  height: 2.2rem;
-  object-fit: fill;
-  mix-blend-mode: screen;
-  filter: grayscale(1) brightness(1.3);
-  opacity: 0.6;
-}
-
-.aggiungi-come .simili {
-  margin-left: auto;
-  font-size: 0.85em;
-}
-
-/* sotto il testo, allineati a lui: Loop, Colpo, Sparso */
-.aggiungi-come {
-  grid-column: 2;
-  display: flex;
-  gap: 0.35rem;
-}
-
-.aggiungi-come button {
-  padding: 0.15rem 0.55rem;
-  font-size: 0.85em;
-}
-
-.aggiungi-come .aggiunto {
-  color: var(--ciano);
-  font-size: 0.85em;
-}
-
-.aggiungi-come button.attivo {
-  background: var(--ciano-scuro);
-  border-color: var(--ciano);
-  color: var(--ciano);
-}
-
-/* i suoni scelti restano in fondo al pannello mentre si scorrono i risultati */
-.selezione-freesound {
-  position: sticky;
-  bottom: -1rem;
-  margin: 0 -1rem -1rem;
-  padding: 0.8rem 1rem 1rem;
-  display: flex;
-  flex-direction: column;
-  gap: 0.6rem;
-  background: var(--asfalto-alto);
-  border-top: 1px solid var(--linea-forte);
-}
-
-.selezione-freesound h3 {
+.cerca-suoni .avviso-accesso {
   margin: 0;
-  font-size: 0.95rem;
-}
-
-.selezione-freesound ul {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 0.4rem;
-  max-height: 14rem;
-  overflow-y: auto;
-}
-
-/* nome su tutta la riga, accanto a ×; sotto tipo e gruppo */
-.selezione-freesound li {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
-  gap: 0.3rem;
-  align-items: center;
-  padding-bottom: 0.4rem;
+  padding: 0.5rem 1.5rem;
   border-bottom: 1px solid var(--linea);
 }
 
-.selezione-freesound li input {
-  grid-column: 1 / 3;
+.cerca-suoni .cerca-avviso {
+  padding: 1.5rem;
 }
 
-.selezione-freesound li .icona {
-  grid-column: 3;
-  grid-row: 1;
+.cerca-suoni .ric-corpo {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(20rem, 0.95fr) minmax(0, 1.25fr);
 }
 
-.selezione-freesound li input,
-.selezione-freesound li select {
-  min-width: 0;
-  font-size: 0.85em;
+.cerca-suoni .ric-colonna {
+  overflow: auto;
+  border-right: 1px solid var(--linea);
+  padding: 0.4rem 0;
 }
 
-.selezione-freesound h3 .peso {
-  margin-left: 0.5em;
-  color: var(--tenue);
-  font-weight: normal;
+.cerca-suoni .ric-colonna[aria-busy='true'] .risultati {
+  opacity: 0.55;
 }
 
-/* sotto la voce, durante lo scaricamento: in coda, barra con i MB arrivati, aggiunto */
-.stato-voce {
-  grid-column: 1 / -1;
+.cerca-suoni .vuoto,
+.cerca-suoni .simili-a {
   margin: 0;
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
+  padding: 0.7rem 1.2rem;
   color: var(--tenue);
-  font-size: 0.8em;
-  font-variant-numeric: tabular-nums;
+  font-size: 0.9rem;
 }
 
-.stato-voce.scarica {
+.cerca-suoni .risultati {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.cerca-suoni .risultato {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 0.25rem 0.7rem;
+  align-items: center;
+  padding: 0.55rem 1rem 0.55rem 1.2rem;
+  border-left: 3px solid transparent;
+  cursor: pointer;
+}
+
+.cerca-suoni .risultato.scelto {
+  background: var(--asfalto);
+  border-left-color: var(--ciano);
+}
+
+.cerca-suoni .risultato:focus-visible {
+  outline-offset: -2px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .cerca-suoni .risultato:hover {
+    background: var(--asfalto);
+  }
+}
+
+.cerca-suoni .risultato .ascolta {
+  width: 1.9rem;
+  height: 1.9rem;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+}
+
+.cerca-suoni .risultato .ascolta svg {
+  width: 0.75rem;
+  height: 0.75rem;
+  fill: currentColor;
+}
+
+.cerca-suoni .risultato .ascolta[aria-pressed='true'] {
+  color: var(--ciano);
+  border-color: var(--ciano);
+}
+
+.cerca-suoni .risultato-testo {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.cerca-suoni .risultato .nome {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+  font-size: 0.92rem;
+}
+
+.cerca-suoni .risultato .meta {
+  display: flex;
+  gap: 0.75rem;
+  overflow: hidden;
+  white-space: nowrap;
+  color: var(--tenue);
+  font-size: 0.78rem;
+}
+
+.cerca-suoni .risultato .meta .tipo {
   color: var(--testo);
 }
 
-.stato-voce.aggiunto {
-  color: var(--ciano);
+.cerca-suoni .risultato .meta .tag-riga {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.stato-voce progress {
+.cerca-suoni .risultato .aggiungi {
+  font-size: 0.82rem;
+  padding: 0.25rem 0.65rem;
+}
+
+.cerca-suoni .risultato .aggiunto {
+  padding: 0 0.3rem;
+  color: var(--ciano);
+  font-size: 0.8rem;
+}
+
+.cerca-suoni .altri {
+  display: block;
+  margin: 0.6rem 1.2rem 0.8rem;
+}
+
+.cerca-suoni .scheda-vuota {
+  display: grid;
+  place-items: center;
+  padding: 2rem;
+  color: var(--tenue);
+  text-align: center;
+}
+
+/* la scheda del suono */
+.cerca-suoni .scheda-suono {
+  min-width: 0;
+  overflow: auto;
+  padding: 1.1rem 1.6rem 1.2rem;
+  display: flex;
+  flex-direction: column;
+}
+
+.cerca-suoni .scheda-testa {
+  display: flex;
+  align-items: flex-start;
+  gap: 1rem;
+}
+
+.cerca-suoni .scheda-titolo {
   flex: 1;
+  min-width: 0;
+}
+
+.cerca-suoni .scheda-suono h3 {
+  margin: 0;
+  font: 600 1.55rem/1.15 var(--insegna);
+  overflow-wrap: anywhere;
+}
+
+.cerca-suoni .scheda-suono .autore {
+  margin: 0.2rem 0 0;
+  color: var(--tenue);
+  font-size: 0.86rem;
+}
+
+.cerca-suoni .scheda-suono .autore a {
+  color: var(--testo);
+}
+
+.cerca-suoni .scheda-aggiungi {
+  flex: none;
+  margin-top: 0.2rem;
+}
+
+.cerca-suoni .scheda-scarico,
+.cerca-suoni .scheda-errore {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.6rem;
+  margin: 0.5rem 0 0;
+  font-size: 0.82rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.cerca-suoni .scheda-errore {
+  color: var(--errore);
+}
+
+.cerca-suoni .scheda-scarico progress {
+  width: 10rem;
   height: 0.35rem;
   appearance: none;
   border: none;
@@ -3714,20 +4965,155 @@ button.striscia-nome {
   overflow: hidden;
 }
 
-.stato-voce progress::-webkit-progress-bar {
+.cerca-suoni .scheda-scarico progress::-webkit-progress-bar {
   background: var(--linea);
 }
 
-.stato-voce progress::-webkit-progress-value {
+.cerca-suoni .scheda-scarico progress::-webkit-progress-value {
   background: var(--ciano);
   transition: width 0.3s linear;
 }
 
-.errore-voce {
-  grid-column: 1 / -1;
+.cerca-suoni .onda-grande {
+  position: relative;
+  margin-top: 0.9rem;
+  padding: 0.6rem 0.7rem 0.5rem 3.4rem;
+  background: var(--asfalto);
+  border: 1px solid var(--linea);
+  border-radius: 6px;
+}
+
+.cerca-suoni .onda-grande .play {
+  position: absolute;
+  left: 0.7rem;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 2.2rem;
+  height: 2.2rem;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: var(--testo);
+  color: var(--notte);
+}
+
+.cerca-suoni .onda-grande .play svg {
+  width: 0.85rem;
+  height: 0.85rem;
+  fill: currentColor;
+}
+
+/* l'immagine di Freesound ha il fondo nero e l'onda colorata: in grigio e in screen resta solo
+   l'onda, nei toni di quelle dell'app */
+.cerca-suoni .onda-immagine {
+  display: block;
+  width: 100%;
+  height: 5.2rem;
+  object-fit: fill;
+  mix-blend-mode: screen;
+  filter: grayscale(1) brightness(1.3);
+  opacity: 0.75;
+}
+
+.cerca-suoni .senza-immagine {
   margin: 0;
-  color: var(--errore);
-  font-size: 0.8em;
+  padding: 1.6rem 0;
+  color: var(--tenue);
+  font-size: 0.85rem;
+}
+
+.cerca-suoni .spettro {
+  display: block;
+  width: 100%;
+  height: 2.6rem;
+  margin-top: 0.35rem;
+  border-radius: 3px;
+  object-fit: fill;
+  /* i colori pieni di Freesound stonano con l'app: più smorzati, restano leggibili */
+  filter: saturate(0.55) brightness(0.85);
+}
+
+.cerca-suoni .tempi {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 0.3rem;
+  color: var(--tenue);
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.cerca-suoni .dati {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.7rem 1rem;
+  margin: 1rem 0 0;
+}
+
+.cerca-suoni .dati dt {
+  color: var(--tenue);
+  font-size: 0.74rem;
+}
+
+.cerca-suoni .dati dd {
+  margin: 0.1rem 0 0;
+  font-size: 0.92rem;
+}
+
+.cerca-suoni .dati .nota {
+  color: var(--tenue);
+  font-size: 0.8rem;
+}
+
+.cerca-suoni .licenza {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.cerca-suoni .licenza b {
+  padding: 0 0.3rem;
+  background: var(--asfalto-alto);
+  border: 1px solid var(--linea-forte);
+  border-radius: 3px;
+  font-size: 0.78rem;
+}
+
+.cerca-suoni .etichette {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-top: 0.9rem;
+}
+
+.cerca-suoni .etichette span {
+  padding: 0.08rem 0.45rem;
+  background: var(--asfalto);
+  border: 1px solid var(--linea);
+  border-radius: 3px;
+  color: color-mix(in srgb, var(--testo) 80%, var(--tenue));
+  font-size: 0.78rem;
+}
+
+.cerca-suoni .descrizione {
+  max-width: 62ch;
+  margin: 0.9rem 0 0;
+  color: color-mix(in srgb, var(--testo) 85%, var(--tenue));
+  font-size: 0.88rem;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.cerca-suoni .scheda-piede {
+  padding: 0.9rem 0 0.2rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cerca-suoni {
+    animation: none;
+  }
 }
 
 .cerca-avviso {
@@ -3848,6 +5234,42 @@ button.link {
   text-decoration: line-through;
 }
 
+/* guida al tempo: il titolo della ricetta a sinistra, cosa fare a destra, una ricetta per riga */
+.pannello-guida {
+  width: min(46rem, 92vw);
+  padding: 0.7rem 0.9rem;
+}
+
+.guida-tempo h2 {
+  margin: 0 0 0.5rem;
+  font-size: 0.95rem;
+}
+
+.guida-tempo ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.guida-tempo li {
+  display: grid;
+  grid-template-columns: 11rem minmax(0, 1fr);
+  gap: 0.9rem;
+  padding: 0.4rem 0;
+  border-top: 1px solid var(--linea);
+  font-size: 0.85rem;
+  line-height: 1.4;
+}
+
+.guida-tempo li strong {
+  font-weight: 600;
+  color: var(--testo);
+}
+
+.guida-tempo li span {
+  color: var(--tenue);
+}
+
 button.icona.aiuto {
   font-weight: 700;
   font-size: 1rem;
@@ -3958,12 +5380,28 @@ button.icona.aiuto {
 
 .tratto-azioni {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
   margin-left: 1rem;
 }
 
+/* il perché una rampa non si può fare: su una riga sua, sotto i campi del tratto */
+.tratto-azioni .avviso-rampa {
+  flex-basis: 100%;
+  color: var(--errore);
+  font-size: 0.85rem;
+}
+
 .marcatore-tempo .etichetta-marcatore {
+  color: var(--tenue);
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* cosa ha misurato il tap tempo: larga quanto la frase più lunga, così i tocchi non spostano i pulsanti */
+.marcatore-tempo .misura-tap {
+  min-width: 12rem;
   color: var(--tenue);
   font-size: 0.85rem;
   font-variant-numeric: tabular-nums;
@@ -3997,6 +5435,14 @@ button.icona.aiuto {
 
 .finestra-nuova .spiega {
   margin: 0;
+  font-size: 0.86rem;
+}
+
+.finestra-tasti .annulla {
+  margin-right: auto;
+  background: none;
+  border-color: transparent;
+  color: var(--tenue);
 }
 
 .finestra-tasti {

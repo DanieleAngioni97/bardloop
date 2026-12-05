@@ -13,13 +13,19 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace
 from pathlib import PurePath
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from lettore.engine import protocol as p
 
-FORMAT_VERSION = 1
+FORMAT_VERSION = 2
+# i tasti dei riquadri, riga per riga come sulla tastiera; S, N e M sono del lettore
+# (frontend/src/lib/soundboard.ts, TASTI_RIQUADRI: stesso ordine)
+KEY_ROWS = ("1234567890", "qwertyuiop", "asdfghjkl", "zxcvbnm")
+PLAYER_KEYS = frozenset("snm")
+TILE_KEYS = "".join(k for k in "".join(KEY_ROWS) if k not in PLAYER_KEYS)
+NO_GROUP = "Senza gruppo"  # il gruppo di chi resta senza, se la soundboard non ne ha
 FADE_ALL_MS = 2000
 STOP_NOW_MS = 20
 VOLUME_RAMP_MS = 50
@@ -91,6 +97,9 @@ class Sound(_Model):
     )
     color: SoundColor | None = Field(default=None, alias="colore")
     image: str | None = Field(default=None, alias="immagine")
+    # il tasto che lo suona: appartiene al suono e lo segue quando si sposta; unico nella
+    # soundboard, mai uno dei tre del lettore; None = nessuno
+    key: str | None = Field(default=None, alias="tasto")
 
     @field_validator("image")
     @classmethod
@@ -98,6 +107,19 @@ class Sound(_Model):
         if value is not None and not plain_name(value).lower().endswith(IMAGE_SUFFIXES):
             raise ValueError(f"immagine non accettata (png, jpg o webp): {value!r}")
         return value
+
+    @field_validator("key")
+    @classmethod
+    def _tile_key(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        key = value.lower()
+        if len(key) != 1 or key not in TILE_KEYS:
+            raise ValueError(
+                f"tasto non valido: {value!r} (si usano le cifre e le lettere della tastiera; "
+                "S, N e M sono del lettore)"
+            )
+        return key
 
     @field_validator("interval_s")
     @classmethod
@@ -113,8 +135,26 @@ class Scene(_Model):
     sounds: dict[str, float] = Field(alias="suoni")
 
 
+def _upgrade_v1(data: dict[str, Any]) -> dict[str, Any]:
+    """Da v1 a v2: il tasto che il suono aveva per posizione (gruppo dopo gruppo, i primi 33)
+    diventa esplicito. I suoni di un gruppo che non c'è non stavano nella griglia: nessun tasto."""
+    upgraded = {k: v for k, v in data.items() if k != "version"} | {"versione": FORMAT_VERSION}
+    groups, sounds = data.get("gruppi"), data.get("suoni")
+    if not isinstance(groups, list) or not isinstance(sounds, list):
+        return upgraded  # forma sbagliata: ci pensa la validazione
+    grid = [s for g in groups for s in sounds if isinstance(s, dict) and s.get("gruppo") == g]
+    keys: dict[Any, str] = {}
+    for sound in grid:
+        if len(keys) < len(TILE_KEYS) and sound.get("id") not in keys:
+            keys[sound.get("id")] = TILE_KEYS[len(keys)]
+    upgraded["suoni"] = [
+        {**s, "tasto": keys.get(s.get("id"))} if isinstance(s, dict) else s for s in sounds
+    ]
+    return upgraded
+
+
 class Board(_Model):
-    version: Literal[1] = Field(default=FORMAT_VERSION, alias="versione")
+    version: Literal[2] = Field(default=FORMAT_VERSION, alias="versione")
     id: str
     name: str = Field(alias="nome")
     # raggruppa le soundboard nella loro pagina (Fantasy, Steampunk…); None = «Altre»
@@ -124,20 +164,56 @@ class Board(_Model):
     scenes: list[Scene] = Field(default_factory=list, alias="scene")
     ducking: bool = True
 
+    @model_validator(mode="before")
+    @classmethod
+    def _migrate(cls, data: Any) -> Any:
+        """Un file o un corpo di versione 1 si legge come versione 2; si scrive sempre in 2."""
+        if isinstance(data, dict) and data.get("versione", data.get("version")) == 1:
+            return _upgrade_v1(data)
+        return data
+
     @model_validator(mode="after")
     def _unique_ids(self) -> Board:
         ids = [s.id for s in self.sounds]
         if len(ids) != len(set(ids)):
             raise ValueError("due suoni con lo stesso id")
+        keys = [s.key for s in self.sounds if s.key is not None]
+        if len(keys) != len(set(keys)):
+            raise ValueError("due suoni con lo stesso tasto")
         return self
+
+    def tidied(self) -> Board:
+        """La soundboard senza riferimenti rotti, per il salvataggio: gli id di suoni che non
+        ci sono più escono dalle scene; un suono di un gruppo che non c'è passa nel primo gruppo
+        (o in «Senza gruppo» se la soundboard non ne ha), così non sparisce dalla griglia."""
+        ids = {s.id for s in self.sounds}
+        groups = list(self.groups)
+        known = set(groups)
+        if not groups and self.sounds:
+            groups = [NO_GROUP]
+        sounds = [
+            s if s.group in known else s.model_copy(update={"group": groups[0]})
+            for s in self.sounds
+        ]
+        scenes = [
+            sc.model_copy(update={"sounds": {i: v for i, v in sc.sounds.items() if i in ids}})
+            for sc in self.scenes
+        ]
+        return self.model_copy(update={"groups": groups, "sounds": sounds, "scenes": scenes})
 
     def sound(self, sound_id: str) -> Sound | None:
         return next((s for s in self.sounds if s.id == sound_id), None)
 
     def files(self) -> list[str]:
-        """I file della soundboard nell'ordine della griglia, senza doppioni."""
-        ordered = [s for g in self.groups for s in self.sounds if s.group == g]
-        ordered += [s for s in self.sounds if s.group not in self.groups]
+        """I file della soundboard nell'ordine in cui il motore li carica: prima i suoni con un
+        tasto, nell'ordine della tastiera (sono quelli che si suonano a memoria), poi gli altri
+        nell'ordine della griglia. Senza doppioni."""
+        grid = [s for g in self.groups for s in self.sounds if s.group == g]
+        grid += [s for s in self.sounds if s.group not in self.groups]
+        keyed = sorted(
+            (s for s in grid if s.key is not None), key=lambda s: TILE_KEYS.index(s.key or "")
+        )
+        ordered = keyed + [s for s in grid if s.key is None]
         return list(dict.fromkeys(v.file for s in ordered for v in s.variants))
 
 

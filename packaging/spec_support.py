@@ -68,6 +68,10 @@ def pd_payload(system: str, root: Path) -> tuple[Entries, Entries]:
     if system == "darwin":
         return [(str(root / "bin" / "pd"), PD_DESTINATION)], [license_file]
     if system == "win32":
+        # pd.com (console) è il Pd che il motore avvia: pd.exe è GUI e non garantisce stderr
+        if not (root / "bin" / "pd.com").is_file():
+            missing = root / "bin" / "pd.com"
+            raise SystemExit(f"{missing} manca: il motore su Windows parte con pd.com")
         return [], [(str(root / "bin"), PD_DESTINATION), license_file]
     return [], [(str(root / "bin" / "pd"), PD_DESTINATION), license_file]
 

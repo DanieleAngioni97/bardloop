@@ -32,3 +32,19 @@ def test_permission_checks_say_what_happens_on_windows() -> None:
     ]
 
     assert offenders == []
+
+
+# Cose che esistono solo su macOS e Linux. Un file di test che le usa deve dire, con
+# `sys.platform` (skipif o if), cosa succede su Windows: un Pd finto da `#!/bin/sh` non parte lì.
+POSIX_ONLY = ("#!/bin/sh", '"/bin/sh"', "os.fork(", "os.getuid(", "os.setsid(", "signal.SIGKILL")
+
+
+def test_posix_only_tools_in_tests_say_what_happens_on_windows() -> None:
+    offenders = []
+    for path in sorted(TESTS.rglob("test_*.py")):
+        text = path.read_text(encoding="utf-8")
+        used = [tool for tool in POSIX_ONLY if tool in text]
+        if used and "platform" not in text:
+            offenders.append(f"{path.relative_to(TESTS)}: {', '.join(used)}")
+
+    assert offenders == []

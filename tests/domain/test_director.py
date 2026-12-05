@@ -541,10 +541,12 @@ def test_sheet_updated_for_other_track_updates_queue_only() -> None:
     assert commands == [] and state.queue[1] == replace(T3, sheet=new)
 
 
-def test_audio_lost_and_recovered_do_not_touch_the_player() -> None:
+def test_audio_lost_recovered_and_actual_rate_do_not_touch_the_player() -> None:
     state = playing(mode="adaptive", position=12_000)
 
-    after, commands = run(state, p.AudioLost("closing audio"), p.AudioRecovered("reopened"))
+    after, commands = run(
+        state, p.AudioLost("closing audio"), p.AudioRecovered("reopened"), p.ActualRate(44100)
+    )
 
     assert commands == [] and after == state
 

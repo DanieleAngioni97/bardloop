@@ -304,12 +304,16 @@ class RoutingDecoder:
         self.decoders = list(decoders)
         self.extensions = frozenset().union(*(d.extensions for d in self.decoders))
 
-    def to_wav(self, source: Path, target: Path, rate: int, channels: int) -> None:
+    def pick(self, source: Path) -> FormatDecoder | None:
+        """Il decodificatore che leggerebbe `source`, o None se nessuno ne legge il tipo."""
         suffix = source.suffix.lower()
-        for decoder in self.decoders:
-            if suffix in decoder.extensions:
-                return decoder.to_wav(source, target, rate, channels)
-        raise ConversionError(f"{source.name}: formato non supportato su questo sistema")
+        return next((d for d in self.decoders if suffix in d.extensions), None)
+
+    def to_wav(self, source: Path, target: Path, rate: int, channels: int) -> None:
+        decoder = self.pick(source)
+        if decoder is None:
+            raise ConversionError(f"{source.name}: formato non supportato su questo sistema")
+        return decoder.to_wav(source, target, rate, channels)
 
 
 def _factories(platform: str) -> list[Callable[[], FormatDecoder | None]]:

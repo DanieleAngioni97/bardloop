@@ -23,6 +23,13 @@ SHELL_SCRIPTS = pytest.mark.skipif(
 FAKE_PD = '#!/bin/sh\ncase "$*" in *-listdev*) exit 0 ;; esac\nsleep 30\n'
 
 
+@pytest.fixture(autouse=True)
+def no_output_to_pick(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Il Pd finto non elenca uscite: qui non se ne sceglie nessuna (la scelta è in
+    `test_output_choice.py`), come dove il sistema non ne nomina una."""
+    monkeypatch.setattr(process_module, "default_output_name", lambda: None)
+
+
 @pytest.fixture
 def fake_pd(tmp_path: Path) -> Path:
     fake = tmp_path / "pd"

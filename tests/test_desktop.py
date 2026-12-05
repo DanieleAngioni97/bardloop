@@ -368,3 +368,59 @@ def test_window_closer_stops_the_server_and_pd_before_destroying_the_window() ->
 
 def test_quit_before_the_window_exists_does_nothing_and_does_not_raise() -> None:
     DesktopApi()._quit()
+
+
+def test_run_desktop_gives_the_window_the_background_of_the_saved_theme() -> None:
+    from types import SimpleNamespace
+
+    from lettore.domain.defaults import Defaults
+
+    app = recording_app([])
+    app.state.service = SimpleNamespace(defaults=Defaults(tema="neon"))
+    seen: list[str] = []
+
+    def window(url: str, api: DesktopApi, on_closing: Callable[[], None]) -> None:
+        seen.append(api.background)
+
+    run_desktop(show=window, app_factory=lambda: app, checks=lambda: ALL_OK)
+
+    assert seen == ["#0a0b1a"]
+
+
+def test_run_desktop_without_a_service_uses_the_base_theme_background() -> None:
+    seen: list[str] = []
+
+    def window(url: str, api: DesktopApi, on_closing: Callable[[], None]) -> None:
+        seen.append(api.background)
+
+    run_desktop(show=window, app_factory=lambda: recording_app([]), checks=lambda: ALL_OK)
+
+    assert seen == ["#12131f"]
+
+
+def test_show_window_opens_the_native_window_with_the_theme_background(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Prima del primo disegno la finestra nativa mostra questo colore, non il bianco di default."""
+    import sys
+    from types import SimpleNamespace
+
+    created: list[dict[str, object]] = []
+
+    class Handlers:
+        def __iadd__(self, handler: object) -> Handlers:
+            return self
+
+    fake = SimpleNamespace(
+        create_window=lambda *args, **kwargs: (
+            created.append(kwargs)
+            or SimpleNamespace(events=SimpleNamespace(closing=Handlers()), destroy=lambda: None)
+        ),
+        start=lambda **kwargs: None,
+    )
+    monkeypatch.setitem(sys.modules, "webview", fake)
+    api = DesktopApi(background="#0a0b1a")
+
+    desktop.show_window("http://127.0.0.1:1", api, lambda: None)
+
+    assert created[0]["background_color"] == "#0a0b1a"

@@ -42,11 +42,24 @@ describe('tastiPerSuoni', () => {
     expect(tasti.get('s11')).toBe('w')
   })
 
+  it('salta i tasti del lettore (S, N, M): su un riquadro farebbero due cose', () => {
+    const suoni = Array.from({ length: 33 }, (_, i) => suono(`s${i}`, 'colpo'))
+    const tasti = tastiPerSuoni(suoni)
+    const dati = suoni.map((s) => tasti.get(s.id))
+    expect(dati).not.toContain('s')
+    expect(dati).not.toContain('n')
+    expect(dati).not.toContain('m')
+    // dopo la a viene la d (la s è saltata); l'ultima riga finisce alla b (n e m sono saltate)
+    expect(tasti.get('s20')).toBe('a')
+    expect(tasti.get('s21')).toBe('d')
+    expect(tasti.get('s32')).toBe('b')
+  })
+
   it('oltre l\'ultima riga della tastiera i suoni restano senza tasto', () => {
     const suoni = Array.from({ length: 40 }, (_, i) => suono(`s${i}`, 'colpo'))
     const tasti = tastiPerSuoni(suoni)
-    expect(tasti.get('s35')).toBe('m')
-    expect(tasti.has('s36')).toBe(false)
+    expect(tasti.get('s32')).toBe('b')
+    expect(tasti.has('s33')).toBe(false)
   })
 })
 

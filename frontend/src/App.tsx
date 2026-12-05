@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type Ref, type RefObject } from 'react'
-import { api, type StatoLettore } from './api'
+import { api } from './api'
+import type { StatoLento } from './lib/player-store'
 import { ComandiContesto, useComandi, type Comandi } from './comandi'
 import { BarraAlta } from './components/BarraAlta'
 import {
@@ -32,18 +33,19 @@ import {
   type Navigazione,
   type Pagina,
 } from './lib/navigazione'
+import { chiudiConEsc, pannelloAperto } from './lib/chiusuraEsc'
 import { segnaModifiche } from './lib/desktop'
 import { shortcutFor, staScrivendo, tastoDelRadio } from './lib/shortcuts'
 import { SoundboardProvider, type TastiSoundboard } from './soundboard'
 import { useModalitaBrowser } from './useModalitaBrowser'
-import { usePlayer } from './usePlayer'
+import { PlayerStoreContesto, usePlayer } from './usePlayer'
 import { useSwipeNavigazione } from './useSwipeNavigazione'
 
 const PASSO_VOLUME = 0.05
 const DURATA_AVVISO_MS = 4000
 
 function App() {
-  const { stato, collegato } = usePlayer()
+  const { stato, collegato, store } = usePlayer()
   const [navigazione, setNavigazione] = useState<Navigazione>(() => inizio({ tipo: 'album' }))
   const [ricerca, setRicerca] = useState('')
   const [editor, setEditor] = useState<string | null>(null)
@@ -125,12 +127,27 @@ function App() {
       const bersaglio = e.target as HTMLInputElement
       return tastoDelRadio({ tag: bersaglio.tagName, type: bersaglio.type ?? '' }, e.key)
     }
+    // con il fuoco dentro una tendina (tasto destro) o un dialogo (elenco dei tasti) i tasti sono suoi
+    const inUnMenu = (e: KeyboardEvent) => (e.target as HTMLElement).closest?.('[role="menu"], [role="dialog"]') != null
+    // con il fuoco nell'elenco dei risultati di Cerca suoni, frecce, Home, End e Spazio sono suoi
+    const inUnaLista = (e: KeyboardEvent) =>
+      (e.target as HTMLElement).closest?.('[role="listbox"]') != null &&
+      ['ArrowUp', 'ArrowDown', 'Home', 'End', ' '].includes(e.key)
     const premi = (e: KeyboardEvent) => {
+      if (inUnMenu(e)) return
+      // il pannello a tutta finestra (Cerca suoni) si chiude con Esc, senza sfumare i suoni
+      if (e.key === 'Escape' && !e.shiftKey && chiudiConEsc()) {
+        e.preventDefault()
+        return
+      }
+      if (inUnaLista(e)) return
       // frecce e Spazio su un radio a fuoco muovono la scelta: né volume, né play, né sezioni
       if (delRadio(e)) return
       // sulla pagina della soundboard i tasti dei riquadri vengono prima di quelli del lettore
       // nell'editor della scheda i suoi tasti (annulla, salva…) vengono prima di quelli del lettore
-      if (tastiEditor.current?.(e) || tastiSoundboard.current(e)) {
+      // sotto un pannello a tutta finestra i riquadri non suonano; Maiusc+Esc ferma comunque i suoni
+      const riquadriLibri = !pannelloAperto() || e.key === 'Escape'
+      if (tastiEditor.current?.(e) || (riquadriLibri && tastiSoundboard.current(e))) {
         e.preventDefault()
         return
       }
@@ -157,7 +174,7 @@ function App() {
     }
     // lo spazio non deve "cliccare" il pulsante o la casella selezionati: il browser lo fa al rilascio
     const rilascia = (e: KeyboardEvent) => {
-      if (e.key === ' ' && !scrivendo(e) && !delRadio(e)) e.preventDefault()
+      if (e.key === ' ' && !scrivendo(e) && !delRadio(e) && !inUnMenu(e) && !inUnaLista(e)) e.preventDefault()
     }
     window.addEventListener('keydown', premi, true)
     window.addEventListener('keyup', rilascia, true)
@@ -197,6 +214,7 @@ function App() {
   const paginaSoundboard = !editor && corrente.tipo === 'soundboard' ? corrente.id : null
 
   return (
+    <PlayerStoreContesto.Provider value={store}>
     <LibreriaProvider avviso={mostraAvviso} pronta={stato.libreria_pronta}>
       <ComandiContesto.Provider value={comandi}>
         <SoundboardProvider
@@ -228,11 +246,12 @@ function App() {
         </SoundboardProvider>
       </ComandiContesto.Provider>
     </LibreriaProvider>
+    </PlayerStoreContesto.Provider>
   )
 }
 
 type CorpoProps = {
-  stato: StatoLettore
+  stato: StatoLento
   collegato: boolean
   esci: (() => void) | null
   navigazione: Navigazione
@@ -250,7 +269,7 @@ type CorpoProps = {
   salvaEditor: RefObject<SalvaScheda | null>
 }
 
-function Pagina({ pagina, ricerca, stato }: { pagina: Pagina; ricerca: string; stato: StatoLettore }) {
+function Pagina({ pagina, ricerca, stato }: { pagina: Pagina; ricerca: string; stato: StatoLento }) {
   switch (pagina.tipo) {
     case 'album':
       return <PaginaAlbumTutti />
@@ -271,7 +290,7 @@ function Pagina({ pagina, ricerca, stato }: { pagina: Pagina; ricerca: string; s
     case 'soundboard-tutte':
       return <PaginaSoundboardTutte />
     case 'soundboard':
-      return <PaginaSoundboard key={pagina.id} id={pagina.id} nuova={pagina.nuova} />
+      return <PaginaSoundboard key={pagina.id} id={pagina.id} nuova={pagina.nuova} cerca={pagina.cerca} />
     case 'coda':
       return <QueueView stato={stato} />
     case 'impostazioni':

@@ -22,6 +22,7 @@ from fastapi import FastAPI
 
 from lettore.checks import Check, blocked, run_checks
 from lettore.config import APP_NAME, DATA_NAME, SETTINGS_FILE, Paths
+from lettore.domain.defaults import THEME_BACKGROUNDS, window_background
 from lettore.engine.process import (
     DEFAULT_PATCH,
     DEFAULT_PID_FILE,
@@ -121,7 +122,9 @@ class DesktopApi:
         self,
         settings_file: Path = SETTINGS_FILE,
         choose_folder: Callable[[], str | None] | None = None,
+        background: str = THEME_BACKGROUNDS["base"],
     ) -> None:
+        self._background = background
         self._settings_file = settings_file
         self._choose_folder = choose_folder
         self._unsaved = False
@@ -134,6 +137,11 @@ class DesktopApi:
             logger.warning("chiusura chiesta prima che la finestra esista: ignorata")
             return
         self._close_window()
+
+    @property
+    def background(self) -> str:
+        """Il fondo del tema scelto: la finestra nativa lo mostra prima che la pagina si disegni."""
+        return self._background
 
     @property
     def unsaved(self) -> bool:
@@ -200,7 +208,13 @@ def show_window(
     import webview
 
     window = webview.create_window(
-        APP_NAME, url, js_api=api, width=1280, height=820, min_size=(900, 600)
+        APP_NAME,
+        url,
+        js_api=api,
+        width=1280,
+        height=820,
+        min_size=(900, 600),
+        background_color=api.background,
     )
     # Con Cmd+Q macOS esce senza tornare da webview.start: si chiude tutto qui, prima.
     window.events.closing += close_guard(
@@ -263,6 +277,8 @@ def run_desktop(
         return 2
     app = app_factory()
     api = DesktopApi()
+    if (service := getattr(app.state, "service", None)) is not None:
+        api._background = window_background(service.defaults)
     if (updater := getattr(app.state, "updater", None)) is not None:
         updater.quit_app = api._quit  # dopo l'installer, l'app si chiude da sola
     server = ServerThread(app, free_port())

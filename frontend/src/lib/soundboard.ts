@@ -1,4 +1,5 @@
 /** Dati della soundboard e regole che restano nel browser: tasti, ordine della griglia, tipo dalla durata. */
+import { tastiDelLettore } from './collisioni-scorciatoie'
 import { predefiniti } from './predefiniti'
 
 /** loop: suona di continuo · colpo: una volta a ogni pressione · sparso: torna a intervalli casuali */
@@ -30,6 +31,8 @@ export type Suono = {
   colore?: string | null
   /** Un file png, jpg o webp tra i suoni; prende il posto dell'icona */
   immagine?: string | null
+  /** Il tasto che lo suona (schema 2): unico nella soundboard, lo segue quando si sposta; null = nessuno */
+  tasto?: string | null
 }
 
 /** Una scena: quali suoni sono accesi e a che volume */
@@ -95,11 +98,15 @@ export const suoniInOrdine = (tavola: Soundboard): Suono[] =>
   tavola.gruppi.flatMap((g) => tavola.suoni.filter((s) => s.gruppo === g))
 
 const RIGHE_TASTIERA = ['1234567890', 'qwertyuiop', 'asdfghjkl', 'zxcvbnm']
-const TASTI = RIGHE_TASTIERA.join('').split('')
+
+/** I tasti dei riquadri, riga per riga: senza quelli del lettore (S, N, M), che sulla pagina farebbero due cose. */
+export const TASTI_RIQUADRI = RIGHE_TASTIERA.join('')
+  .split('')
+  .filter((t) => !tastiDelLettore().has(t))
 
 /** Il tasto di ogni suono viene dalla sua posizione nella griglia, riga per riga come sulla tastiera. */
 export function tastiPerSuoni(suoni: Suono[]): Map<string, string> {
-  return new Map(suoni.slice(0, TASTI.length).map((s, i) => [s.id, TASTI[i]]))
+  return new Map(suoni.slice(0, TASTI_RIQUADRI.length).map((s, i) => [s.id, TASTI_RIQUADRI[i]]))
 }
 
 /** Sotto la soglia delle Impostazioni (10 s di fabbrica) un suono è un colpo, sopra un loop. */

@@ -13,6 +13,7 @@ import hashlib
 import json
 import logging
 import os
+import re
 import secrets
 import time
 from collections.abc import Callable, Mapping
@@ -40,7 +41,11 @@ REFRESH_MARGIN_S = 60
 # formati che la conversione per il motore legge; gli altri (ogg) si scaricano come anteprima mp3
 READABLE = {"wav", "aiff", "aif", "flac", "mp3", "m4a"}
 MAX_NAME = 80
-SEARCH_FIELDS = "id,name,duration,username,license,url,previews,tags,type,images,filesize"
+# tutto ciò che la scheda del suono mostra arriva nella stessa chiamata della ricerca
+SEARCH_FIELDS = (
+    "id,name,duration,username,license,url,previews,tags,type,images,filesize,"
+    "description,avg_rating,num_ratings,num_downloads,created,samplerate,channels"
+)
 # un originale si legge a pezzi di questa misura, così l'interfaccia vede l'avanzamento
 CHUNK_BYTES = 64 * 1024
 # tipo di suono della soundboard → filtro di Freesound; lo sparso non ne ha uno. Per i loop i tag,
@@ -103,6 +108,38 @@ def urllib_transport(request: Request, progress: Progress | None = None) -> Resp
         return Response(error.code, error.read())
 
 
+def _text(value: object) -> str | None:
+    """Un testo di Freesound; assente, nullo o vuoto → None."""
+    if not isinstance(value, str) or not value.strip():
+        return None
+    return value
+
+
+def _number[T: (int, float)](value: object, kind: type[T]) -> T | None:
+    """Un numero di Freesound; assente, nullo o illeggibile → None (lo zero è un valore)."""
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return None
+    return kind(value)
+
+
+_LICENSE_PATH = re.compile(r"creativecommons\.org/licenses/(?P<code>[^/]+)/(?P<version>[^/]+)/?$")
+
+
+def _license_name(url: object) -> str | None:
+    """Il nome leggibile di una licenza data come URL ("CC0", "CC BY-NC 4.0"); un URL che non
+    si riconosce resta com'è, così l'utente vede comunque quale licenza è."""
+    link = _text(url)
+    if link is None:
+        return None
+    if CC0_LICENSE in link:
+        return "CC0"
+    match = _LICENSE_PATH.search(link)
+    if match is None:
+        return link
+    code = match["code"].upper() if match["code"] != "sampling+" else "Sampling+"
+    return f"CC {code} {match['version']}"
+
+
 @dataclass(frozen=True)
 class Result:
     id: int
@@ -114,6 +151,17 @@ class Result:
     page: str  # la pagina del suono su Freesound
     waveform: str | None = None  # immagine della forma d'onda, se Freesound l'ha calcolata
     size_bytes: int | None = None  # peso dell'originale
+    license: str | None = None
+    file_type: str | None = None
+    description: str | None = None
+    rating: float | None = None
+    num_ratings: int | None = None
+    downloads: int | None = None
+    created: str | None = None
+    samplerate: int | None = None
+    channels: int | None = None
+    waveform_l: str | None = None
+    spectrogram_l: str | None = None
 
 
 @dataclass(frozen=True)
@@ -309,21 +357,36 @@ class Freesound:
             account,
             missing="Freesound non ha suoni simili a questo: non l'ha ancora analizzato",
         )
-        results = [self._result(r) for r in data["results"] if CC0_LICENSE in r.get("license", "")]
+        results = [
+            self._result(r) for r in data["results"] if CC0_LICENSE in (r.get("license") or "")
+        ]
         return SearchPage(total=len(results), results=results, more=bool(data.get("next")))
 
     @staticmethod
     def _result(raw: Mapping[str, Any]) -> Result:
+        images = raw.get("images")
+        images = images if isinstance(images, Mapping) else {}
         return Result(
             id=int(raw["id"]),
             name=str(raw["name"]),
             duration_s=float(raw["duration"]),
             author=str(raw["username"]),
-            tags=list(raw.get("tags", [])),
+            tags=[str(t) for t in raw.get("tags") or []],
             preview=str(raw["previews"]["preview-hq-mp3"]),
             page=str(raw["url"]),
-            waveform=(raw.get("images") or {}).get("waveform_m"),
+            waveform=_text(images.get("waveform_m")),
             size_bytes=int(raw["filesize"]) if raw.get("filesize") else None,
+            license=_license_name(raw.get("license")),
+            file_type=_text(raw.get("type")),
+            description=_text(raw.get("description")),
+            rating=_number(raw.get("avg_rating"), float),
+            num_ratings=_number(raw.get("num_ratings"), int),
+            downloads=_number(raw.get("num_downloads"), int),
+            created=_text(raw.get("created")),
+            samplerate=_number(raw.get("samplerate"), int),
+            channels=_number(raw.get("channels"), int),
+            waveform_l=_text(images.get("waveform_l")),
+            spectrogram_l=_text(images.get("spectral_l")),
         )
 
     # --- login --------------------------------------------------------------------------

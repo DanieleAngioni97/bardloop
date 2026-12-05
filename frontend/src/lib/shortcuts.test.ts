@@ -101,6 +101,15 @@ describe('comandoEditor', async () => {
     expect(tasto('ArrowLeft', { alt: true, scrivendo: true })).toBeNull()
   })
 
+  it('T è il tap tempo, con o senza maiuscole, ma non scrivendo né con altri tasti premuti', () => {
+    expect(tasto('t')).toBe('tap-tempo')
+    expect(tasto('T')).toBe('tap-tempo')
+    expect(tasto('t', { scrivendo: true })).toBeNull()
+    expect(tasto('t', { meta: true })).toBeNull()
+    expect(tasto('t', { ctrl: true })).toBeNull()
+    expect(tasto('t', { alt: true })).toBeNull()
+  })
+
   it('frecce di lato senza Alt restano il cambio di sezione del lettore', () => {
     expect(tasto('ArrowLeft')).toBeNull()
     expect(tasto('ArrowRight')).toBeNull()

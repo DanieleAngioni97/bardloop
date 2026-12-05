@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import { annulla, corrente, fai, inizia } from './cronologia'
 import type { Scheda } from './editor'
-import { battutaPresa, gestoBattuta, gestoOnda, marcatoreAl, tastoSceglieMarcatore, type OpzioniGestoBattuta, type OpzioniGestoOnda } from './gesti-battuta'
-import { fissa, inizioBattuta, spostaBattuta, type Griglia } from './tempo'
+import { battutaPresa, eClicSinistro, gestoBattuta, gestoOnda, gestoStriscia, marcatoreAl, seguiTrascinamento, tastoSceglieMarcatore, type OpzioniGestoBattuta, type OpzioniGestoOnda } from './gesti-battuta'
+import { fissa, inizioBattuta, spostaBattuta, stiraFinoA, type Griglia } from './tempo'
 
 // 120 BPM in 4/4: battuta di 2 s; a 40 px al secondo ogni battuta sta su 80 px
 const PXS = 40
@@ -13,6 +13,8 @@ const opzioni = (extra: Partial<OpzioniGestoBattuta> = {}) => {
   const sposta = vi.fn()
   const scegli = vi.fn()
   const togli = vi.fn()
+  const tratto = vi.fn()
+  const stira = vi.fn()
   const o: OpzioniGestoBattuta = {
     griglia: g,
     battuta: 2,
@@ -20,11 +22,13 @@ const opzioni = (extra: Partial<OpzioniGestoBattuta> = {}) => {
     alt: false,
     tempoDa,
     sposta,
+    stira,
     scegli,
     togli,
+    tratto,
     ...extra,
   }
-  return { o, sposta, scegli, togli }
+  return { o, sposta, stira, scegli, togli, tratto }
 }
 
 describe('un clic sulla linea di una battuta', () => {
@@ -111,12 +115,106 @@ describe('un clic sul rombo di un marcatore', () => {
     expect(scegli).not.toHaveBeenCalled()
   })
 
+  it('trascinandolo stira il tratto fino a lui, senza spostare le linee', () => {
+    const { o, sposta, stira, scegli } = opzioni({ griglia: conMarcatore })
+    const gesto = gestoBattuta(o)
+    gesto.muovi(4 * PXS + 2, false)
+    expect(stira).not.toHaveBeenCalled()
+    gesto.muovi(4 * PXS + 10, false)
+    expect(stira).toHaveBeenLastCalledWith(2, 4.25)
+    gesto.muovi(4 * PXS - 20, false)
+    expect(stira).toHaveBeenLastCalledWith(2, 3.5)
+    gesto.rilascia()
+    expect(sposta).not.toHaveBeenCalled()
+    expect(scegli).not.toHaveBeenCalled()
+  })
+
+  it('il primo marcatore trascinato sposta tutta la griglia, come prima', () => {
+    const { o, sposta, stira } = opzioni({ griglia: conMarcatore, battuta: 0, xPartenza: 0 })
+    gestoBattuta(o).muovi(10, false)
+    expect(stira).not.toHaveBeenCalled()
+    expect(sposta).toHaveBeenCalledWith(0, 0.25, false)
+  })
+
+  it('nella cronologia un trascinamento del rombo è una sola voce e Cmd+Z la annulla', () => {
+    const scheda = { griglia: conMarcatore } as unknown as Scheda
+    let c = inizia(scheda)
+    const presa = corrente(c).griglia as Griglia
+    const stira = (n: number, t: number) => {
+      c = fai(c, { ...corrente(c), griglia: stiraFinoA(presa, n, t) }, `Stirata la battuta ${n}`, 'battuta-1')
+    }
+    const { o } = opzioni({ griglia: conMarcatore, stira })
+    const gesto = gestoBattuta(o)
+    gesto.muovi(4 * PXS + 10, false)
+    gesto.muovi(4 * PXS + 30, false)
+    gesto.rilascia()
+    expect(c.voci).toHaveLength(2)
+    expect(inizioBattuta(corrente(c).griglia as Griglia, 2)).toBeCloseTo(4.75, 9)
+    expect(corrente(annulla(c)).griglia).toBe(presa)
+  })
+
   it('dopo un trascinamento non lo sceglie', () => {
     const { o, scegli } = opzioni({ griglia: conMarcatore })
     const gesto = gestoBattuta(o)
     gesto.muovi(4 * PXS + 10, false)
     gesto.rilascia()
     expect(scegli).not.toHaveBeenCalled()
+  })
+})
+
+describe('un clic sulla linea di una battuta senza marcatore', () => {
+  it('sceglie il tratto di quel punto, oltre a non scegliere nessun marcatore', () => {
+    const { o, scegli, tratto } = opzioni({ griglia: g })
+    gestoBattuta(o).rilascia()
+    expect(scegli).toHaveBeenCalledWith(null)
+    expect(tratto).toHaveBeenCalledWith(4)
+  })
+
+  it('sul rombo di un marcatore sceglie il marcatore, non il tratto', () => {
+    const conMarcatore: Griglia = { ...g, marcatori: [...g.marcatori, { battuta: 2, bpm: 90, battiti: 4, graduale: false }] }
+    const { o, tratto } = opzioni({ griglia: conMarcatore })
+    gestoBattuta(o).rilascia()
+    expect(tratto).not.toHaveBeenCalled()
+  })
+
+  it('dopo un trascinamento non sceglie il tratto', () => {
+    const { o, tratto } = opzioni({ griglia: g })
+    const gesto = gestoBattuta(o)
+    gesto.muovi(4 * PXS + 10, false)
+    gesto.rilascia()
+    expect(tratto).not.toHaveBeenCalled()
+  })
+})
+
+describe('il gesto su un punto vuoto della striscia delle battute', () => {
+  const striscia = () => {
+    const spostaGriglia = vi.fn()
+    const trattoTra = vi.fn()
+    const gesto = gestoStriscia({ xPartenza: 5 * PXS, tempoDa, spostaGriglia, trattoTra })
+    return { gesto, spostaGriglia, trattoTra }
+  }
+
+  it('un clic seleziona il tratto tra i due rombi che stanno attorno al punto', () => {
+    const { gesto, spostaGriglia, trattoTra } = striscia()
+    gesto.rilascia()
+    expect(trattoTra).toHaveBeenCalledWith(5)
+    expect(spostaGriglia).not.toHaveBeenCalled()
+  })
+
+  it('con un tremolio sotto i 3 px resta un clic', () => {
+    const { gesto, spostaGriglia, trattoTra } = striscia()
+    gesto.muovi(5 * PXS + 2)
+    gesto.rilascia()
+    expect(trattoTra).toHaveBeenCalledWith(5)
+    expect(spostaGriglia).not.toHaveBeenCalled()
+  })
+
+  it('da 3 px in poi sposta tutta la griglia e non seleziona nessun tratto', () => {
+    const { gesto, spostaGriglia, trattoTra } = striscia()
+    gesto.muovi(5 * PXS + 10)
+    expect(spostaGriglia).toHaveBeenLastCalledWith(10 / PXS)
+    gesto.rilascia()
+    expect(trattoTra).not.toHaveBeenCalled()
   })
 })
 
@@ -226,5 +324,39 @@ describe('tastoSceglieMarcatore', () => {
     expect(tastoSceglieMarcatore('Enter')).toBe(true)
     expect(tastoSceglieMarcatore(' ')).toBe(true)
     for (const altro of ['Delete', 'Tab', 'a', 'Escape', 'ArrowLeft']) expect(tastoSceglieMarcatore(altro)).toBe(false)
+  })
+})
+
+describe('eClicSinistro', () => {
+  it('il tasto destro e il centrale non avviano gesti, su nessun sistema', () => {
+    for (const sistema of ['mac', 'altro'] as const) {
+      expect(eClicSinistro({ button: 2, ctrlKey: false }, sistema)).toBe(false)
+      expect(eClicSinistro({ button: 1, ctrlKey: false }, sistema)).toBe(false)
+      expect(eClicSinistro({ button: 0, ctrlKey: false }, sistema)).toBe(true)
+    }
+  })
+
+  it('Ctrl+clic su Mac è il tasto destro; altrove resta un clic sinistro', () => {
+    expect(eClicSinistro({ button: 0, ctrlKey: true }, 'mac')).toBe(false)
+    expect(eClicSinistro({ button: 0, ctrlKey: true }, 'altro')).toBe(true)
+  })
+})
+
+describe('seguiTrascinamento', () => {
+  const evento = (tipo: string) => new Event(tipo)
+
+  it.each(['pointerup', 'pointercancel', 'lostpointercapture'])('%s chiude il gesto, una volta sola', (fine) => {
+    const el = new EventTarget()
+    const sposta = vi.fn()
+    const lascia = vi.fn()
+    seguiTrascinamento(el, sposta, lascia)
+    el.dispatchEvent(evento('pointermove'))
+    expect(sposta).toHaveBeenCalledTimes(1)
+    el.dispatchEvent(evento(fine))
+    el.dispatchEvent(evento('pointerup'))
+    el.dispatchEvent(evento('lostpointercapture'))
+    expect(lascia).toHaveBeenCalledTimes(1)
+    el.dispatchEvent(evento('pointermove'))
+    expect(sposta).toHaveBeenCalledTimes(1)
   })
 })

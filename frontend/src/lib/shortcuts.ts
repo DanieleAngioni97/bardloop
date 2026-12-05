@@ -82,6 +82,7 @@ export const COMANDI_EDITOR = [
   'sospetto-dopo',
   'aiuto',
   'play-pausa',
+  'tap-tempo',
 ] as const
 
 export type ComandoEditor = (typeof COMANDI_EDITOR)[number]
@@ -109,6 +110,7 @@ export function comandoEditor(tasto: Tasto & { shift: boolean }): ComandoEditor 
   // anche con Maiuscolo, come per il lettore: altrimenti lì suonerebbe il brano sbagliato
   if (tasto.key === ' ') return 'play-pausa'
   if (tasto.shift) return null
+  if (k === 't') return 'tap-tempo'
   if (tasto.key === 'Delete' || tasto.key === 'Backspace') return 'elimina-sezione'
   if (tasto.key === 'Enter') return 'rinomina-sezione'
   if (k === 'n') return 'nuova-sezione'

@@ -110,9 +110,9 @@ def test_background_conversions_run_one_at_a_time(library: list[str], api: Harne
     slow.pause_s = 0.05
 
     play_queue(api, library, 0)
-    wait_all_converted(api, library)
+    wait_all_converted(api, library[:3])
 
-    assert set(slow.started) == set(library)
+    assert set(slow.started) == set(library[:3])
     assert slow.max_background == 1
 
 

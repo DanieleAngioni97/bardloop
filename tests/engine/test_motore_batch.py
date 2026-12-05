@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from tests.engine.conftest import LONG_FRAMES, RATE, SHORT_FRAMES
 from tests.engine.pdharness import (
     MAX_LAG,
@@ -28,6 +30,14 @@ def test_carica_wav_reports_frames_and_rate(tmp_path: Path, short_wav: Path) -> 
     r = render(tmp_path, [(0, f"carica 0 {short_wav}")], 300)
 
     assert [e.args for e in r.named("caricato")] == [("0", str(SHORT_FRAMES), str(RATE))]
+
+
+@pytest.mark.parametrize("rate", [48000, 44100])
+def test_start_reports_the_rate_pd_really_runs_at(tmp_path: Path, rate: int) -> None:
+    r = render(tmp_path, [], 100, rate=rate)
+
+    assert [e.args for e in r.named("frequenza")] == [(str(rate),)]
+    assert r.named("frequenza")[0].time_ms == 0
 
 
 def test_carica_missing_file_reports_error(tmp_path: Path) -> None:

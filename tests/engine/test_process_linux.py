@@ -20,6 +20,7 @@ from lettore.engine import process as process_module
 from lettore.engine import winjob
 from lettore.engine.audio_device import default_output_name
 from lettore.engine.process import (
+    AudioOutputUnavailable,
     EngineConfig,
     EngineProcess,
     command_line_of,
@@ -391,7 +392,7 @@ def test_engine_start_on_windows_binds_pd_to_the_job_object(
 
 
 def start_with_audio(
-    listing: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    listing: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, api: str = "predefinita"
 ) -> tuple[list[str], list[str]]:
     """Avvia il motore su «Linux» con l'audio acceso e `list_devices` finto: ritorna la riga di
     comando di Pd e le uscite chieste a `list_devices`."""
@@ -413,7 +414,7 @@ def start_with_audio(
     monkeypatch.setattr(process_module, "die_with_parent", lambda: {})
     pd = tmp_path / "pd"
     pd.write_text("")
-    engine = EngineProcess(EngineConfig(pd_path=pd))
+    engine = EngineProcess(EngineConfig(pd_path=pd, api=api))
 
     async def run() -> None:
         await engine.start()
@@ -434,12 +435,11 @@ def test_engine_start_on_linux_opens_the_default_device_not_the_first_card(
     assert line[line.index("-audiooutdev") + 1] == "4"
 
 
-def test_engine_start_on_linux_without_a_device_list_names_no_output(
+def test_engine_start_on_linux_without_a_device_list_does_not_open_the_first_card(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    line, _ = start_with_audio("", tmp_path, monkeypatch)
-
-    assert "-audiooutdev" not in line
+    with pytest.raises(AudioOutputUnavailable):  # Pd non parte: aprirebbe `hw:0`, l'HDMI
+        start_with_audio("", tmp_path, monkeypatch)
 
 
 # --- Pd non resta orfano se Python muore ---

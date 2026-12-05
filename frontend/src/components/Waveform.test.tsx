@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
-import type { Scheda } from '../lib/editor'
-import type { Griglia } from '../lib/tempo'
+import { trattoDelMarcatore, type Scheda } from '../lib/editor'
+import { inizioBattuta, type Griglia } from '../lib/tempo'
 import { Waveform } from './Waveform'
 
 // le preferenze leggono il localStorage del browser quando il modulo si carica: qui non c'è
@@ -34,8 +34,9 @@ const html = (extra: Partial<Parameters<typeof Waveform>[0]> = {}) =>
       puntiAlSecondo={1}
       scheda={scheda}
       pixelAlSecondo={20}
+      onZoom={vi.fn()}
       cursore={0}
-      testina={null}
+      testina={false}
       selezionata={null}
       suona={null}
       vaiA={null}
@@ -47,10 +48,13 @@ const html = (extra: Partial<Parameters<typeof Waveform>[0]> = {}) =>
       onPrendiGriglia={vi.fn()}
       onSpostaGriglia={vi.fn()}
       onSpostaBattuta={vi.fn()}
+      onStiraBattuta={vi.fn()}
       onTogliMarcatore={vi.fn()}
       tratto={null}
       onTratto={vi.fn()}
       onEstendiTratto={vi.fn()}
+      onTrattoTraMarcatori={vi.fn()}
+      onMenu={vi.fn()}
       sospetti={[]}
       onSospetto={vi.fn()}
       marcatoreScelto={null}
@@ -73,6 +77,19 @@ const rombi = (markup: string) =>
 describe('lo swipe a due dita', () => {
   it("non cambia pagina sopra l'onda, anche quando l'onda non può scorrere", () => {
     expect(html()).toMatch(/<div class="onda-scorri"[^>]*data-senza-swipe/)
+  })
+})
+
+describe("l'onda a tessere", () => {
+  it('a zoom alto su un brano lungo disegna solo poche tessere, tutte sotto il limite del canvas', () => {
+    const lungo = { ...scheda, durata_s: 600, fine_s: 600 }
+    const markup = html({ scheda: lungo, pixelAlSecondo: 2000 })
+    const larghezze = [...markup.matchAll(/<canvas[^>]*class="tessera-onda"[^>]*style="[^"]*width:(\d+)px/g)].map((m) => Number(m[1]))
+    expect(larghezze.length).toBeGreaterThan(0)
+    expect(larghezze.length).toBeLessThanOrEqual(6)
+    for (const l of larghezze) expect(l * 2).toBeLessThanOrEqual(32000)
+    // il piano è largo come tutto il brano, così gli elementi restano alle loro x
+    expect(markup).toMatch(/class="onda-piano"[^>]*style="width:1200000px/)
   })
 })
 
@@ -102,5 +119,17 @@ describe('i rombi dei marcatori di tempo', () => {
     const r = rombi(html({ marcatoreScelto: 8, marcatoreSelezionato: 4 }))
     expect(r.find((x) => x.battuta === 8)?.classi).toEqual(['scelto'])
     expect(r.find((x) => x.battuta === 4)?.classi).toEqual(['selezionato'])
+  })
+})
+
+describe('il tratto tra due rombi', () => {
+  it('si evidenzia esattamente da un rombo al successivo', () => {
+    // il clic a 10 s cade tra il rombo della battuta 4 (8 s) e quello della 8 (8 s + 4 battute da 2,666… s)
+    const tratto = trattoDelMarcatore(griglia, 10, scheda.durata_s)
+    expect(tratto).not.toBeNull()
+    const fascia = /<div class="tratto" style="left:([\d.]+)px;width:([\d.]+)px"/.exec(html({ tratto }))
+    expect(fascia).not.toBeNull()
+    expect(Number(fascia?.[1])).toBeCloseTo(inizioBattuta(griglia, 4) * 20, 6)
+    expect(Number(fascia?.[1]) + Number(fascia?.[2])).toBeCloseTo(inizioBattuta(griglia, 8) * 20, 6)
   })
 })

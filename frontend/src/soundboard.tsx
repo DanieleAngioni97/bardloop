@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type Ref } from 'react'
 import { api } from './api'
-import { daVista, suoniInOrdine, tastiPerSuoni, type Soundboard, type VistaSoundboard } from './lib/soundboard'
+import { daVista, type Soundboard, type VistaSoundboard } from './lib/soundboard'
+import { suonoDelTasto } from './lib/pagina-soundboard'
 import { staScrivendo } from './lib/shortcuts'
-import { SoundboardContesto, type SoundboardApi } from './soundboard-contesto'
+import { SoundboardContesto, type GestorePagina, type SoundboardApi } from './soundboard-contesto'
 
 // Suona il motore (Pd), decide il server: qui solo le soundboard salvate, i tasti e le richieste all'API.
 const PASSO_MS = 100
@@ -32,6 +33,13 @@ export function SoundboardProvider({ pagina, tasti, vista, avviso, children }: P
   const setTavole = useCallback((cambia: Soundboard[] | ((ts: Soundboard[]) => Soundboard[])) => {
     ultime.current = typeof cambia === 'function' ? cambia(ultime.current) : cambia
     setTavole_(ultime.current)
+  }, [])
+  const gestorePagina = useRef<GestorePagina | null>(null)
+  const registraPagina = useCallback((gestore: GestorePagina) => {
+    gestorePagina.current = gestore
+    return () => {
+      if (gestorePagina.current === gestore) gestorePagina.current = null
+    }
   }, [])
   const [ora, setOra] = useState(() => Date.now())
   const stato = useMemo(() => daVista(vista), [vista])
@@ -82,14 +90,26 @@ export function SoundboardProvider({ pagina, tasti, vista, avviso, children }: P
 
   const fermaTutto = useCallback((subito = false) => azione('ferma', { subito }), [azione])
 
+  // il numero dell'ultimo salvataggio di ogni soundboard: la risposta di uno vecchio non copre le modifiche nuove
+  const salvataggi = useRef(new Map<string, number>())
   const salva = useCallback(
     (tavola: Soundboard) => {
-      // subito nell'interfaccia (si scrive il nome lettera per lettera), poi sul server
+      // subito nell'interfaccia, poi sul server
       setTavole((ts) => ts.map((t) => (t.id === tavola.id ? tavola : t)))
-      api.salvaTavola(tavola).catch((e: Error) => {
-        errore(e)
-        ricarica().catch(errore)
-      })
+      const numero = (salvataggi.current.get(tavola.id) ?? 0) + 1
+      salvataggi.current.set(tavola.id, numero)
+      api
+        .salvaTavola(tavola)
+        .then((risposta) => {
+          // il server la rimette in ordine (id orfani tolti dalle scene, suoni senza gruppo): vale la sua
+          if (salvataggi.current.get(tavola.id) !== numero || JSON.stringify(risposta) === JSON.stringify(tavola)) return
+          setTavole((ts) => ts.map((t) => (t.id === risposta.id ? risposta : t)))
+        })
+        .catch((e: Error) => {
+          errore(e)
+          // la soundboard salvata resta quella di prima: si torna a lei
+          ricarica().catch(errore)
+        })
     },
     [errore, ricarica, setTavole],
   )
@@ -134,8 +154,9 @@ export function SoundboardProvider({ pagina, tasti, vista, avviso, children }: P
         setTavole((ts) => ts.filter((t) => t.id !== id))
         api.eliminaTavola(id).catch(errore)
       },
+      registraPagina,
     }),
-    [tavole, vista, stato, ora, azione, premi, fermaTutto, salva, errore, avviso, setTavole],
+    [tavole, vista, stato, ora, azione, premi, fermaTutto, salva, errore, avviso, setTavole, registraPagina],
   )
 
   // tasti: quelli dei riquadri sulla pagina della soundboard, Esc ovunque se qualcosa suona.
@@ -143,6 +164,8 @@ export function SoundboardProvider({ pagina, tasti, vista, avviso, children }: P
   useImperativeHandle(
     tasti,
     () => (e: KeyboardEvent) => {
+      // la pagina aperta ha i suoi tasti (cambia momento, annulla, elimina…): prima di tutto il resto
+      if (gestorePagina.current?.tasto(e)) return true
       const bersaglio = e.target as HTMLElement
       const scrivendo = staScrivendo({
         tag: bersaglio.tagName,
@@ -158,8 +181,8 @@ export function SoundboardProvider({ pagina, tasti, vista, avviso, children }: P
       }
       const tavola = tavole.find((t) => t.id === pagina)
       if (!tavola || e.repeat) return false
-      const tasto = e.key.toLowerCase()
-      const suono = [...tastiPerSuoni(suoniInOrdine(tavola))].find(([, t]) => t === tasto)?.[0]
+      // in Modifica i riquadri non suonano: si sistemano
+      const suono = suonoDelTasto(tavola, e.key, gestorePagina.current?.modifica ?? false)
       if (!suono) return false
       premi(tavola.id, suono)
       return true

@@ -114,3 +114,61 @@ def test_chiudi_app_leaves_copies_outside_applications_alone(
     assert chiuse == [f'quit app "{applicazioni / "Bardloop.app"}"']
     assert aperte == {202: di_un_worktree}
     assert not installa_app.app_aperta()
+
+
+def test_richiedi_app_chiusa_stops_without_closing_an_open_installed_copy(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from scripts import installa_app
+
+    applicazioni = tmp_path / "Applications"
+    chiamate: list[list[str]] = []
+    monkeypatch.setattr(installa_app, "APPLICAZIONI", applicazioni)
+    monkeypatch.setattr(installa_app, "istanze", lambda: {101: applicazioni / "Bardloop.app"})
+    monkeypatch.setattr(installa_app.subprocess, "run", lambda c, **_: chiamate.append(c))
+
+    with pytest.raises(SystemExit, match="Cmd\\+Q"):
+        installa_app.richiedi_app_chiusa()
+
+    assert chiamate == []
+
+
+def test_richiedi_app_chiusa_passes_when_only_worktree_copies_are_open(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from scripts import installa_app
+
+    di_un_worktree = Path("/x/.claude/worktrees/agente/dist/Bardloop.app")
+    monkeypatch.setattr(installa_app, "APPLICAZIONI", tmp_path / "Applications")
+    monkeypatch.setattr(installa_app, "istanze", lambda: {202: di_un_worktree})
+
+    installa_app.richiedi_app_chiusa()
+
+
+def test_main_stops_before_replacing_when_the_app_is_opened_during_the_build(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """La build dura un minuto: Bardloop può essere stata riaperta nel frattempo."""
+    from scripts import installa_app
+
+    applicazioni = tmp_path / "Applications"
+    aperte: dict[int, Path] = {}
+    toccate: list[str] = []
+
+    def run(comando: list[str], **_: object) -> subprocess.CompletedProcess[str]:
+        if comando[:2] == ["make", "app"]:
+            aperte[101] = applicazioni / "Bardloop.app"  # la persona la riapre durante la build
+        return subprocess.CompletedProcess(comando, 0, "", "")
+
+    monkeypatch.setattr(installa_app, "APPLICAZIONI", applicazioni)
+    monkeypatch.setattr(installa_app, "istanze", lambda: dict(aperte))
+    monkeypatch.setattr(installa_app.subprocess, "run", run)
+    monkeypatch.setattr(
+        installa_app, "togli_nomi_precedenti", lambda *a: toccate.append("nomi") or []
+    )
+    monkeypatch.setattr(installa_app, "sostituisci", lambda *a: toccate.append("sostituisci"))
+
+    with pytest.raises(SystemExit, match="Cmd\\+Q"):
+        installa_app.main()
+
+    assert toccate == []

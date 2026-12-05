@@ -14,6 +14,7 @@ from pydantic import ValidationError
 from lettore.domain.defaults import Defaults
 from lettore.domain.director import Click
 from lettore.domain.sheet import FORMAT_VERSION, Sheet
+from lettore.domain.soundboard import FORMAT_VERSION as BOARD_FORMAT_VERSION
 from lettore.domain.soundboard import Board
 from lettore.engine.protocol import CLICK_SOUNDS
 from lettore.storage.repositories import ChangeLogEntry, Playlist
@@ -142,7 +143,27 @@ class JsonSoundboardRepository:
         return self._read(path) if path.is_file() else None
 
     def save(self, board: Board) -> None:
-        write_atomic(self._path(board.id), _dumps(board.model_dump(mode="json")))
+        path = self._path(board.id)
+        self._keep_old_format(path)
+        write_atomic(path, _dumps(board.model_dump(mode="json")))
+
+    def _keep_old_format(self, path: Path) -> None:
+        """Prima di riscrivere in versione 2 un file di una versione vecchia, ne lascia una copia
+        accanto (`<id>.v1.bak`), una volta sola: i tasti che l'utente aveva non si perdono."""
+        if not path.is_file():
+            return
+        text = path.read_text(encoding="utf-8")
+        try:
+            data = json.loads(text)
+        except ValueError:
+            return
+        version = data.get("versione") if isinstance(data, dict) else None
+        if not isinstance(version, int) or version >= BOARD_FORMAT_VERSION:
+            return
+        copy = path.with_name(f"{path.stem}.v{version}.bak")
+        if not copy.exists():
+            write_atomic(copy, text)
+            logger.info("soundboard %s in versione %s: copia in %s", path.name, version, copy)
 
     def delete(self, board_id: str) -> None:
         self._path(board_id).unlink(missing_ok=True)

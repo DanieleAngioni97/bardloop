@@ -1,7 +1,8 @@
-"""`make installa`: chiude l'app aperta, la ricostruisce e sostituisce la copia in Applicazioni.
+"""`make installa`: ricostruisce l'app e sostituisce la copia in Applicazioni.
 
-La copia vecchia va nel Cestino, non viene cancellata. L'app si chiude come con Cmd+Q, così
-ferma anche il suo Pd.
+Se l'app installata è aperta si ferma e chiede di chiuderla con Cmd+Q: non la chiude da sé,
+perché potrebbe avere modifiche non salvate. La copia vecchia va nel Cestino, non viene
+cancellata.
 """
 
 from __future__ import annotations
@@ -49,6 +50,13 @@ def app_aperta() -> bool:
     return bool(installate())
 
 
+def richiedi_app_chiusa() -> None:
+    """Si ferma se Bardloop installata è aperta: la chiude la persona, con Cmd+Q, perché
+    potrebbe avere modifiche non salvate. Le copie in dist/ dei worktree non contano."""
+    if app_aperta():
+        raise SystemExit("Bardloop è aperta: chiudila con Cmd+Q, poi rilancia il comando")
+
+
 def chiudi_app() -> None:
     """Chiede alle copie aperte in Applicazioni di uscire, come Cmd+Q, e aspetta che spariscano.
 
@@ -90,9 +98,11 @@ def sostituisci(nuova: Path, installata: Path, cestino: Path) -> Path | None:
 
 def main() -> int:
     logging.basicConfig(level=logging.INFO, format="%(message)s")
-    chiudi_app()
+    richiedi_app_chiusa()
     logger.info("ricostruisco l'app (circa un minuto)")
     subprocess.run(["make", "app"], cwd=PROGETTO, check=True)
+    # la build dura un minuto: nel frattempo la persona può aver riaperto l'app
+    richiedi_app_chiusa()
     for spostata in togli_nomi_precedenti(APPLICAZIONI, CESTINO):
         logger.info("la copia con il nome di prima è nel Cestino: %s", spostata.name)
     vecchia = sostituisci(NUOVA, INSTALLATA, CESTINO)

@@ -34,7 +34,7 @@
 #X obj 620 580 outlet~;
 #X obj 700 580 outlet~;
 #X obj 460 100 loadbang;
-#X obj 460 130 t b b b;
+#X obj 460 130 t b b b b;
 #X msg 620 160 1;
 #X obj 620 190 v \$0-volume;
 #X msg 540 160 1;
@@ -51,6 +51,13 @@
 #X obj 460 460 *~;
 #X obj 600 460 *~;
 #X text 740 440 soundboard: secondo bus \, fuori dal volume generale e dal muto \, la terza uscita abbassa la musica (ducking);
+#X text 760 60 frequenza vera di Pd: letta dopo pd dsp 1 e a ogni nuovo collegamento TCP \, perché l'uscita audio può aprirsi a una frequenza diversa da -r;
+#X obj 760 100 moses 1;
+#X obj 760 130 t b;
+#X obj 760 190 samplerate~;
+#X obj 760 220 list prepend frequenza;
+#X obj 760 250 list trim;
+#X obj 760 280 s motore-evento;
 #X connect 2 0 3 0;
 #X connect 3 0 4 0;
 #X connect 4 0 5 0;
@@ -84,11 +91,11 @@
 #X connect 29 0 32 0;
 #X connect 30 0 33 0;
 #X connect 34 0 35 0;
-#X connect 35 2 36 0;
+#X connect 35 3 36 0;
 #X connect 36 0 37 0;
-#X connect 35 1 38 0;
+#X connect 35 2 38 0;
 #X connect 38 0 24 0;
-#X connect 35 0 39 0;
+#X connect 35 1 39 0;
 #X connect 42 0 43 0;
 #X connect 43 0 44 0;
 #X connect 44 0 45 0;
@@ -107,3 +114,10 @@
 #X connect 48 0 32 0;
 #X connect 48 1 31 1;
 #X connect 48 1 33 0;
+#X connect 35 0 55 0;
+#X connect 4 1 53 0;
+#X connect 53 1 54 0;
+#X connect 54 0 55 0;
+#X connect 55 0 56 0;
+#X connect 56 0 57 0;
+#X connect 57 0 58 0;

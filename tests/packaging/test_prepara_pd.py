@@ -15,9 +15,15 @@ from prepara_pd import (
     prepare_windows,
 )
 
+from lettore.engine.process import BUNDLED_PD_VERSION
+
 
 def test_pd_version_is_the_one_installed_on_the_mac() -> None:
     assert PD_VERSION == "0.56-5"
+
+
+def test_the_version_shown_by_the_diagnostics_is_the_one_the_package_bundles() -> None:
+    assert BUNDLED_PD_VERSION == PD_VERSION
 
 
 @pytest.mark.parametrize("key", ["windows", "macos", "source"])
@@ -35,6 +41,7 @@ def test_prepare_windows_returns_the_root_with_bin_and_license(
     archive = tmp_path / "pd.zip"
     with zipfile.ZipFile(archive, "w") as zipped:
         zipped.writestr(f"pd-{PD_VERSION}/bin/pd.exe", "exe")
+        zipped.writestr(f"pd-{PD_VERSION}/bin/pd.com", "console")
         zipped.writestr(f"pd-{PD_VERSION}/bin/pd.dll", "dll")
         zipped.writestr(f"pd-{PD_VERSION}/LICENSE.txt", "licenza")
     monkeypatch.setattr(prepara_pd, "download", lambda url, dest, sha256=None: archive)
@@ -42,6 +49,7 @@ def test_prepare_windows_returns_the_root_with_bin_and_license(
     root = prepare_windows(tmp_path / "lavoro")
 
     assert (root / "bin" / "pd.exe").read_text() == "exe"
+    assert (root / "bin" / "pd.com").read_text() == "console"
     assert (root / "bin" / "pd.dll").read_text() == "dll"
     assert (root / "LICENSE.txt").read_text() == "licenza"
 
@@ -55,6 +63,18 @@ def test_prepare_windows_fails_when_the_zip_has_no_pd_exe(
     monkeypatch.setattr(prepara_pd, "download", lambda url, dest, sha256=None: archive)
 
     with pytest.raises(FileNotFoundError, match=r"pd\.exe"):
+        prepare_windows(tmp_path / "lavoro")
+
+
+def test_prepare_windows_fails_when_the_zip_has_no_pd_com(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    archive = tmp_path / "pd.zip"
+    with zipfile.ZipFile(archive, "w") as zipped:
+        zipped.writestr(f"pd-{PD_VERSION}/bin/pd.exe", "exe")
+    monkeypatch.setattr(prepara_pd, "download", lambda url, dest, sha256=None: archive)
+
+    with pytest.raises(FileNotFoundError, match=r"pd\.com"):
         prepare_windows(tmp_path / "lavoro")
 
 

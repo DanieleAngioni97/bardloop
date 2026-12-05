@@ -1,7 +1,10 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type Ref } from 'react'
 import { NOME_TIPO, type Colpo, type Suono } from '../../lib/soundboard'
 import { contenutoGettone, stileColore } from '../../lib/icone-suoni'
 import { Gettone } from './Gettone'
+
+/** Dove aprire il menu del riquadro: il clic destro, o il riquadro stesso se si è arrivati dalla tastiera. */
+export type EventoMenu = { clientX: number; clientY: number; daTastiera?: boolean; preventDefault: () => void }
 
 type Props = {
   suono: Suono
@@ -13,12 +16,80 @@ type Props = {
   selezionato: boolean
   /** Nel motore: un suono che manca o si sta caricando non suona */
   disponibile: 'pronto' | 'caricamento' | 'errore'
+  /** Il clic, e Invio o Spazio sul riquadro: in Suona lancia, in Modifica seleziona */
   onPremi: () => void
   onVolume: (v: number) => void
-  onFile: (file: File[]) => void
+  /** File trascinati dal disco sul riquadro (se la griglia non li gestisce da sé) */
+  onFile?: (file: File[]) => void
+  /** Invio sul riquadro; senza, Invio fa come il clic */
+  onInvio?: () => void
+  /** Doppio clic (in Modifica rinomina sul posto) */
+  onDoppioClic?: () => void
+  /** Clic destro, o tasto Menu, sul riquadro */
+  onMenu?: (evento: EventoMenu, id: string) => void
+  /** Il nome diventa un campo: Invio conferma (nome), Esc annulla (null) */
+  rinomina?: boolean
+  onRinomina?: (nome: string | null) => void
+  /** Classi in più (stati del trascinamento) e stile (scostamento d'anteprima) */
+  classe?: string
+  stile?: CSSProperties
+  /** La copia che segue il puntatore o fa da anteprima: niente tasti, niente eventi */
+  fantasma?: boolean
+  ref?: Ref<HTMLDivElement>
 }
 
-/** Un suono della soundboard: si preme per suonarlo; in modifica si seleziona. */
+const IconaPresa = () => (
+  <svg viewBox="0 0 7 10" aria-hidden="true">
+    <circle cx="1.5" cy="1.5" r="1.1" />
+    <circle cx="5.5" cy="1.5" r="1.1" />
+    <circle cx="1.5" cy="5" r="1.1" />
+    <circle cx="5.5" cy="5" r="1.1" />
+    <circle cx="1.5" cy="8.5" r="1.1" />
+    <circle cx="5.5" cy="8.5" r="1.1" />
+  </svg>
+)
+
+/** Il nome del suono come campo: Invio o uscita confermano, Esc annulla. */
+function CampoNome({ nome, onFine }: { nome: string; onFine: (nome: string | null) => void }) {
+  const campo = useRef<HTMLInputElement>(null)
+  const finito = useRef(false)
+  useEffect(() => {
+    campo.current?.focus()
+    campo.current?.select()
+  }, [])
+  const fine = (valore: string | null) => {
+    if (finito.current) return
+    finito.current = true
+    onFine(valore)
+  }
+  return (
+    <input
+      ref={campo}
+      type="text"
+      className="riquadro-nome-campo"
+      defaultValue={nome}
+      aria-label="Nome del suono"
+      onKeyDown={(e) => {
+        // Esc e Invio qui chiudono il campo e basta: non arrivano al resto della pagina
+        e.stopPropagation()
+        if (e.key === 'Enter') {
+          e.preventDefault()
+          fine(e.currentTarget.value)
+        }
+        if (e.key === 'Escape') {
+          e.preventDefault()
+          fine(null)
+        }
+      }}
+      onBlur={(e) => fine(e.currentTarget.value)}
+      onClick={(e) => e.stopPropagation()}
+      onDoubleClick={(e) => e.stopPropagation()}
+      onPointerDown={(e) => e.stopPropagation()}
+    />
+  )
+}
+
+/** Un suono della soundboard: si preme per suonarlo; in modifica si seleziona, si sposta e si rinomina. */
 export function Riquadro({
   suono,
   tasto,
@@ -31,6 +102,15 @@ export function Riquadro({
   onPremi,
   onVolume,
   onFile,
+  onInvio,
+  onDoppioClic,
+  onMenu,
+  rinomina = false,
+  onRinomina,
+  classe,
+  stile,
+  fantasma = false,
+  ref,
 }: Props) {
   const ultimo = colpi.at(-1)
   // l'immagine che non si è caricata: il riquadro lo sa, così non riserva il posto di un gettone assente
@@ -45,7 +125,12 @@ export function Riquadro({
     disponibile === 'pronto' ? '' : `non-pronto ${disponibile}`,
     contenuto ? 'con-gettone' : '',
     suono.colore ? 'colorato' : '',
-  ].join(' ')
+    modifica ? 'in-modifica' : '',
+    fantasma ? 'fantasma' : '',
+    classe ?? '',
+  ]
+    .filter(Boolean)
+    .join(' ')
   const varianti = suono.varianti.length
   const stato =
     disponibile === 'errore'
@@ -57,35 +142,73 @@ export function Riquadro({
           : acceso
             ? ', acceso'
             : ', spento'
+  const etichetta = `${suono.nome}, ${NOME_TIPO[suono.tipo].toLowerCase()}${stato}${tasto ? `, tasto ${tasto.toUpperCase()}` : ''}`
 
   return (
     <div
+      ref={ref}
+      data-id={fantasma ? undefined : suono.id}
       className={classi}
-      style={{ ['--dissolvenza' as string]: `${suono.dissolvenza_ms}ms`, ...stileColore(suono.colore) }}
-      onDragOver={(e) => modifica && e.preventDefault()}
-      onDrop={(e) => {
-        if (!modifica) return
+      style={{ ['--dissolvenza' as string]: `${suono.dissolvenza_ms}ms`, ...stileColore(suono.colore), ...stile }}
+      aria-hidden={fantasma ? true : undefined}
+      onContextMenu={(e) => {
+        if (!onMenu || fantasma) return
         e.preventDefault()
-        e.stopPropagation()
-        onFile([...e.dataTransfer.files])
+        onMenu(e, suono.id)
       }}
+      onDragOver={onFile ? (e) => modifica && e.preventDefault() : undefined}
+      onDrop={
+        onFile
+          ? (e) => {
+              if (!modifica) return
+              e.preventDefault()
+              e.stopPropagation()
+              onFile([...e.dataTransfer.files])
+            }
+          : undefined
+      }
     >
-      <button
+      <div
         className="riquadro-tocco"
-        onClick={onPremi}
+        role={rinomina ? undefined : 'button'}
+        tabIndex={fantasma || rinomina ? undefined : 0}
         aria-pressed={suono.tipo === 'colpo' || modifica ? undefined : acceso}
-        aria-label={`${suono.nome}, ${NOME_TIPO[suono.tipo].toLowerCase()}${stato}${tasto ? `, tasto ${tasto.toUpperCase()}` : ''}`}
+        aria-current={modifica && selezionato ? 'true' : undefined}
+        aria-label={rinomina ? undefined : etichetta}
         title={suono.nome}
+        onClick={fantasma || rinomina ? undefined : onPremi}
+        onDoubleClick={fantasma || rinomina ? undefined : onDoppioClic}
+        onKeyDown={(e) => {
+          if (fantasma || rinomina || e.target !== e.currentTarget) return
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault()
+            if (e.key === 'Enter' && onInvio) onInvio()
+            else onPremi()
+          } else if (onMenu && (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10'))) {
+            e.preventDefault()
+            const r = e.currentTarget.getBoundingClientRect()
+            onMenu({ clientX: r.left + 20, clientY: r.top + 30, daTastiera: true, preventDefault: () => {} }, suono.id)
+          }
+        }}
       >
         <span className="riquadro-testa">
-          {tasto && <kbd>{tasto.toUpperCase()}</kbd>}
+          {tasto ? <kbd>{tasto.toUpperCase()}</kbd> : <span />}
           <span className="riquadro-tipo">
             {NOME_TIPO[suono.tipo]}
             {varianti > 1 && <span className="riquadro-varianti"> ×{varianti}</span>}
+            {modifica && (
+              <span className="riquadro-presa">
+                <IconaPresa />
+              </span>
+            )}
           </span>
         </span>
-        <Gettone suono={suono} contenuto={contenuto} onRotta={setRotta} />
-        <span className="riquadro-nome">{suono.nome}</span>
+        <span className="riquadro-medio">
+          <Gettone suono={suono} contenuto={contenuto} onRotta={setRotta} />
+          <span className="riquadro-nome">
+            {rinomina && onRinomina ? <CampoNome nome={suono.nome} onFine={onRinomina} /> : suono.nome}
+          </span>
+        </span>
         <span className="riquadro-vita" aria-hidden="true">
           {disponibile !== 'pronto' && (
             <span className="riquadro-stato">{disponibile === 'errore' ? 'File mancante' : 'Caricamento…'}</span>
@@ -107,8 +230,12 @@ export function Riquadro({
             </span>
           )}
         </span>
-      </button>
-      {!modifica && (
+      </div>
+      {modifica || fantasma ? (
+        <span className="riquadro-volume-fermo" aria-hidden="true">
+          <span style={{ width: `${Math.round(volume * 100)}%` }} />
+        </span>
+      ) : (
         <input
           className="riquadro-volume"
           type="range"

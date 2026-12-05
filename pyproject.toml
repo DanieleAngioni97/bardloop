@@ -1,6 +1,6 @@
 [project]
 name = "lettore"
-version = "0.2.0"
+version = "0.3.0"
 description = "Musica adattiva e soundboard per i giochi di ruolo da tavolo"
 license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE"]
@@ -28,6 +28,7 @@ dev = [
     "httpx2>=2.13.1",
     "pyinstaller>=6.22.3",
     "pytest>=9.1.1",
+    "pytest-xdist>=3.8.0",
     "ruff>=0.16.10",
 ]
 
@@ -36,6 +37,9 @@ lettore = "lettore.__main__:main"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# con `-n` (pytest-xdist) i test di uno stesso file restano sullo stesso processo: i file
+# condividono fixture di modulo, Pd e il dispositivo audio (BlackHole)
+addopts = "--dist loadfile"
 
 [tool.ruff]
 line-length = 100

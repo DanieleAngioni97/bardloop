@@ -1,5 +1,5 @@
 import { predefiniti } from './predefiniti'
-import { battitiDi, battutaIn, fissa, inizioBattuta, lunghezzaBattuta, togliMarcatore, type Griglia } from './tempo'
+import { battitiDi, battutaIn, battutaPiuVicina, fissa, inizioBattuta, togliMarcatore, type Griglia } from './tempo'
 import type { Sospetto } from '../api'
 
 /** La scheda come la salva il backend (docs/architettura.md §5.1). */
@@ -363,10 +363,10 @@ export function conSospettiDelTratto(vecchi: Sospetto[], nuovi: Sospetto[], da: 
   return [...fuori, ...nuovi].sort((x, y) => x.inizio_s - y.inizio_s)
 }
 
-/** Quante battute della griglia di adesso stanno nel tratto: il numero da cui partire per «BPM
- * da due battute». */
+/** Quante battute della griglia di adesso stanno nel tratto, contate dalle battute vere (i tempi
+ * possono cambiare lungo il tratto): il numero da cui partire per «BPM da due battute» e per la rampa. */
 export const battuteNelTratto = (griglia: Griglia, da: number, a: number): number =>
-  Math.max(1, Math.round((a - da) / lunghezzaBattuta(griglia, da)))
+  Math.max(1, battutaPiuVicina(griglia, a) - battutaPiuVicina(griglia, da))
 
 /** Come il registro chiama la rimozione di un marcatore di tempo. */
 export const etichettaTolto = (n: number): string => `Tolto il marcatore della battuta ${n}`
@@ -400,6 +400,25 @@ export function trattoTra(cursore: number, t: number, griglia: Griglia | null, a
   const punto = aggancia(t, griglia, agganciaAttivo)
   if (punto === cursore) return null
   return { da: Math.min(cursore, punto), a: Math.max(cursore, punto) }
+}
+
+/** Il tratto da un rombo al successivo (o alla fine del brano) che contiene `t`; null prima del primo. */
+export function trattoDelMarcatore(griglia: Griglia, t: number, durata_s: number): Tratto | null {
+  const inizi = griglia.marcatori.map((m) => inizioBattuta(griglia, m.battuta))
+  const i = inizi.reduce((scelto, inizio, k) => (inizio <= t ? k : scelto), -1)
+  if (i < 0) return null
+  const a = i + 1 < inizi.length ? inizi[i + 1] : durata_s
+  return a > inizi[i] ? { da: inizi[i], a } : null
+}
+
+/**
+ * Gli estremi del tratto agganciati all'inizio di battuta più vicino (i marcatori stanno su
+ * inizi di battuta), se l'aggancio è attivo. Se i due estremi cadrebbero sulla stessa battuta il
+ * tratto resta com'è: un tratto vuoto non serve a niente.
+ */
+export function trattoAgganciato(tratto: Tratto, griglia: Griglia | null, attivo: boolean): Tratto {
+  const agganciato = { da: aggancia(tratto.da, griglia, attivo), a: aggancia(tratto.a, griglia, attivo) }
+  return agganciato.a - agganciato.da >= TRATTO_MINIMO_S ? agganciato : tratto
 }
 
 /** I confini di una sezione: dal suo inizio all'inizio della successiva, o a END. */

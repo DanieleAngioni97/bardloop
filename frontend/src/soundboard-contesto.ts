@@ -1,6 +1,12 @@
 import { createContext, useContext } from 'react'
 import type { Soundboard, StatoFile, StatoSoundboard, Variante } from './lib/soundboard'
 
+/**
+ * Quello che la pagina aperta dà al provider: se è in Modifica (i riquadri non suonano) e i suoi
+ * tasti (Mod+E, Annulla, Canc…), che vengono prima di quelli dei riquadri e del lettore.
+ */
+export type GestorePagina = { modifica: boolean; tasto: (e: KeyboardEvent) => boolean }
+
 /** Soundboard salvate e quella che suona ora, condivise tra la sua pagina e la barra del lettore. */
 export type SoundboardApi = {
   tavole: Soundboard[]
@@ -31,6 +37,8 @@ export type SoundboardApi = {
   /** senza nome, «Soundboard N» */
   crea: (dati?: { nome?: string; ambientazione?: string }) => Promise<Soundboard>
   elimina: (id: string) => void
+  /** La pagina aperta registra il suo gestore dei tasti, che il provider chiama per primo; restituisce come toglierlo */
+  registraPagina: (gestore: GestorePagina) => () => void
 }
 
 export const SoundboardContesto = createContext<SoundboardApi | null>(null)

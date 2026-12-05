@@ -196,6 +196,21 @@ def test_waveform_for_follows_the_envelope(tmp_path: Path) -> None:
     assert stored["punti_al_secondo"] == 100 and stored["picchi"] == peaks
 
 
+def test_waveform_resolutions_do_not_overwrite_each_other(tmp_path: Path) -> None:
+    root, cache = tmp_path / "lib", WavCache(tmp_path / "cache", 48000)
+    write_wav(root / "onde.wav", [0] * 22050 + [20000] * 22050)
+    track = track_for(root, "onde.wav")
+
+    coarse = cache.waveform_for(track, root)
+    fine = cache.waveform_for(track, root, points_per_second=1000)
+
+    assert len(fine) == pytest.approx(10 * len(coarse), abs=20)
+    folder = tmp_path / "cache" / "48000"
+    assert json.loads((folder / "onde.peaks.json").read_text())["punti_al_secondo"] == 100
+    assert json.loads((folder / "onde.peaks1000.json").read_text())["punti_al_secondo"] == 1000
+    assert cache.waveform_for(track, root) == coarse
+
+
 def test_real_track_converts_and_battle_is_louder_than_stealth(tmp_path: Path) -> None:
     cache = WavCache(tmp_path / "cache", 48000)
     track = track_for(REAL_LIBRARY, require_local_track("a").relative)

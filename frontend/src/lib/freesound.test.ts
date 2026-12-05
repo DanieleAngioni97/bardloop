@@ -5,12 +5,20 @@ import {
   conAvanzamento,
   DURATE,
   FILTRI_VUOTI,
+  formatData,
+  formatDurataSuono,
+  formatFile,
   formatPeso,
+  formatVoto,
   ORDINI,
   parametriRicerca,
   pesoTotale,
+  riassunto,
   scaricaSelezione,
+  spostaSelezione,
   testoAvanzamento,
+  testoDescrizione,
+  tipoPrevisto,
   voceSelezione,
   type Avanzamento,
 } from './freesound'
@@ -59,6 +67,17 @@ const risultato = (id: number, nome: string, durata_s: number): RisultatoFreesou
   pagina: `https://freesound.org/s/${id}/`,
   forma_onda: null,
   peso_b: null,
+  licenza: 'CC0',
+  tipo_file: 'wav',
+  descrizione: null,
+  voto_medio: null,
+  num_voti: null,
+  download: null,
+  creato: null,
+  frequenza_hz: null,
+  canali: null,
+  forma_onda_l: null,
+  spettrogramma_l: null,
 })
 
 describe('voceSelezione', () => {
@@ -172,5 +191,127 @@ describe('conAvanzamento', () => {
 
     await expect(conAvanzamento(scarica, async () => null, (_id, a) => visti.push(a))(1)).rejects.toThrow('500')
     expect(visti).toEqual([null])
+  })
+})
+
+describe('formatData', () => {
+  it('scrive giorno, mese breve e anno', () => {
+    expect(formatData('2019-03-12T10:20:30.123')).toBe('12 mar 2019')
+  })
+
+  it('senza data o con una data illeggibile non scrive nulla', () => {
+    expect(formatData(null)).toBeNull()
+    expect(formatData('ieri')).toBeNull()
+  })
+})
+
+describe('formatFile', () => {
+  it('mette formato, frequenza, canali e peso', () => {
+    const r = { ...risultato(1, 'a', 4), tipo_file: 'wav', frequenza_hz: 44100, canali: 2, peso_b: 712_000 }
+    expect(formatFile(r)).toBe('WAV, 44,1 kHz, stereo, 712 kB')
+  })
+
+  it('una frequenza tonda non ha decimali e un canale solo è mono', () => {
+    const r = { ...risultato(1, 'a', 4), tipo_file: 'flac', frequenza_hz: 48000, canali: 1, peso_b: 9_800_000 }
+    expect(formatFile(r)).toBe('FLAC, 48 kHz, mono, 9,8 MB')
+  })
+
+  it('salta ciò che Freesound non dice', () => {
+    expect(formatFile({ ...risultato(1, 'a', 4), tipo_file: null, peso_b: 2_400_000 })).toBe('2,4 MB')
+    expect(formatFile({ ...risultato(1, 'a', 4), tipo_file: null })).toBeNull()
+  })
+})
+
+describe('formatVoto', () => {
+  it('scrive il voto con la virgola e il numero di voti', () => {
+    expect(formatVoto({ ...risultato(1, 'a', 4), voto_medio: 4.6, num_voti: 212 })).toEqual({
+      voto: '4,6 su 5',
+      voti: '212',
+    })
+  })
+
+  it('un suono senza voti non ha voto', () => {
+    expect(formatVoto({ ...risultato(1, 'a', 4), voto_medio: 0, num_voti: 0 })).toBeNull()
+    expect(formatVoto(risultato(1, 'a', 4))).toBeNull()
+  })
+})
+
+describe('testoDescrizione', () => {
+  it('toglie i tag HTML e tiene gli a capo e i caratteri veri', () => {
+    expect(testoDescrizione('Porta <b>vecchia</b>.<br />Cigolio &amp; colpo &quot;secco&quot;')).toBe(
+      'Porta vecchia.\nCigolio & colpo "secco"',
+    )
+  })
+
+  it('senza descrizione è vuota', () => {
+    expect(testoDescrizione(null)).toBe('')
+  })
+})
+
+describe('riassunto', () => {
+  const lungo = 'parola '.repeat(60).trim()
+
+  it('un testo corto resta intero e non ha «altro»', () => {
+    expect(riassunto('Due colpi decisi.', false)).toEqual({ testo: 'Due colpi decisi.', tagliato: false })
+  })
+
+  it('un testo lungo si taglia su una parola intera e chiede «altro»', () => {
+    const r = riassunto(lungo, false, 50)
+    expect(r.tagliato).toBe(true)
+    expect(r.testo.endsWith('…')).toBe(true)
+    expect(r.testo.length).toBeLessThanOrEqual(51)
+    expect(r.testo.slice(0, -1).trim().endsWith('parola')).toBe(true)
+  })
+
+  it('aperto mostra tutto, ma dice ancora che si può richiudere', () => {
+    expect(riassunto(lungo, true, 50)).toEqual({ testo: lungo, tagliato: true })
+  })
+})
+
+describe('spostaSelezione', () => {
+  it('giù e su vanno di un posto e si fermano agli estremi', () => {
+    expect(spostaSelezione(1, 5, 'ArrowDown')).toBe(2)
+    expect(spostaSelezione(1, 5, 'ArrowUp')).toBe(0)
+    expect(spostaSelezione(0, 5, 'ArrowUp')).toBe(0)
+    expect(spostaSelezione(4, 5, 'ArrowDown')).toBe(4)
+  })
+
+  it("Home e End vanno al primo e all'ultimo", () => {
+    expect(spostaSelezione(2, 5, 'Home')).toBe(0)
+    expect(spostaSelezione(2, 5, 'End')).toBe(4)
+  })
+
+  it('con la lista vuota resta a zero', () => {
+    expect(spostaSelezione(0, 0, 'ArrowDown')).toBe(0)
+  })
+})
+
+describe('tipoPrevisto', () => {
+  it('sotto la soglia è un colpo, e lo dice', () => {
+    expect(tipoPrevisto(risultato(1, 'a', 3.8), null, 10)).toEqual({ tipo: 'colpo', nota: 'sotto 10 s' })
+  })
+
+  it('dalla soglia in su è un loop', () => {
+    expect(tipoPrevisto(risultato(1, 'a', 10), null, 10)).toEqual({ tipo: 'loop', nota: 'da 10 s in su' })
+  })
+
+  it('il tipo scelto nel filtro vince sulla durata', () => {
+    expect(tipoPrevisto(risultato(1, 'a', 64), 'sparso', 10)).toEqual({ tipo: 'sparso', nota: 'scelto nel filtro' })
+  })
+})
+
+describe('formatDurataSuono', () => {
+  it('un colpo breve ha i decimali, così 0,4 s non diventa «0:00»', () => {
+    expect(formatDurataSuono(0.42)).toBe('0,4 s')
+    expect(formatDurataSuono(3.8)).toBe('3,8 s')
+  })
+
+  it('da dieci secondi in su sono minuti e secondi', () => {
+    expect(formatDurataSuono(10)).toBe('0:10')
+    expect(formatDurataSuono(64.2)).toBe('1:04')
+  })
+
+  it('9,97 s non si scrive «10,0 s»', () => {
+    expect(formatDurataSuono(9.97)).toBe('0:10')
   })
 })

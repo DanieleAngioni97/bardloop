@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import type { StatoLettore } from '../api'
+import type { StatoLento } from '../lib/player-store'
 import { IconaNetto, IconaSalto } from './Icone'
 
-type Modo = StatoLettore['dissolvenza']
+type Modo = StatoLento['dissolvenza']
 
 const MODI: { valore: Modo; nome: string; aiuto: string }[] = [
   { valore: 'brano', nome: 'Come le schede', aiuto: 'Ogni brano usa la scelta della sua scheda' },
@@ -13,7 +13,7 @@ const MODI: { valore: Modo; nome: string; aiuto: string }[] = [
 const Simbolo = ({ modo }: { modo: Modo }) => (modo === 'netto' ? <IconaNetto /> : <IconaSalto />)
 
 type Props = {
-  stato: StatoLettore
+  stato: StatoLento
   azione: (nome: string, corpo?: unknown) => void
 }
 

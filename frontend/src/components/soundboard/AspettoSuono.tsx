@@ -18,7 +18,7 @@ type Props = {
   onImmagine: (file: File) => void
 }
 
-/** Come si riconosce il suono a colpo d'occhio: icona, colore, immagine propria. */
+/** Come si riconosce il suono a colpo d'occhio: colore, icona, immagine propria. Chiuso finché non serve. */
 export function AspettoSuono({ suono, cambia, onImmagine }: Props) {
   const id = useId()
   const [testo, setTesto] = useState('')
@@ -42,7 +42,32 @@ export function AspettoSuono({ suono, cambia, onImmagine }: Props) {
   )
 
   return (
-    <>
+    <details className="aspetto">
+      <summary>
+        <span className="freccia-aspetto" aria-hidden="true" />
+        Aspetto
+        <small>colore, icona, immagine</small>
+      </summary>
+      <fieldset className="ispettore-campo">
+        <legend>Colore</legend>
+        <div className="tavolozza" role="radiogroup" aria-label="Colore del riquadro">
+          <label className={`campione nessuno ${suono.colore ? '' : 'scelto'}`} title="Nessun colore">
+            <input type="radio" name={`${id}-colore`} checked={!suono.colore} aria-label="Nessun colore" onChange={() => cambia({ colore: null })} />
+          </label>
+          {COLORI_SUONO.map((c) => (
+            <label key={c.chiave} className={`campione ${suono.colore === c.chiave ? 'scelto' : ''}`} style={stileColore(c.chiave)} title={c.nome}>
+              <input
+                type="radio"
+                name={`${id}-colore`}
+                checked={suono.colore === c.chiave}
+                aria-label={c.nome}
+                onChange={() => cambia({ colore: c.chiave })}
+              />
+            </label>
+          ))}
+        </div>
+      </fieldset>
+
       <fieldset className="ispettore-campo">
         <legend className="con-valore">
           Icona {scelta && <span className="valore">{scelta.nome}</span>}
@@ -74,26 +99,6 @@ export function AspettoSuono({ suono, cambia, onImmagine }: Props) {
           </button>
         )}
         <p className="aiuto credito">{CREDITO}</p>
-      </fieldset>
-
-      <fieldset className="ispettore-campo">
-        <legend>Colore</legend>
-        <div className="tavolozza" role="radiogroup" aria-label="Colore del riquadro">
-          <label className={`campione nessuno ${suono.colore ? '' : 'scelto'}`} title="Nessun colore">
-            <input type="radio" name={`${id}-colore`} checked={!suono.colore} aria-label="Nessun colore" onChange={() => cambia({ colore: null })} />
-          </label>
-          {COLORI_SUONO.map((c) => (
-            <label key={c.chiave} className={`campione ${suono.colore === c.chiave ? 'scelto' : ''}`} style={stileColore(c.chiave)} title={c.nome}>
-              <input
-                type="radio"
-                name={`${id}-colore`}
-                checked={suono.colore === c.chiave}
-                aria-label={c.nome}
-                onChange={() => cambia({ colore: c.chiave })}
-              />
-            </label>
-          ))}
-        </div>
       </fieldset>
 
       <fieldset className="ispettore-campo">
@@ -133,6 +138,6 @@ export function AspettoSuono({ suono, cambia, onImmagine }: Props) {
         </div>
         <p className="aiuto">Png, jpg o webp, fino a 2 MB. Sul riquadro prende il posto dell'icona.</p>
       </fieldset>
-    </>
+    </details>
   )
 }

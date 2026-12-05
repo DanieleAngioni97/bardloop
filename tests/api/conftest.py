@@ -15,7 +15,7 @@ from fastapi.testclient import TestClient
 from lettore.api.app import create_app
 from lettore.api.browser_session import BrowserSession
 from lettore.config import Paths
-from lettore.engine.process import EngineNotFound, EngineUnavailable
+from lettore.engine.process import EngineDiagnostics, EngineNotFound, EngineUnavailable
 from lettore.engine.protocol import Command, Event
 from lettore.freesound import Freesound, Response
 from lettore.self_update import Updater
@@ -55,6 +55,22 @@ class FakeEngine:
         self.started = False
         self.restarts = 0
         self.fail_start = fail_start
+        self.audio: tuple[str, int, int | None] | None = None  # (api, frequenza, buffer) chiesti
+        self.diagnostics_result = EngineDiagnostics(
+            pd_path=Path("pd-finto") / "pd",
+            pd_version="0.56-5",
+            command_line=["pd-finto", "-nogui", "-r", "48000"],
+            rate=48000,
+            audiobuf_ms=25,
+            devices="audio output devices:\n0. Scheda finta\n",
+            stderr=["prima riga", "seconda riga"],
+        )
+
+    def set_audio(self, api: str, rate: int, buffer_ms: int | None) -> None:
+        self.audio = (api, rate, buffer_ms)
+
+    async def diagnostics(self) -> EngineDiagnostics:
+        return self.diagnostics_result
 
     async def start(self) -> None:
         if self.fail_start:

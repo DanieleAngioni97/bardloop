@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fissa, inizioBattuta, type Griglia } from './tempo'
+import { fissa, inizioBattuta, type Griglia, type Marcatore } from './tempo'
 import { annulla, corrente, fai, inizia, ripeti } from './cronologia'
 import type { Sospetto } from '../api'
 import {
@@ -11,6 +11,8 @@ import {
   conGrigliaAzzerata,
   ETICHETTA_AZZERA_GRIGLIA,
   trattoTra,
+  trattoAgganciato,
+  trattoDelMarcatore,
   etichettaTolto,
   marcatoreRimovibile,
   senzaMarcatore,
@@ -358,6 +360,53 @@ describe('tratto e punti sospetti', () => {
   it('battute nel tratto: quante ne stanno con la griglia di adesso, almeno una', () => {
     expect(battuteNelTratto(fissa(120, 0, 4), 4.1, 12.05)).toBe(4)
     expect(battuteNelTratto(fissa(120, 0, 4), 4, 4.3)).toBe(1)
+  })
+})
+
+describe('tratto agganciato alle battute e ai marcatori', () => {
+  const mk = (battuta: number, bpm: number, battiti = 4): Marcatore => ({ battuta, bpm, battiti, graduale: false })
+  // prima battuta a 0,8123 s, 120 BPM (2 s a battuta); dalla 4 a 100 BPM (2,4 s); dalla 10 a 90 BPM in 3/4 (2 s)
+  const g: Griglia = { prima_battuta_s: 0.8123, marcatori: [mk(0, 120), mk(4, 100), mk(10, 90, 3)] }
+  const durata = 100
+
+  it('un clic tra due marcatori sceglie esattamente il tratto tra quei due rombi', () => {
+    expect(trattoDelMarcatore(g, 15, durata)).toEqual({ da: inizioBattuta(g, 4), a: inizioBattuta(g, 10) })
+    expect(trattoDelMarcatore(g, 3, durata)).toEqual({ da: inizioBattuta(g, 0), a: inizioBattuta(g, 4) })
+  })
+
+  it("dopo l'ultimo rombo il tratto arriva alla fine del brano", () => {
+    expect(trattoDelMarcatore(g, 30, durata)).toEqual({ da: inizioBattuta(g, 10), a: durata })
+  })
+
+  it('prima del primo marcatore non c\'è nessun tratto', () => {
+    expect(trattoDelMarcatore(g, 0.3, durata)).toBeNull()
+  })
+
+  it('con un solo marcatore il tratto va dal rombo alla fine', () => {
+    expect(trattoDelMarcatore(fissa(120, 1.2345, 4), 50, durata)).toEqual({ da: 1.2345, a: durata })
+  })
+
+  it("gli estremi trascinati si agganciano all'inizio di battuta più vicino, marcatori compresi", () => {
+    const t = trattoAgganciato({ da: 8.9, a: 22.9 }, g, true)
+    expect(t.da).toBe(inizioBattuta(g, 4))
+    expect(t.a).toBe(inizioBattuta(g, 10))
+  })
+
+  it('Maiuscolo (libero) o aggancio spento: il tratto resta com\'è', () => {
+    const grezzo = { da: 8.9, a: 22.9 }
+    expect(trattoAgganciato(grezzo, g, false)).toEqual(grezzo)
+    expect(trattoAgganciato(grezzo, null, true)).toEqual(grezzo)
+  })
+
+  it("un trascinamento dentro una battuta sola non si riduce a un tratto vuoto: resta com'è", () => {
+    const piccolo = { da: 9.0, a: 9.3 }
+    expect(trattoAgganciato(piccolo, g, true)).toEqual(piccolo)
+  })
+
+  it('il campo battute si precompila con le battute vere, anche con tempi diversi nel tratto', () => {
+    // dalla battuta 0 alla 10: dieci battute, anche se la prima dura 2 s e le altre 2,4 s
+    expect(battuteNelTratto(g, inizioBattuta(g, 0), inizioBattuta(g, 10))).toBe(10)
+    expect(battuteNelTratto(g, inizioBattuta(g, 4), inizioBattuta(g, 10))).toBe(6)
   })
 })
 

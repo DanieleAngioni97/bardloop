@@ -1,7 +1,10 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { api, type Cartelle, type Modifica, type StatoLettore } from '../api'
+import { api, type Cartelle, type Modifica } from '../api'
+import type { StatoLento } from '../lib/player-store'
 import { useComandi } from '../comandi'
+import { AudioPd } from './AudioPd'
 import { CampoNumero } from './CampoNumero'
+import { DiagnosticaMotore } from './DiagnosticaMotore'
 import { FreesoundImpostazioni } from './FreesoundImpostazioni'
 import { TemiImpostazioni } from './TemiImpostazioni'
 import { EtichettaStato, RigaImpostazione } from './RigaImpostazione'
@@ -9,15 +12,17 @@ import { apiDesktop, scegliCartella, type ImpostazioneCartella } from '../lib/de
 import { riassuntoRegistro, SEZIONI_IMPOSTAZIONI, uscitaAudio } from '../lib/impostazioni'
 import { predefiniti, type Predefiniti } from '../lib/predefiniti'
 import { ScorciatoieImpostazioni } from './ScorciatoieImpostazioni'
+import { useDiagnostica } from '../useDiagnostica'
 
 type Props = {
-  stato: StatoLettore
+  stato: StatoLento
   /** Il gruppo di scorciatoie da portare in alto, se si arriva dall'icona dell'editor */
   gruppoScorciatoie?: string
 }
 
 const STATO_MOTORE = {
   attivo: { nome: 'attivo', tono: 'ok' },
+  avvio: { nome: 'in avvio', tono: 'attesa' },
   spento: { nome: 'spento', tono: 'attesa' },
   errore: { nome: 'non funziona', tono: 'errore' },
 } as const
@@ -55,6 +60,7 @@ export function SettingsView({ stato, gruppoScorciatoie }: Props) {
   const [cartelle, setCartelle] = useState<Cartelle | null>(null)
   const [nuove, setNuove] = useState<Partial<Cartelle>>({})
   const [valori, setValori] = useState(predefiniti.valori())
+  const diagnostica = useDiagnostica()
   const desktop = apiDesktop()
   const motore = STATO_MOTORE[stato.motore.stato]
 
@@ -261,6 +267,11 @@ export function SettingsView({ stato, gruppoScorciatoie }: Props) {
                 <p className="imp-nota">Riavvialo solo se qualcosa non suona.</p>
               </RigaImpostazione>
             </div>
+            <AudioPd motore={stato.motore} diagnostica={diagnostica} />
+          </Sezione>
+
+          <Sezione id="imp-diagnostica">
+            <DiagnosticaMotore lettura={diagnostica} />
           </Sezione>
         </div>
       </div>

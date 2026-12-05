@@ -218,7 +218,86 @@ def test_soundboard_round_trip_and_list_by_name(tmp_path: Path) -> None:
     assert repo.get("a") == _board("a", "Alfa")
     assert [b.name for b in repo.list()] == ["Alfa", "Zeta"]
     data = json.loads((tmp_path / "tavole" / "a.json").read_text())
-    assert data["versione"] == 1 and data["nome"] == "Alfa"
+    assert data["versione"] == 2 and data["nome"] == "Alfa"
+
+
+def _v1_text(*ids: str) -> str:
+    sounds = [
+        {
+            "id": i,
+            "nome": i,
+            "tipo": "colpo",
+            "gruppo": "Suoni",
+            "varianti": [{"file": f"{i}.wav", "durata_s": 1.0}],
+        }
+        for i in ids
+    ]
+    board = {"versione": 1, "id": "v", "nome": "Vecchia", "gruppi": ["Suoni"], "suoni": sounds}
+    return json.dumps(board, indent=2) + "\n"
+
+
+def test_soundboard_v1_file_is_read_with_the_keys_it_had_by_position(tmp_path: Path) -> None:
+    folder = tmp_path / "tavole"
+    folder.mkdir()
+    (folder / "v.json").write_text(_v1_text("a", "b", "c"), encoding="utf-8")
+
+    board = JsonSoundboardRepository(folder).get("v")
+
+    assert board is not None
+    assert [s.key for s in board.sounds] == ["1", "2", "3"]
+    assert [b.id for b in JsonSoundboardRepository(folder).list()] == ["v"]
+
+
+def test_soundboard_v1_file_is_left_alone_until_it_is_saved(tmp_path: Path) -> None:
+    folder = tmp_path / "tavole"
+    folder.mkdir()
+    (folder / "v.json").write_text(_v1_text("a"), encoding="utf-8")
+
+    JsonSoundboardRepository(folder).get("v")
+
+    assert (folder / "v.json").read_text(encoding="utf-8") == _v1_text("a")
+    assert not (folder / "v.v1.bak").exists()
+
+
+def test_soundboard_saving_a_v1_file_keeps_a_v1_bak_copy_next_to_it(tmp_path: Path) -> None:
+    folder = tmp_path / "tavole"
+    folder.mkdir()
+    (folder / "v.json").write_text(_v1_text("a", "b"), encoding="utf-8")
+    repo = JsonSoundboardRepository(folder)
+    board = repo.get("v")
+    assert board is not None
+
+    repo.save(board)
+
+    assert (folder / "v.v1.bak").read_text(encoding="utf-8") == _v1_text("a", "b")
+    saved = json.loads((folder / "v.json").read_text(encoding="utf-8"))
+    assert saved["versione"] == 2
+    assert [s["tasto"] for s in saved["suoni"]] == ["1", "2"]
+
+
+def test_soundboard_the_v1_bak_is_not_overwritten_by_later_saves(tmp_path: Path) -> None:
+    folder = tmp_path / "tavole"
+    folder.mkdir()
+    (folder / "v.json").write_text(_v1_text("a"), encoding="utf-8")
+    repo = JsonSoundboardRepository(folder)
+    board = repo.get("v")
+    assert board is not None
+
+    repo.save(board)
+    repo.save(board.model_copy(update={"name": "Nuova"}))
+
+    assert (folder / "v.v1.bak").read_text(encoding="utf-8") == _v1_text("a")
+    assert [b.name for b in repo.list()] == ["Nuova"]  # il .bak non è una soundboard
+
+
+def test_soundboard_saving_a_v2_file_leaves_no_bak(tmp_path: Path) -> None:
+    folder = tmp_path / "tavole"
+    repo = JsonSoundboardRepository(folder)
+
+    repo.save(_board("a", "Alfa"))
+    repo.save(_board("a", "Alfa 2"))
+
+    assert not list(folder.glob("*.bak"))
 
 
 def test_soundboard_list_skips_an_unreadable_file(tmp_path: Path) -> None:
@@ -267,3 +346,15 @@ def test_soundboard_examples_are_not_seeded_without_sounds(tmp_path: Path) -> No
 
     seed_examples(repo, tmp_path / "soundboard")
     assert repo.list() == []
+
+
+def test_defaults_repository_drops_an_audio_value_this_app_cannot_use(tmp_path: Path) -> None:
+    path = tmp_path / "predefiniti.json"
+    path.write_text(
+        json.dumps({"frequenza_hz": 22050, "api_audio": "asio", "buffer_ms": 120, "tema": "neon"})
+    )
+
+    defaults = JsonDefaultsRepository(path).get()
+
+    assert (defaults.frequenza_hz, defaults.api_audio) == (48000, "predefinita")
+    assert (defaults.buffer_ms, defaults.tema) == (120, "neon")

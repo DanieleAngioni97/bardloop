@@ -155,6 +155,7 @@ jobs:
           $folder = Join-Path $env:LOCALAPPDATA "Programs\Bardloop"
           if (-not (Test-Path "$folder\Bardloop.exe")) { Get-Content $log -Tail 40; throw "Bardloop.exe non installato in $folder" }
           if (-not (Test-Path "$folder\_internal\pd\bin\pd.exe")) { throw "pd.exe non installato" }
+          if (-not (Test-Path "$folder\_internal\pd\bin\pd.com")) { throw "pd.com non installato" }
           uv run python scripts/prova_pacchetto.py "$folder\Bardloop.exe"
           if ($LASTEXITCODE -ne 0) { throw "la prova del pacchetto è fallita" }
           # disinstallazione: l'uninstaller si copia altrove e rilancia, quindi si aspetta che la cartella sparisca

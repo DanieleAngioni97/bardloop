@@ -474,7 +474,7 @@ def test_board_json_round_trip_uses_italian_names() -> None:
     b = board(sounds=[sound("lupo", "sparso", interval=(10, 30))])
     data = b.model_dump(mode="json")
 
-    assert data["versione"] == 1
+    assert data["versione"] == 2
     assert data["suoni"][0]["intervallo_s"] == [10, 30]
     assert Board.model_validate(data) == b
 

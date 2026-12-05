@@ -84,12 +84,23 @@ def test_pd_payload_on_mac_ships_the_binary_as_a_binary_and_the_license(tmp_path
 def test_pd_payload_on_windows_ships_the_whole_bin_folder_with_its_dlls(tmp_path: Path) -> None:
     root = make_pd(tmp_path, "pd.exe")
     (root / "bin" / "pd.dll").write_text("dll")
+    (root / "bin" / "pd.com").write_text("console")
 
     binaries, datas = pd_payload("win32", root)
 
     assert binaries == []
     assert (str(root / "bin"), "pd/bin") in datas
     assert (str(root / "LICENSE.txt"), "pd") in datas
+
+
+def test_pd_payload_on_windows_refuses_a_pd_without_the_console_program(tmp_path: Path) -> None:
+    """Il motore parte con pd.com (console), che con pd.exe (GUI) non darebbe stderr: senza,
+    il pacchetto non si costruisce."""
+    root = make_pd(tmp_path, "pd.exe")
+    (root / "bin" / "pd.dll").write_text("dll")
+
+    with pytest.raises(SystemExit, match=r"pd\.com"):
+        pd_payload("win32", root)
 
 
 def test_pd_payload_on_linux_ships_the_compiled_binary_untouched(tmp_path: Path) -> None:

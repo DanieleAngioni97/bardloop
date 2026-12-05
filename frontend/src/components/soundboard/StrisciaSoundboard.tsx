@@ -1,10 +1,12 @@
 import { useComandi } from '../../comandi'
 import { useSoundboard } from '../../soundboard-contesto'
+import { sistemaCorrente, tastiDi, titoloConTasto } from '../../lib/scorciatoie'
 
 /** Sopra la barra del lettore, da ogni pagina: cosa suona nella soundboard e come zittirla. */
 export function StrisciaSoundboard() {
   const sb = useSoundboard()
   const { vai } = useComandi()
+  const sistema = sistemaCorrente()
   const tavola = sb.tavole.find((t) => t.id === sb.attiva)
   if (!tavola) return null
 
@@ -34,9 +36,9 @@ export function StrisciaSoundboard() {
         className="striscia-sfuma"
         onClick={() => sb.fermaTutto()}
         disabled={!qualcosa}
-        title="Sfuma tutto in 2 secondi (Esc). Maiuscolo + Esc ferma subito."
+        title={`${titoloConTasto('Sfuma tutto in 2 secondi', 'sfuma-soundboard', sistema)}. Ferma subito: ${tastiDi('ferma-soundboard', sistema)}`}
       >
-        Sfuma tutto <kbd>Esc</kbd>
+        Sfuma tutto <kbd>{tastiDi('sfuma-soundboard', sistema)}</kbd>
       </button>
       <label className="striscia-volume">
         <span>Volume soundboard</span>

@@ -10,7 +10,7 @@ const modifica = (quando: string, titolo: string, prima: unknown = null): Modifi
 })
 
 describe('SEZIONI_IMPOSTAZIONI', () => {
-  it("l'indice segue l'ordine della pagina, avanzate in fondo", () => {
+  it("l'indice segue l'ordine della pagina, avanzate e diagnostica in fondo", () => {
     expect(SEZIONI_IMPOSTAZIONI.map((s) => s.nome)).toEqual([
       'Ascolto',
       'Libreria',
@@ -18,6 +18,7 @@ describe('SEZIONI_IMPOSTAZIONI', () => {
       'Temi',
       'Scorciatoie',
       'Avanzate',
+      'Diagnostica del motore',
     ])
   })
 

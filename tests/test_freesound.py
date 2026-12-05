@@ -193,6 +193,162 @@ def test_search_results_carry_the_file_size(fs: Freesound, server: FakeFreesound
     assert [r.size_bytes for r in page.results] == [11_534_336, None]
 
 
+FULL_SOUND = {
+    **SOUND,
+    "description": "Steady rain on a window, recorded at night.",
+    "avg_rating": 4.25,
+    "num_ratings": 12,
+    "num_downloads": 3456,
+    "created": "2019-03-02T18:41:07.123456",
+    "samplerate": 48000,
+    "channels": 2,
+    "images": {
+        "waveform_m": "https://cdn.freesound.org/displays/0/123_wave_M.png",
+        "waveform_l": "https://cdn.freesound.org/displays/0/123_wave_L.png",
+        "spectral_m": "https://cdn.freesound.org/displays/0/123_spec_M.jpg",
+        "spectral_l": "https://cdn.freesound.org/displays/0/123_spec_L.jpg",
+    },
+}
+CARD_FIELDS = {
+    "description",
+    "avg_rating",
+    "num_ratings",
+    "num_downloads",
+    "created",
+    "samplerate",
+    "channels",
+    "type",
+    "images",
+    "tags",
+    "license",
+}
+
+
+def test_search_asks_the_fields_of_the_sound_card(fs: Freesound, server: FakeFreesound) -> None:
+    server.on("/apiv2/search/", ok({"count": 0, "next": None, "results": []}))
+
+    fs.search("rain")
+
+    assert CARD_FIELDS.issubset(search_query(server)["fields"][0].split(","))
+
+
+def test_similar_asks_the_fields_of_the_sound_card(fs: Freesound, server: FakeFreesound) -> None:
+    server.on("/apiv2/sounds/123/similar/", ok({"count": 0, "next": None, "results": []}))
+
+    fs.similar(123)
+
+    query = parse_qs(urlsplit(server.last("/apiv2/sounds/123/similar/").full_url).query)
+    assert CARD_FIELDS.issubset(query["fields"][0].split(","))
+
+
+def test_search_result_carries_the_fields_of_the_sound_card(
+    fs: Freesound, server: FakeFreesound
+) -> None:
+    server.on("/apiv2/search/", ok({"count": 1, "next": None, "results": [FULL_SOUND]}))
+
+    result = fs.search("rain").results[0]
+
+    assert result.license == "CC0"
+    assert result.file_type == "wav"
+    assert result.description == "Steady rain on a window, recorded at night."
+    assert (result.rating, result.num_ratings) == (4.25, 12)
+    assert result.downloads == 3456
+    assert result.created == "2019-03-02T18:41:07.123456"
+    assert (result.samplerate, result.channels) == (48000, 2)
+    assert result.waveform == "https://cdn.freesound.org/displays/0/123_wave_M.png"
+    assert result.waveform_l == "https://cdn.freesound.org/displays/0/123_wave_L.png"
+    assert result.spectrogram_l == "https://cdn.freesound.org/displays/0/123_spec_L.jpg"
+
+
+def test_search_result_keeps_every_tag(fs: Freesound, server: FakeFreesound) -> None:
+    tags = [f"tag{i}" for i in range(40)]
+    sound = {**SOUND, "tags": tags}
+    server.on("/apiv2/search/", ok({"count": 1, "next": None, "results": [sound]}))
+
+    assert fs.search("rain").results[0].tags == tags
+
+
+def test_search_result_without_the_card_fields_has_none(
+    fs: Freesound, server: FakeFreesound
+) -> None:
+    bare = {k: v for k, v in SOUND.items() if k != "type"}
+    server.on("/apiv2/search/", ok({"count": 1, "next": None, "results": [bare]}))
+
+    result = fs.search("rain").results[0]
+
+    assert result.license == "CC0"  # the license is always in the answer
+    assert result.file_type is None
+    assert result.description is None
+    assert result.rating is None and result.num_ratings is None
+    assert result.downloads is None
+    assert result.created is None
+    assert result.samplerate is None and result.channels is None
+    assert result.waveform is None and result.waveform_l is None and result.spectrogram_l is None
+
+
+def test_search_result_with_null_values_has_none(fs: Freesound, server: FakeFreesound) -> None:
+    nulls = {
+        **SOUND,
+        "type": None,
+        "description": None,
+        "avg_rating": None,
+        "num_ratings": None,
+        "num_downloads": None,
+        "created": None,
+        "samplerate": None,
+        "channels": None,
+        "images": None,
+        "license": None,
+        "tags": None,
+    }
+    server.on("/apiv2/search/", ok({"count": 1, "next": None, "results": [nulls]}))
+
+    result = fs.search("rain").results[0]
+
+    assert result.license is None and result.file_type is None and result.description is None
+    assert result.rating is None and result.num_ratings is None and result.downloads is None
+    assert result.created is None and result.samplerate is None and result.channels is None
+    assert result.waveform is None and result.waveform_l is None and result.spectrogram_l is None
+    assert result.tags == []
+
+
+def test_search_result_with_partial_images_and_blank_text(
+    fs: Freesound, server: FakeFreesound
+) -> None:
+    images = {"waveform_l": "https://cdn.freesound.org/displays/0/123_wave_L.png"}
+    partial = {**SOUND, "description": "   ", "num_downloads": 0, "avg_rating": 0, "images": images}
+    server.on("/apiv2/search/", ok({"count": 1, "next": None, "results": [partial]}))
+
+    result = fs.search("rain").results[0]
+
+    assert result.description is None
+    assert result.downloads == 0  # zero downloads is a value, not a missing field
+    assert result.rating == 0.0
+    assert result.waveform is None
+    assert result.waveform_l == "https://cdn.freesound.org/displays/0/123_wave_L.png"
+    assert result.spectrogram_l is None
+
+
+@pytest.mark.parametrize(
+    ("url", "name"),
+    [
+        ("http://creativecommons.org/publicdomain/zero/1.0/", "CC0"),
+        ("https://creativecommons.org/publicdomain/zero/1.0/", "CC0"),
+        ("http://creativecommons.org/licenses/by/4.0/", "CC BY 4.0"),
+        ("http://creativecommons.org/licenses/by-nc/3.0/", "CC BY-NC 3.0"),
+        ("http://creativecommons.org/licenses/sampling+/1.0/", "CC Sampling+ 1.0"),
+        ("https://example.org/own-license", "https://example.org/own-license"),
+    ],
+)
+def test_license_name_is_readable(
+    fs: Freesound, server: FakeFreesound, url: str, name: str
+) -> None:
+    sound = {**SOUND, "license": url}
+    server.on("/apiv2/search/", ok({"count": 1, "next": None, "results": [sound]}))
+
+    assert fs.search("rain").results[0].license == name
+
+
 def test_similar_keeps_only_cc0_sounds(fs: Freesound, server: FakeFreesound) -> None:
     by_nc = {**SOUND, "id": 124, "license": "http://creativecommons.org/licenses/by-nc/4.0/"}
     server.on(
@@ -206,6 +362,17 @@ def test_similar_keeps_only_cc0_sounds(fs: Freesound, server: FakeFreesound) -> 
     assert "license" in query["fields"][0].split(",")
     assert [r.id for r in page.results] == [123]
     assert page.total == 1 and page.more
+
+
+def test_similar_discards_a_sound_without_license_instead_of_failing(
+    fs: Freesound, server: FakeFreesound
+) -> None:
+    no_license = {**SOUND, "id": 125, "license": None}
+    server.on(
+        "/apiv2/sounds/123/similar/", ok({"count": 2, "next": None, "results": [no_license, SOUND]})
+    )
+
+    assert [r.id for r in fs.similar(123).results] == [123]
 
 
 def test_similar_of_a_sound_without_analysis_says_so(fs: Freesound, server: FakeFreesound) -> None:

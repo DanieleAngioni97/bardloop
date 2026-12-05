@@ -106,6 +106,7 @@ def test_parse_netstat_keeps_listening_ports_of_the_given_processes() -> None:
     [
         "/Applications/Bardloop.app/Contents/Frameworks/pd/bin/pd -nogui -noaudio",
         "C:\\Users\\Mario Rossi\\AppData\\Local\\Programs\\Bardloop\\_internal\\pd\\bin\\pd.exe -nogui",
+        "C:\\Users\\Mario Rossi\\AppData\\Local\\Programs\\Bardloop\\_internal\\pd\\bin\\pd.com -nogui",
         "/tmp/.mount_x/usr/lib/bardloop/_internal/pd/bin/pd",
     ],
 )

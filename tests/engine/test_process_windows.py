@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import asyncio
+import locale
 import os
 import subprocess
 import sys
@@ -113,6 +114,60 @@ def test_find_pd_on_macos_ignores_the_windows_executable(
     assert find_pd() is None
 
 
+# pd.exe è un programma GUI (subsystem WINDOWS): senza console non scrive su stderr né
+# `-listdev` sulla pipe. pd.com, nello stesso zip, è lo stesso Pd come programma a console.
+
+
+def test_find_pd_on_windows_prefers_pd_com_next_to_the_bundled_pd_exe(
+    windows: None, no_env_pd: None, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    make_exe(tmp_path / "app" / "pd" / "bin" / "pd.exe")
+    console = make_exe(tmp_path / "app" / "pd" / "bin" / "pd.com")
+    monkeypatch.setattr(process_module, "resources_dir", lambda: tmp_path / "app")
+
+    assert find_pd() == console
+
+
+def test_find_pd_on_windows_prefers_pd_com_in_program_files_too(
+    windows: None, no_env_pd: None, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    make_exe(tmp_path / "pf" / "Pd" / "bin" / "pd.exe")
+    console = make_exe(tmp_path / "pf" / "Pd" / "bin" / "pd.com")
+    monkeypatch.setattr(process_module, "resources_dir", lambda: tmp_path / "app")
+    monkeypatch.setenv("ProgramFiles", str(tmp_path / "pf"))
+
+    assert find_pd() == console
+
+
+def test_find_pd_on_windows_env_var_pointing_at_pd_exe_gets_its_pd_com(
+    windows: None, no_env_pd: None, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """La CI imposta PD_BIN su pd.exe: anche lì deve partire la versione a console."""
+    make_exe(tmp_path / "mio" / "pd.exe")
+    console = make_exe(tmp_path / "mio" / "pd.com")
+    monkeypatch.setenv("PD_BIN", str(tmp_path / "mio" / "pd.exe"))
+
+    assert find_pd() == console
+
+
+def test_find_pd_on_windows_without_pd_com_keeps_pd_exe(
+    windows: None, no_env_pd: None, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    bundled = make_exe(tmp_path / "app" / "pd" / "bin" / "pd.exe")
+    monkeypatch.setattr(process_module, "resources_dir", lambda: tmp_path / "app")
+
+    assert find_pd() == bundled
+
+
+def test_find_pd_on_windows_leaves_a_pd_com_given_by_the_env_var_alone(
+    windows: None, no_env_pd: None, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    console = make_exe(tmp_path / "mio" / "pd.com")
+    monkeypatch.setenv("PD_BIN", str(console))
+
+    assert find_pd() == console
+
+
 def test_missing_pd_message_on_windows_does_not_mention_brew(windows: None, tmp_path: Path) -> None:
     with pytest.raises(process_module.EngineNotFound) as error:
         EngineConfig(pd_path=tmp_path / "no.exe").resolve_pd()
@@ -120,24 +175,62 @@ def test_missing_pd_message_on_windows_does_not_mention_brew(windows: None, tmp_
     assert "brew" not in str(error.value) and "PD_BIN" in str(error.value)
 
 
-# --- uscita audio: PortAudio, dispositivo 0 ---
+# --- uscita audio: MMIO predefinita, il PortAudio ufficiale non ha MME ---
 
 
-def test_command_line_on_windows_asks_for_portaudio_and_the_first_output(windows: None) -> None:
-    """Il dispositivo 0 di PortAudio è il «Sound Mapper» di MME, l'uscita predefinita di Windows
-    (pa_win_wmme.c: il mapper è il primo dispositivo; s_stuff.h: DEFAULTAUDIODEV 0). Flag espliciti,
-    così le preferenze di Pd nel registro non scelgono un'altra API o un altro dispositivo."""
+def test_command_line_on_windows_asks_for_mmio_and_leaves_the_device_to_pd(windows: None) -> None:
+    """Il Pd ufficiale per Windows ha solo le host API WASAPI e ASIO di PortAudio (niente MME,
+    niente «Sound Mapper»): con `-portaudio -audiooutdev 0` aprirebbe il primo dispositivo WASAPI
+    o ASIO, non l'uscita predefinita di Windows. Con `-mmio` Pd apre il predefinito di MME
+    (s_audio_mmio.c). `-noprefs`: le preferenze di Pd nel registro non scelgono un'altra API o
+    un altro dispositivo."""
     line = EngineConfig().command_line(Path("C:/Pd/bin/pd.exe"), 3010)
 
-    assert "-portaudio" in line
-    assert line[line.index("-audiooutdev") + 1] == "0"
+    assert "-mmio" in line
+    assert "-portaudio" not in line
+    assert "-audiooutdev" not in line
+    assert "-noprefs" in line
     assert "-asio" not in line  # senza ASIO nel binario Pd salta anche l'argomento seguente
+
+
+def test_command_line_on_windows_with_portaudio_chosen_asks_for_it_without_a_device(
+    windows: None,
+) -> None:
+    line = EngineConfig(api="portaudio").command_line(Path("C:/Pd/bin/pd.exe"), 3010)
+
+    assert "-portaudio" in line and "-mmio" not in line
+    assert "-audiooutdev" not in line
+
+
+def test_command_line_on_windows_passes_a_device_only_when_one_is_chosen(windows: None) -> None:
+    line = EngineConfig().command_line(Path("C:/Pd/bin/pd.exe"), 3010, output=2)
+
+    assert "-mmio" in line
+    assert line[line.index("-audiooutdev") + 1] == "2"
+
+
+def test_audio_apis_on_windows_are_the_default_mmio_and_portaudio(windows: None) -> None:
+    assert process_module.available_audio_apis() == ["predefinita", "portaudio"]
+
+
+def test_a_saved_mmio_api_on_windows_is_the_default(windows: None) -> None:
+    """Chi aveva scelto «mmio» nelle impostazioni (la scelta di prima) ottiene lo stesso `-mmio`."""
+    line = EngineConfig(api="mmio").command_line(Path("C:/Pd/bin/pd.exe"), 3010)
+
+    assert "-mmio" in line and "-portaudio" not in line
+
+
+def test_noprefs_is_only_for_windows(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(sys, "platform", "darwin")
+
+    assert "-noprefs" not in EngineConfig().command_line(Path("/bin/pd"), 3010)
 
 
 def test_command_line_on_windows_without_audio_leaves_the_audio_flags_out(windows: None) -> None:
     line = EngineConfig(no_audio=True).command_line(Path("C:/Pd/bin/pd.exe"), 3010)
 
-    assert "-noaudio" in line and "-portaudio" not in line and "-audiooutdev" not in line
+    assert "-noaudio" in line and "-portaudio" not in line and "-mmio" not in line
+    assert "-audiooutdev" not in line
 
 
 def test_engine_start_on_windows_does_not_list_the_devices(
@@ -163,7 +256,7 @@ def test_engine_start_on_windows_does_not_list_the_devices(
     with pytest.raises(RuntimeError, match="fermo qui"):
         asyncio.run(engine.start())
 
-    assert "-portaudio" in seen
+    assert "-mmio" in seen
 
 
 def test_output_index_on_windows_finds_nothing(windows: None) -> None:
@@ -201,13 +294,15 @@ def test_list_devices_on_windows_reads_pd_output_as_utf8_not_the_ansi_code_page(
     """Pd 0.5x scrive i nomi in UTF-8 (`u8_nativetoutf8` in s_audio_pa.c): con la code page
     ANSI «è» diventerebbe «Ã¨» e il nome del dispositivo non coinciderebbe più."""
     calls: list[dict[str, object]] = []
+    monkeypatch.setattr(locale, "getencoding", lambda: "cp1252")  # come un Windows italiano
     out = "audio output devices:\n0. MME: Altoparlanti (Realtek è)\n".encode()
-    monkeypatch.setattr(subprocess, "run", fake_run(calls, stderr=out + b"\xff\xfe"))
+    # 0x81 e 0x8D non sono né UTF-8 né cp1252: sostituiti, nessuna eccezione
+    monkeypatch.setattr(subprocess, "run", fake_run(calls, stderr=out + b"\x81\x8d"))
 
     listing = list_devices(tmp_path / "pd.exe")
 
     assert "0. MME: Altoparlanti (Realtek è)" in listing
-    assert "\ufffd" in listing  # byte non UTF-8: sostituiti, nessuna eccezione
+    assert "\ufffd" in listing
     assert not calls[0].get("text") and not calls[0].get("encoding")
 
 
@@ -285,6 +380,19 @@ def test_stop_orphan_on_windows_terminates_our_pd_without_sigkill(
     windows: None, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     pid_file, patch, kills = orphan_setup(tmp_path, monkeypatch, [pd_started(), None])
+
+    stop_orphan(pid_file, patch)
+
+    assert kills == [(4242, 15)]
+    assert not pid_file.exists()
+
+
+def test_stop_orphan_on_windows_terminates_our_pd_com_too(
+    windows: None, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Dal pacchetto parte pd.com, non pd.exe: il nome dell'immagine è quello."""
+    image = "C:\\Users\\Mario\\AppData\\Local\\Programs\\Bardloop\\_internal\\pd\\bin\\pd.com"
+    pid_file, patch, kills = orphan_setup(tmp_path, monkeypatch, [pd_started(image=image), None])
 
     stop_orphan(pid_file, patch)
 

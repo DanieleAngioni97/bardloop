@@ -9,7 +9,7 @@ dell'interfaccia (il tema, le sue decorazioni e i tre colori del tema personale)
 from __future__ import annotations
 
 import re
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -32,6 +32,9 @@ THEMES = (
     "personale",
 )
 HEX_COLOR = r"^#[0-9a-f]{6}$"
+# le frequenze che Pd può aprire con `-r`; la predefinita è quella di sempre
+AUDIO_RATES = (44100, 48000, 88200, 96000)
+DEFAULT_RATE = 48000
 
 
 class CustomColors(BaseModel):
@@ -68,8 +71,42 @@ class Defaults(BaseModel):
     # le decorazioni del tema (filetti, grane, ornamenti) si spengono lasciando i colori
     decorazioni: bool = True
     colori_personali: CustomColors = CustomColors()
+    # come Pd parla con la scheda audio (Impostazioni → Ascolto → Avanzate); cambiarli riavvia il
+    # motore. `predefinita` è l'API di sempre del sistema; una che il sistema non ha (file copiato
+    # da un altro computer) vale `predefinita` al momento dell'uso.
+    api_audio: Literal["predefinita", "portaudio", "mmio"] = "predefinita"
+    frequenza_hz: Literal[44100, 48000, 88200, 96000] = DEFAULT_RATE
+    # None: il buffer predefinito del sistema (25 ms, 80 su Windows)
+    buffer_ms: int | None = Field(default=None, ge=10, le=500)
 
     @field_validator("tema", mode="before")
     @classmethod
     def _known_theme(cls, value: Any) -> str:
         return value if value in THEMES else "base"
+
+
+# il fondo di ogni tema (`--notte` del suo file in frontend/src/temi/), per il colore della
+# finestra nativa prima che la pagina si disegni; il tema personale usa il suo fondo scelto
+THEME_BACKGROUNDS: dict[str, str] = {
+    "base": "#12131f",
+    "ottone": "#1c1713",
+    "roccia": "#121616",
+    "taverna": "#1e1610",
+    "neon": "#0a0b1a",
+    "cianotipo": "#0d2540",
+    "brevetto": "#f5f0e4",
+    "pergamena": "#efe0bc",
+    "lava": "#0f0e0e",
+    "bosco": "#0f1813",
+    "militech": "#121410",
+    "afterlife": "#1c1116",
+    "manuale": "#ffffff",
+    "frontiera": "#1d1611",
+}
+
+
+def window_background(defaults: Defaults) -> str:
+    """Il colore di fondo del tema scelto, `#rrggbb`."""
+    if defaults.tema == "personale":
+        return defaults.colori_personali.fondo
+    return THEME_BACKGROUNDS.get(defaults.tema, THEME_BACKGROUNDS["base"])

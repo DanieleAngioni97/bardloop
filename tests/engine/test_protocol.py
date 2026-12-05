@@ -5,6 +5,7 @@ from pathlib import Path, PurePath, PurePosixPath, PureWindowsPath
 import pytest
 
 from lettore.engine.protocol import (
+    ActualRate,
     Bar,
     CancelJump,
     ClickOn,
@@ -127,13 +128,14 @@ def test_deck_out_of_range_raises() -> None:
         ("salto 0 52800 480000", Jumped(0, 52800, 480000)),
         ("fine 1", Ended(1)),
         ("pong 7", Pong(7)),
+        ("frequenza 44100", ActualRate(44100)),
     ],
 )
 def test_parse_event_known_lines(line: str, event: object) -> None:
     assert parse_event(line) == event
 
 
-@pytest.mark.parametrize("line", ["", "boh 1 2", "pos 0", "pos x 3"])
+@pytest.mark.parametrize("line", ["", "boh 1 2", "pos 0", "pos x 3", "frequenza", "frequenza x"])
 def test_parse_event_unknown_or_malformed_returns_none(line: str) -> None:
     assert parse_event(line) is None
 

@@ -113,6 +113,7 @@ def test_listens_only_on_localhost(engine: tuple[Engine, int]) -> None:
     assert f"*:{port}" not in out, out
 
 
+@pytest.mark.serie
 @pytest.mark.skipif(
     os.environ.get("CI") == "true",
     reason="misura tempi reali: sui runner condivisi di GitHub il carico la rende inaffidabile",

@@ -81,8 +81,10 @@ class ClickView(BaseModel):
 
 
 class EngineView(BaseModel):
-    stato: Literal["attivo", "spento", "errore"]
+    stato: Literal["attivo", "avvio", "spento", "errore"]
     messaggio: str | None
+    frequenza_chiesta: int  # Hz che il backend chiede a Pd (e a cui prepara i WAV)
+    frequenza_vera: int | None  # Hz a cui Pd suona davvero; None finché non l'ha detto
 
 
 class PlayerView(BaseModel):
@@ -188,7 +190,12 @@ def player_view(service: PlayerService) -> PlayerView:
             suono=state.click.sound,  # type: ignore[arg-type]
         ),
         dissolvenza=state.fade_mode,
-        motore=EngineView(stato=service.engine_status, messaggio=service.engine_message),  # type: ignore[arg-type]
+        motore=EngineView(
+            stato=service.engine_status,  # type: ignore[arg-type]
+            messaggio=service.engine_message,
+            frequenza_chiesta=state.rate,
+            frequenza_vera=service.engine_rate,
+        ),
         libreria_pronta=service.library_ready,
         errore=state.error,
         soundboard=sb.view(service.soundboard, service.now_ms()),
@@ -343,6 +350,17 @@ class FreesoundResult(BaseModel):
     pagina: str
     forma_onda: str | None = None
     peso_b: int | None = None  # peso dell'originale
+    licenza: str | None = None  # nome leggibile, es. «CC0»
+    tipo_file: str | None = None  # formato dell'originale: wav, flac, mp3…
+    descrizione: str | None = None
+    voto_medio: float | None = None  # da 0 a 5
+    num_voti: int | None = None
+    download: int | None = None
+    creato: str | None = None  # data e ora di Freesound, ISO 8601
+    frequenza_hz: int | None = None
+    canali: int | None = None
+    forma_onda_l: str | None = None  # forma d'onda grande
+    spettrogramma_l: str | None = None  # spettrogramma grande
 
 
 class FreesoundPage(BaseModel):
@@ -377,6 +395,55 @@ class UpdateAssetView(BaseModel):
     nome: str
     url: str
     dimensione: int
+
+
+class AudioProblemView(BaseModel):
+    """Una riga di Pd che indica un problema audio."""
+
+    tipo: str  # interruzione, apertura, blocco o frequenza
+    riga: str
+    frequenza_chiesta_hz: int | None = None  # solo per `frequenza`: quella chiesta a Pd
+    frequenza_usata_hz: int | None = None  # solo per `frequenza`: quella che Pd ha usato
+
+
+class DiagnosticsView(BaseModel):
+    """Cosa sta facendo Pd, da copiare e mandare a chi aiuta a capire un audio che non va."""
+
+    app: str
+    sistema: str
+    stato_motore: str
+    messaggio_motore: str | None
+    percorso_pd: str | None
+    versione_pd: str | None  # None: l'installazione di Pd non la dichiara
+    riga_di_comando: str | None  # None: Pd non è mai partito
+    frequenza_hz: int
+    buffer_ms: int
+    dispositivi: str  # `pd -listdev`, chiesto a Pd a ogni richiesta
+    stderr: list[str]  # le ultime righe che Pd ha scritto
+    dispositivo_uscita: str | None  # l'uscita che Pd ha aperto (o la predefinita), se nota
+    frequenza_dispositivo_hz: int | None  # letta dal sistema; None: vedi la nota
+    frequenza_dispositivo_nota: str | None  # perché non si legge
+    frequenza_vera_hz: int | None  # quella che Pd riporta; None finché non l'ha detta
+    problemi_audio: list[AudioProblemView]  # le righe di `stderr` che indicano un problema audio
+
+
+class AudioApiView(BaseModel):
+    id: str
+    nome: str
+
+
+class AudioDefaultsView(BaseModel):
+    api_audio: str
+    frequenza_hz: int
+    buffer_ms: int  # quello che usa il sistema quando non si sceglie
+
+
+class AudioOptionsView(BaseModel):
+    """Cosa si può scegliere in Impostazioni → Ascolto → Avanzate su questo sistema."""
+
+    api: list[AudioApiView]
+    frequenze_hz: list[int]
+    predefiniti: AudioDefaultsView
 
 
 class UpdateView(BaseModel):

@@ -75,6 +75,20 @@ def test_forma_onda_returns_peaks(api: Harness) -> None:
     assert len(data["picchi"]) == pytest.approx(400, abs=2)
 
 
+def test_forma_onda_fine_resolution_on_request(api: Harness) -> None:
+    coarse = api.client.get(f"/api/brani/{WITH_SHEET}/forma-onda").json()
+    fine = api.client.get(f"/api/brani/{WITH_SHEET}/forma-onda?punti=1000").json()
+    again = api.client.get(f"/api/brani/{WITH_SHEET}/forma-onda").json()
+
+    assert fine["punti_al_secondo"] == 1000
+    assert len(fine["picchi"]) == pytest.approx(4000, abs=20)
+    assert again == coarse
+
+
+def test_forma_onda_rejects_unknown_resolution(api: Harness) -> None:
+    assert api.client.get(f"/api/brani/{WITH_SHEET}/forma-onda?punti=7").status_code == 422
+
+
 def test_unknown_track_is_404(api: Harness) -> None:
     assert api.client.get("/api/brani/boh/forma-onda").status_code == 404
     assert api.client.post("/api/lettore/suona-brano", json={"id": "boh"}).status_code == 404

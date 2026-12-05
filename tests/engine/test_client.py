@@ -18,7 +18,7 @@ from lettore.engine.process import (
     list_devices,
     output_index,
 )
-from lettore.engine.protocol import Event, Load, Loaded, Ping, Play, Pong, Position
+from lettore.engine.protocol import ActualRate, Event, Load, Loaded, Ping, Play, Pong, Position
 from tests.engine.pdharness import process_is_gone, require_pd
 from tests.engine.test_motore_tempo_reale import free_port
 
@@ -106,6 +106,20 @@ def test_engine_pong_is_not_forwarded_as_event() -> None:
             await engine.send(Ping(42))
             await wait_until(events, lambda e: e == Pong(42), 2)
             assert Pong(0) not in events
+        finally:
+            await engine.stop()
+
+    run(scenario)
+
+
+def test_engine_reports_the_rate_pd_runs_at_when_the_client_connects() -> None:
+    async def scenario() -> None:
+        events: list[Event] = []
+        engine = Engine(config(rate=44100), on_event=events.append)
+        await engine.start()
+        try:
+            await wait_until(events, lambda e: isinstance(e, ActualRate), 5)
+            assert [e for e in events if isinstance(e, ActualRate)] == [ActualRate(44100)]
         finally:
             await engine.stop()
 

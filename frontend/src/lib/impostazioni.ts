@@ -8,6 +8,7 @@ export const SEZIONI_IMPOSTAZIONI = [
   { id: 'imp-temi', nome: 'Temi' },
   { id: 'imp-scorciatoie', nome: 'Scorciatoie' },
   { id: 'imp-avanzate', nome: 'Avanzate' },
+  { id: 'imp-diagnostica', nome: 'Diagnostica del motore' },
 ] as const
 
 /** Una riga per il registro chiuso: quanti salvataggi e l'ultimo. */

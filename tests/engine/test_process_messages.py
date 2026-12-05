@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 
+from lettore.engine import process as process_module
 from lettore.engine.process import EngineConfig, EngineProcess
 from lettore.engine.protocol import AudioLost, AudioRecovered, Event
 from tests.engine.test_motore_tempo_reale import free_port
@@ -20,6 +21,13 @@ echo "successfully reopened audio device" >&2
 echo "un messaggio qualunque" >&2
 exec sleep 1
 """
+
+
+@pytest.fixture(autouse=True)
+def no_output_to_pick(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Il Pd finto non elenca le uscite del Mac: qui non se ne sceglie nessuna (la scelta è in
+    `test_output_choice.py`)."""
+    monkeypatch.setattr(process_module, "default_output_name", lambda: None)
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="il Pd finto è uno script di shell")

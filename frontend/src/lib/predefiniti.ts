@@ -1,7 +1,7 @@
 /**
  * Valori predefiniti scelti nelle Impostazioni (dissolvenza tra brani, musica sotto i colpi, soglia
- * colpo/loop, volume della soundboard, salto delle schede nuove, tema e colori personali). Il
- * server li conserva e applica i suoi; l'interfaccia li legge al momento dell'uso (soglia
+ * colpo/loop, volume della soundboard, salto delle schede nuove, tema, colori personali e audio di
+ * Pd). Il server li conserva e applica i suoi; l'interfaccia li legge al momento dell'uso (soglia
  * all'import, salto nell'editor, tema all'avvio).
  */
 
@@ -20,6 +20,11 @@ export type Predefiniti = {
   decorazioni: boolean
   /** i tre colori del tema «Personale» */
   colori_personali: ColoriPersonali
+  /** come Pd parla con la scheda audio; cambiarli riavvia il motore (vedi lib/audio-pd.ts) */
+  api_audio: 'predefinita' | 'portaudio' | 'mmio'
+  frequenza_hz: 44100 | 48000 | 88200 | 96000
+  /** null: il buffer predefinito del sistema */
+  buffer_ms: number | null
 }
 
 export const PREDEFINITI_DI_FABBRICA: Predefiniti = {
@@ -31,6 +36,9 @@ export const PREDEFINITI_DI_FABBRICA: Predefiniti = {
   tema: 'base',
   decorazioni: true,
   colori_personali: { fondo: '#12131f', primario: '#4fe3d6', secondario: '#f2b33d' },
+  api_audio: 'predefinita',
+  frequenza_hz: 48000,
+  buffer_ms: null,
 }
 
 type Fetch = (url: string, init?: RequestInit) => Promise<Response>
@@ -39,26 +47,37 @@ export function creaPredefiniti(richiesta: Fetch) {
   let correnti = PREDEFINITI_DI_FABBRICA
   // ultimo cambio in corso: il successivo parte quando ha finito, così si fonde sui valori già confermati
   let coda: Promise<unknown> = Promise.resolve()
+  async function carica(): Promise<boolean> {
+    try {
+      const risposta = await richiesta('/api/predefiniti')
+      if (!risposta.ok) return false
+      correnti = (await risposta.json()) as Predefiniti
+      return true
+    } catch {
+      // server non raggiungibile: valgono quelli di fabbrica
+      return false
+    }
+  }
   async function salva(nuovi: Predefiniti): Promise<Predefiniti> {
-    const risposta = await richiesta('/api/predefiniti', {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(nuovi),
-    })
-    if (!risposta.ok) throw new Error(`valore non accettato (${risposta.status})`)
-    correnti = (await risposta.json()) as Predefiniti
-    return correnti
+    try {
+      const risposta = await richiesta('/api/predefiniti', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(nuovi),
+      })
+      if (!risposta.ok) throw new Error(`valore non accettato (${risposta.status})`)
+      correnti = (await risposta.json()) as Predefiniti
+      return correnti
+    } catch (errore) {
+      // il server può aver applicato qualcosa, o un'altra finestra aver cambiato i valori: si rilegge,
+      // così il prossimo salvataggio parte da ciò che il server ha davvero
+      await carica()
+      throw errore
+    }
   }
   return {
-    /** Prima di disegnare l'app; senza server restano quelli di fabbrica. */
-    async carica(): Promise<void> {
-      try {
-        const risposta = await richiesta('/api/predefiniti')
-        if (risposta.ok) correnti = (await risposta.json()) as Predefiniti
-      } catch {
-        // server non raggiungibile: valgono quelli di fabbrica
-      }
-    },
+    /** Prima di disegnare l'app; senza server restano quelli di fabbrica. Dice se i valori del server sono stati letti. */
+    carica,
     valori: (): Predefiniti => correnti,
     /** Li manda tutti al server; un valore rifiutato lascia quelli di prima e diventa un errore. */
     salva,

@@ -129,3 +129,34 @@ def test_sound_wav_of_a_missing_file_raises(tmp_path: Path) -> None:
 
     with pytest.raises(ConversionError):
         cache.sound_wav_for(tmp_path / "manca.wav")
+
+
+@pytest.mark.parametrize("rate", [44100, 48000])
+def test_cache_converts_to_the_rate_of_the_engine_in_a_folder_of_its_own(
+    tmp_path: Path, rate: int
+) -> None:
+    root = tmp_path / "libreria"
+    write_wav(root / "a.wav", [0] * 10)
+    fake = FakeDecoder()
+    track = Track("a", "a.wav", "a", "", "", 1.0)
+
+    wav = WavCache(tmp_path / "cache", rate, decoder=fake).wav_for(track, root)
+
+    assert wav.parent == tmp_path / "cache" / str(rate)
+    [(_, _, converted_rate, _)] = fake.calls
+    assert converted_rate == rate
+    with wave.open(str(wav)) as w:
+        assert w.getframerate() == rate
+
+
+def test_cache_keeps_a_separate_wav_for_each_rate(tmp_path: Path) -> None:
+    root = tmp_path / "libreria"
+    write_wav(root / "a.wav", [0] * 10)
+    fake = FakeDecoder()
+    track = Track("a", "a.wav", "a", "", "", 1.0)
+
+    first = WavCache(tmp_path / "cache", 44100, decoder=fake).wav_for(track, root)
+    second = WavCache(tmp_path / "cache", 48000, decoder=fake).wav_for(track, root)
+
+    assert first != second and first.exists() and second.exists()
+    assert len(fake.calls) == 2  # il WAV a 44,1 kHz non vale per 48 kHz

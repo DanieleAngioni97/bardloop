@@ -6,6 +6,8 @@ import asyncio
 import contextlib
 import logging
 import os
+import platform
+import sys
 import uuid
 import webbrowser
 from collections.abc import AsyncIterator, Callable, Iterable
@@ -43,12 +45,12 @@ from lettore.api.service import CommandFailed, EngineDown, EngineFactory, Player
 from lettore.config import FREESOUND_FILE, PREFERENCES_FILE, Paths, resources_dir
 from lettore.domain import director as d
 from lettore.domain import soundboard as sb
-from lettore.domain.defaults import Defaults
+from lettore.domain.defaults import AUDIO_RATES, DEFAULT_RATE, Defaults
 from lettore.domain.sheet import Sheet, new_sheet
 from lettore.domain.track import Track
 from lettore.engine.audio_device import default_output_name
 from lettore.engine.engine import Engine
-from lettore.engine.process import EngineConfig
+from lettore.engine.process import DEFAULT_API, EngineConfig, available_audio_apis
 from lettore.engine.protocol import Event
 from lettore.filenames import is_windows_safe
 from lettore.freesound import (
@@ -79,6 +81,15 @@ def _real_engine(on_event: Callable[[Event], None]) -> Engine:
     return Engine(EngineConfig.from_env(), on_event)
 
 
+def _audio_api_names() -> dict[str, str]:
+    """Come l'interfaccia chiama le API di Pd nel sistema in uso."""
+    if sys.platform == "win32":
+        return {DEFAULT_API: "Predefinita (MMIO)", "portaudio": "PortAudio (WASAPI, ASIO)"}
+    if sys.platform.startswith("linux"):
+        return {DEFAULT_API: "Predefinita (ALSA)", "portaudio": "PortAudio"}
+    return {DEFAULT_API: "Predefinita (Core Audio)"}
+
+
 def _freesound_page(found: SearchPage) -> s.FreesoundPage:
     return s.FreesoundPage(
         totale=found.total,
@@ -94,6 +105,17 @@ def _freesound_page(found: SearchPage) -> s.FreesoundPage:
                 pagina=r.page,
                 forma_onda=r.waveform,
                 peso_b=r.size_bytes,
+                licenza=r.license,
+                tipo_file=r.file_type,
+                descrizione=r.description,
+                voto_medio=r.rating,
+                num_voti=r.num_ratings,
+                download=r.downloads,
+                creato=r.created,
+                frequenza_hz=r.samplerate,
+                canali=r.channels,
+                forma_onda_l=r.waveform_l,
+                spettrogramma_l=r.spectrogram_l,
             )
             for r in found.results
         ],
@@ -127,6 +149,7 @@ def _write_new_file(folder: Path, name: Path, data: bytes) -> Path:
 
 
 MAX_IMAGE_BYTES = 2 * 1024 * 1024
+WAVEFORM_RESOLUTIONS = frozenset({100, 1000})
 # il tipo delle immagini accettate, senza chiederlo al sistema: il registro di Windows può non
 # conoscere .webp, e il file uscirebbe come application/octet-stream
 IMAGE_TYPES = {
@@ -261,6 +284,36 @@ def create_app(
     @app.get("/api/versione")
     def versione() -> dict[str, str]:
         return {"versione": VERSION}
+
+    @app.get("/api/diagnostica")
+    async def diagnostica() -> s.DiagnosticsView:
+        found = await service.engine.diagnostics()
+        return s.DiagnosticsView(
+            app=VERSION,
+            sistema=platform.platform(),
+            stato_motore=service.engine_status,
+            messaggio_motore=service.engine_message,
+            percorso_pd=str(found.pd_path) if found.pd_path else None,
+            versione_pd=found.pd_version,
+            riga_di_comando=" ".join(found.command_line) if found.command_line else None,
+            frequenza_hz=found.rate,
+            buffer_ms=found.audiobuf_ms,
+            dispositivi=found.devices,
+            stderr=found.stderr,
+            dispositivo_uscita=found.device_rate.device,
+            frequenza_dispositivo_hz=found.device_rate.hz,
+            frequenza_dispositivo_nota=found.device_rate.note,
+            frequenza_vera_hz=service.engine_rate,
+            problemi_audio=[
+                s.AudioProblemView(
+                    tipo=problem.kind,
+                    riga=problem.line,
+                    frequenza_chiesta_hz=problem.requested_hz,
+                    frequenza_usata_hz=problem.used_hz,
+                )
+                for problem in found.audio_problems
+            ],
+        )
 
     @app.get("/api/app")
     def modalita_app() -> dict[str, bool]:
@@ -421,6 +474,7 @@ def create_app(
         if board.id != board_id:
             raise HTTPException(422, "l'id nel corpo non è quello del percorso")
         board_or_404(board_id)
+        board = board.tidied()  # niente id orfani nelle scene né suoni in un gruppo che non c'è
         service.soundboards.save(board)
         await service.act(sb.BoardSaved(board, service.now_ms()), require_engine=False)
         return board.model_dump(mode="json")
@@ -620,15 +674,18 @@ def create_app(
         return {"brani": len(service.tracks)}
 
     @app.get("/api/brani/{item_id}/forma-onda")
-    async def forma_onda(item_id: str) -> dict[str, Any]:
+    async def forma_onda(item_id: str, punti: int = 100) -> dict[str, Any]:
+        # 100: vista d'insieme; 1000: zoom alto dell'editor (un punto per pixel a 1000 px/s)
+        if punti not in WAVEFORM_RESOLUTIONS:
+            raise HTTPException(422, f"punti deve essere uno tra {sorted(WAVEFORM_RESOLUTIONS)}")
         track = track_or_404(item_id)
         try:
             peaks = await asyncio.to_thread(
-                service.cache.waveform_for, track, service.paths.library
+                service.cache.waveform_for, track, service.paths.library, punti
             )
         except ConversionError as exc:
             raise HTTPException(422, str(exc)) from exc
-        return {"punti_al_secondo": 100, "picchi": peaks}
+        return {"punti_al_secondo": punti, "picchi": peaks}
 
     # --- schede e registro -------------------------------------------------------------
 
@@ -649,12 +706,25 @@ def create_app(
     def predefiniti() -> Defaults:
         return service.defaults
 
+    @app.get("/api/audio/opzioni")
+    def opzioni_audio() -> s.AudioOptionsView:
+        names = _audio_api_names()
+        return s.AudioOptionsView(
+            api=[s.AudioApiView(id=i, nome=names[i]) for i in available_audio_apis()],
+            frequenze_hz=list(AUDIO_RATES),
+            predefiniti=s.AudioDefaultsView(
+                api_audio=DEFAULT_API,
+                frequenza_hz=DEFAULT_RATE,
+                buffer_ms=EngineConfig().effective_audiobuf_ms(),
+            ),
+        )
+
     @app.put("/api/predefiniti")
-    def salva_predefiniti(body: Defaults) -> Defaults:
+    async def salva_predefiniti(body: Defaults) -> Defaults:
         # il volume della soundboard lo muove solo il suo cursore: la pagina delle Impostazioni
         # può averne letto uno vecchio
         remembered = {"volume_soundboard": service.defaults.volume_soundboard}
-        service.set_defaults(body.model_copy(update=remembered))
+        await service.save_defaults(body.model_copy(update=remembered))
         return service.defaults
 
     @app.get("/api/schede/{item_id}/nuova")

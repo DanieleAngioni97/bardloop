@@ -843,7 +843,7 @@ def _engine_event(state: PlayerState, event: p.Event) -> Result:
             return _loaded(state, deck)
         case p.LoadFailed(deck=deck):
             return _load_failed(state, deck)
-        case p.Pong() | p.AudioLost() | p.AudioRecovered():
+        case p.Pong() | p.ActualRate() | p.AudioLost() | p.AudioRecovered():
             return state, []
     if event.deck != state.active:
         return state, []

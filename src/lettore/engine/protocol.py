@@ -418,6 +418,13 @@ class Pong:
 
 
 @dataclass(frozen=True)
+class ActualRate:
+    """La frequenza di campionamento con cui Pd suona davvero (può non essere quella chiesta)."""
+
+    hz: int
+
+
+@dataclass(frozen=True)
 class AudioLost:
     """Pd ha chiuso l'audio (l'uscita non risponde): letto dai suoi messaggi, non da FUDI."""
 
@@ -459,6 +466,7 @@ Event = (
     | Jumped
     | Ended
     | Pong
+    | ActualRate
     | AudioLost
     | AudioRecovered
     | SbLoaded
@@ -492,6 +500,7 @@ def parse_event(line: str) -> Event | None:
         "salto": (3, Jumped),
         "fine": (1, Ended),
         "pong": (1, Pong),
+        "frequenza": (1, ActualRate),
         "sb-caricato": (2, SbLoaded),
         "sb-fine": (2, SbVoiceEnded),
     }

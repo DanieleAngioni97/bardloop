@@ -40,7 +40,7 @@ POLL_S = 0.5
 CLOSE_WAIT_S = 20.0
 SETTLE_S = 6.0  # Pd si ferma poco dopo l'app
 HTTP_TIMEOUT_S = 3.0
-BUNDLED_PD = re.compile(r"[/\\]pd[/\\]bin[/\\]pd(?:\.exe)?(?=\s|\"|$)")
+BUNDLED_PD = re.compile(r"[/\\]pd[/\\]bin[/\\]pd(?:\.(?:exe|com))?(?=\s|\"|$)")
 LISTEN_STATE = "0A"  # LISTEN in /proc/net/tcp
 
 

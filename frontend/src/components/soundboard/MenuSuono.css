@@ -1,0 +1,139 @@
+/* Il menu del tasto destro su un suono (MenuSuono.tsx). Sopra la base `.menu` di index.css: qui la tendina
+   non scorre, perché i sottomenu si aprono di lato e devono poter uscire dal suo bordo. */
+
+.menu.menu-suono {
+  z-index: 70;
+  min-width: 15rem;
+  max-height: none;
+  overflow: visible;
+  padding: 0.3rem;
+  border-radius: 6px;
+  box-shadow: 0 0.75rem 2rem color-mix(in srgb, var(--ombra) calc(50% * var(--ombra-forza)), transparent);
+  transform-origin: left top;
+  animation: menu-suono-compare 130ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.menu.menu-suono.da-tastiera {
+  animation: none;
+}
+
+@keyframes menu-suono-compare {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+
+.menu-suono .titolo-menu {
+  max-width: 16rem;
+  padding: 0.35rem 0.6rem 0.3rem;
+  overflow: hidden;
+  color: var(--tenue);
+  font-size: 0.76rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.menu-suono button[role='menuitem'],
+.menu-suono button[role='menuitemradio'] {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  width: 100%;
+  padding: 0.36rem 0.6rem;
+  border: 0;
+  border-radius: 3px;
+  background: none;
+  font-size: 0.9rem;
+  white-space: nowrap;
+}
+
+.menu-suono button:active {
+  transform: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .menu-suono button:hover:not(:disabled) {
+    background: var(--linea);
+  }
+}
+
+.menu-suono button:focus-visible,
+.menu-suono button[aria-expanded='true'] {
+  outline: none;
+  background: var(--linea);
+}
+
+/* il fuoco da tastiera resta ben visibile anche quando lo sfondo è quello del passaggio del mouse */
+.menu-suono button:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--ciano);
+}
+
+.menu-suono .scorciatoia {
+  margin-left: auto;
+  color: var(--tenue);
+  font-size: 0.78rem;
+}
+
+.menu-suono .freccia {
+  flex: none;
+  margin-left: auto;
+  color: var(--tenue);
+}
+
+.menu-suono button.pericolo {
+  color: var(--errore);
+}
+
+.menu-suono hr {
+  margin: 0.3rem 0.2rem;
+  border: 0;
+  border-top: 1px solid var(--linea);
+}
+
+/* la voce che apre un sottomenu: il sottomenu si posiziona rispetto a lei */
+.menu-suono .voce-con-sotto {
+  position: relative;
+  display: grid;
+}
+
+.menu-suono .menu-sotto {
+  position: absolute;
+  top: -0.3rem;
+  right: auto;
+  z-index: 1;
+  min-width: 10rem;
+  padding: 0.3rem;
+  overflow: visible;
+  border-radius: 6px;
+  box-shadow: 0 0.75rem 2rem color-mix(in srgb, var(--ombra) calc(50% * var(--ombra-forza)), transparent);
+}
+
+.menu-suono .menu-sotto.a-destra {
+  left: calc(100% + 0.25rem);
+}
+
+.menu-suono .menu-sotto.a-sinistra {
+  left: auto;
+  right: calc(100% + 0.25rem);
+}
+
+/* la scelta in uso: un punto, non un colore (il colore del testo resta quello delle altre voci) */
+.menu-suono button[role='menuitemradio'][aria-checked='true'] {
+  color: inherit;
+}
+
+.menu-suono button[role='menuitemradio'][aria-checked='true']::after {
+  content: '';
+  width: 0.4rem;
+  height: 0.4rem;
+  margin-left: auto;
+  border-radius: 50%;
+  background: var(--ciano);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .menu.menu-suono {
+    animation: none;
+  }
+}

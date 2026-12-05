@@ -3,7 +3,9 @@
 1. Inviluppo degli attacchi (`onset.onset_strength`, lo stesso calcolo di librosa).
 2. Periodo della battuta: candidati dai picchi dell'autocorrelazione tra 80 e 180 BPM in 4/4;
    vince quello la cui quarta parte è un battito vero, poi si affina con un pettine di
-   armoniche (la battuta e le sue suddivisioni fino al sedicesimo).
+   armoniche (la battuta e le suddivisioni fino al sedicesimo). Sotto gli 80 BPM (fino a 60)
+   un brano lento suona come una battuta di tempo doppio: il doppio del periodo vince se il suo
+   "uno" è più netto di quello della battuta corta.
 3. Fase: si ripiega l'inviluppo fine sul battito; tra i quattro battiti il "uno" è quello con
    l'attacco più netto (inviluppo medio in ±10 ms). Il margine sul secondo dice quanto è sicuro.
 4. Volume e attacchi per battuta; le sezioni cambiano dove cambiano di colpo.
@@ -12,6 +14,7 @@
 from __future__ import annotations
 
 import logging
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -27,7 +30,9 @@ from lettore.domain.track import Track
 logger = logging.getLogger(__name__)
 
 BEATS_PER_BAR = 4
-MIN_BPM, MAX_BPM = 80.0, 180.0
+MIN_BPM, MAX_BPM = 60.0, 180.0
+FAST_MIN_BPM = 80.0  # sotto questo tempo il periodo si cerca raddoppiando quello trovato
+SLOW_BAR_RATIO = 1.2  # quanto il "uno" della battuta lunga deve superare quello della corta
 COARSE_RATE, COARSE_HOP = 22050, 128  # inviluppo leggero per il periodo (5,8 ms)
 FINE_RATE, FINE_HOP = 44100, 64  # inviluppo fine per la fase (1,45 ms), come in brani.md
 ALL_HARMONICS = tuple(range(1, 17))  # la battuta e le suddivisioni fino al sedicesimo
@@ -72,20 +77,30 @@ def _onset_envelope(y: np.ndarray, rate: int, hop: int, chunk_s: int = 20) -> np
 
 
 def _comb(env: np.ndarray, times: np.ndarray, period: float, harmonics: tuple[int, ...]) -> float:
-    """Quanto l'inviluppo si ripete con questo periodo, sommando le armoniche indicate."""
+    """Quanto l'inviluppo si ripete con questo periodo, sommando le armoniche indicate. Un solo
+    esponenziale: le armoniche successive sono le sue potenze (un esponenziale per armonica
+    costava sette volte tanto, e il pettine è l'80 % dell'analisi)."""
+    wanted = set(harmonics)
+    phase = np.exp(2j * np.pi * times / period)
+    power = np.ones_like(phase)
     total = 0.0
-    for k in harmonics:
-        total += abs(np.dot(env, np.exp(2j * np.pi * k * times / period)))
+    for k in range(1, max(wanted, default=0) + 1):
+        power *= phase
+        if k in wanted:
+            total += abs(np.dot(env, power))
     return total
 
 
 def _bar_period(env: np.ndarray, rate: int, hop: int) -> float:
     """Periodo della battuta in 4/4: tra i picchi dell'autocorrelazione vince quello la cui
-    quarta parte è un battito vero (armoniche 1, 2, 4, 8, 16), poi si affina col pettine."""
+    quarta parte è un battito vero (armoniche 1, 2, 4, 8, 16), poi si affina col pettine. Il
+    punteggio da solo sceglie la mezza battuta di un brano lento (ha più suddivisioni): per
+    questo il doppio, se cade tra 80 e 60 BPM, vince quando la battuta intera ha un accento."""
     frame_rate = rate / hop
     ac = autocorrelate(env - env.mean())
     lags = np.arange(len(ac)) / frame_rate
-    lo, hi = BEATS_PER_BAR * 60 / MAX_BPM, BEATS_PER_BAR * 60 / MIN_BPM
+    lo, hi = BEATS_PER_BAR * 60 / MAX_BPM, BEATS_PER_BAR * 60 / FAST_MIN_BPM
+    slowest = BEATS_PER_BAR * 60 / MIN_BPM
     window = np.flatnonzero((lags >= lo) & (lags <= hi))
     peaks = [i for i in window if ac[i] >= ac[i - 1] and ac[i] >= ac[i + 1]] or [
         int(window[np.argmax(ac[window])])
@@ -100,8 +115,16 @@ def _bar_period(env: np.ndarray, rate: int, hop: int) -> float:
     def four_four(period: float) -> float:
         return _comb(env, times, period, FOUR_FOUR) / env.sum()
 
+    def bar_accent(period: float) -> float:
+        """Quanto l'inviluppo si ripete a battuta intera: il "uno" spicca sugli altri battiti."""
+        return _comb(env, times, period, (1,)) / env.sum()
+
     coarse = [refine(float(lags[i]), 0.01, 2e-4, ALL_HARMONICS) for i in candidates]
     period = max(coarse, key=four_four)
+    if hi < 2 * period <= slowest * 1.01:  # il doppio è una battuta lenta: è lei la vera?
+        slow = refine(2 * period, 0.01, 2e-4, ALL_HARMONICS)
+        if bar_accent(slow) > SLOW_BAR_RATIO * bar_accent(period):
+            period = slow
     return refine(period, 4e-4, 1e-5, ALL_HARMONICS)
 
 
@@ -150,9 +173,12 @@ def _bar_stats(
 
 
 def analyze(y_coarse: np.ndarray, y_fine: np.ndarray) -> Analysis:
-    coarse = _onset_envelope(y_coarse, COARSE_RATE, COARSE_HOP)
-    period = _bar_period(coarse, COARSE_RATE, COARSE_HOP)
-    fine = _onset_envelope(y_fine, FINE_RATE, FINE_HOP)
+    # l'inviluppo fine non aspetta il periodo: corrono insieme (le FFT di numpy rilasciano il GIL)
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        fine_job = pool.submit(_onset_envelope, y_fine, FINE_RATE, FINE_HOP)
+        coarse = _onset_envelope(y_coarse, COARSE_RATE, COARSE_HOP)
+        period = _bar_period(coarse, COARSE_RATE, COARSE_HOP)
+        fine = fine_job.result()
     times = np.arange(len(fine)) * FINE_HOP / FINE_RATE
     beat_phase = _beat_phase(fine, times, period / BEATS_PER_BAR)
     first, confidence = _downbeat(fine, times, period, beat_phase)
@@ -169,7 +195,7 @@ def analyze(y_coarse: np.ndarray, y_fine: np.ndarray) -> Analysis:
 
 
 # da aumentare a ogni cambio dell'analisi: le bozze in cache della versione prima si rifanno
-ANALYSIS_VERSION = 2
+ANALYSIS_VERSION = 3
 
 
 def analyze_file(path: Path) -> Analysis:

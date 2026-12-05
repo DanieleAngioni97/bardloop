@@ -8,13 +8,14 @@ type Props = {
   unita: string
   etichetta: string
   onSalva: (n: number) => void
+  disabled?: boolean
 }
 
 /**
  * Un numero con la sua unità, salvato quando si esce dal campo o si preme Invio: scrivere «2,5» non
  * manda «2» e poi «2,5». Un valore fuori misura torna a quello di prima.
  */
-export function CampoNumero({ valore, min, max, step, unita, etichetta, onSalva }: Props) {
+export function CampoNumero({ valore, min, max, step, unita, etichetta, onSalva, disabled }: Props) {
   // quello che si sta scrivendo; null quando il campo mostra il valore salvato
   const [bozza, setBozza] = useState<string | null>(null)
 
@@ -35,6 +36,7 @@ export function CampoNumero({ valore, min, max, step, unita, etichetta, onSalva 
         step={step}
         value={bozza ?? String(valore)}
         aria-label={etichetta}
+        disabled={disabled}
         onChange={(e) => setBozza(e.target.value)}
         onBlur={conferma}
         onKeyDown={(e) => {

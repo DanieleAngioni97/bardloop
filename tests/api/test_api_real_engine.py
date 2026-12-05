@@ -13,6 +13,7 @@ from fastapi.testclient import TestClient
 
 from lettore.api.app import create_app
 from lettore.config import Paths
+from lettore.engine.process import EngineConfig
 from tests.api.conftest import write_wav
 from tests.engine.pdharness import process_is_gone, require_pd
 from tests.engine.test_motore_tempo_reale import free_port
@@ -41,6 +42,29 @@ def test_app_plays_a_track_with_real_engine_and_stops_pd(
         assert pid is not None
 
     assert process_is_gone(pid)
+
+
+def test_diagnostics_show_how_the_real_pd_was_started(
+    paths: Paths, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    require_pd()
+    monkeypatch.setenv("LETTORE_MOTORE_SENZA_AUDIO", "1")
+    monkeypatch.setenv("LETTORE_MOTORE_PORTA", str(free_port()))
+    app = create_app(frontend_dir=tmp_path / "niente", paths=paths)
+
+    with TestClient(app) as client:
+        body = client.get("/api/diagnostica").json()
+
+    assert body["stato_motore"] == "attivo"
+    assert "-noaudio" in body["riga_di_comando"].split()
+    assert "motore.pd" in body["riga_di_comando"]
+    assert body["percorso_pd"] and body["riga_di_comando"].startswith(body["percorso_pd"])
+    assert (body["frequenza_hz"], body["buffer_ms"]) == (
+        48000,
+        EngineConfig().effective_audiobuf_ms(),
+    )
+    assert isinstance(body["dispositivi"], str)
+    assert isinstance(body["stderr"], list)
 
 
 @pytest.mark.parametrize("cache_name", ["cache", "Lettore Adattivo, è; $1"])

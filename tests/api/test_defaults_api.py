@@ -27,6 +27,9 @@ def test_defaults_start_from_the_built_in_values(api: Harness) -> None:
         "tema": "base",
         "decorazioni": True,
         "colori_personali": {"fondo": "#12131f", "primario": "#4fe3d6", "secondario": "#f2b33d"},
+        "api_audio": "predefinita",
+        "frequenza_hz": 48000,
+        "buffer_ms": None,
     }
 
 
