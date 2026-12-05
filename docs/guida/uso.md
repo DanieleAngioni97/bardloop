@@ -296,7 +296,7 @@ Le scorciatoie dell'editor della scheda sono in [Preparare un brano adattivo](sc
 | **Soundboard** | la soglia tra colpo e loop, il volume all'avvio, le chiavi di Freesound |
 | **Temi** | l'aspetto dell'app: vedi [Temi](#temi) |
 | **Scorciatoie** | l'elenco dei tasti, a gruppi e con la ricerca |
-| **Avanzate** | lo stato del motore audio e il pulsante **Riavvia motore**, da usare solo se qualcosa non suona. In **Audio di Pd** scegli API audio, frequenza e buffer: **Applica e riavvia il motore** riavvia il motore e il brano riprende dallo stesso punto |
+| **Avanzate** | lo stato del motore audio e il pulsante **Riavvia motore**, da usare solo se qualcosa non suona. In **Audio di Pd** scegli API audio, frequenza e buffer: **Applica e riavvia il motore** riavvia il motore e il brano riprende dallo stesso punto. Su Windows, se non senti niente o senti disturbi, segui [Non si sente niente, o si sente male](installazione.md#non-si-sente-niente-o-si-sente-male) |
 | **Diagnostica del motore** | i problemi audio del motore e un avviso se l'uscita lavora a una frequenza diversa da quella chiesta. **Copia** prepara il testo da incollare quando chiedi aiuto |
 
 ### Temi

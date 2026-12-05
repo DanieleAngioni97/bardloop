@@ -124,12 +124,38 @@ Un antivirus può segnalare Bardloop per errore. È un **falso positivo**, frequ
 
 Il codice di Bardloop è pubblico, su GitHub: chiunque può leggerlo. Se ti fidi, nell'antivirus scegli di ripristinare il file o di consentire l'app, poi ripeti l'installazione. Se non ti fidi, non installarla.
 
+### Non si sente niente, o si sente male
+
+Prima controlla Windows: molti problemi audio si risolvono lì.
+
+1. Clicca l'**icona dell'altoparlante** nella barra delle applicazioni: controlla che l'uscita scelta sia quella giusta (casse o cuffie) e che il volume non sia a zero.
+2. Apri **Impostazioni** di Windows > **Sistema** > **Audio**, scegli la tua uscita e in **Formato** scegli **48000 Hz**.
+
+Poi, in Bardloop, apri **Impostazioni** > **Avanzate** > **Audio di Pd** e cerca il tuo caso:
+
+| Cosa succede | Cosa fare |
+|---|---|
+| **Crepitii, ronzio o piccoli buchi** | In **Buffer** scegli **Lo scelgo io** e scrivi **120** ms. Se non basta, prova **200** ms. Con un buffer più alto i tasti rispondono un po' più in ritardo. |
+| **Non si sente niente** | In **API audio** scegli **PortAudio (WASAPI, ASIO)**. Se non cambia nulla, torna a **Predefinita (MMIO)**. |
+| **Hai cambiato uscita con Bardloop aperta** (per esempio dalle casse alle cuffie) e ora tace | Premi **Riavvia motore**, sempre in **Avanzate**. |
+| **Hai provato troppe cose** e vuoi ricominciare | Premi **Rimetti i predefiniti nei campi**. |
+
+Dopo ogni cambio premi **Applica e riavvia il motore**. L'audio si ferma un attimo e il brano riprende dallo stesso punto.
+
+> [!TIP]
+> Lascia la **Frequenza** a **48000 Hz**, la stessa che hai scelto in Windows: frequenze diverse possono dare disturbi.
+
+Se il problema resta, prepara cosa mandare:
+
+1. In **Impostazioni** > **Diagnostica del motore** premi **Aggiorna**, poi **Copia**: incolla il testo nella tua segnalazione.
+2. Allega anche il file di registro, come spiegato qui sotto.
+
 ### Manda il file di registro
 
 Il **file di registro** è un diario dove Bardloop scrive cosa succede. Se l'app non parte o si comporta in modo strano, allegalo alla tua segnalazione.
 
 1. Premi **Windows + R**, scrivi `%LOCALAPPDATA%\Lettore Adattivo\Logs` e premi **Invio**.
-2. Nella cartella che si apre trovi `lettore.log`.
+2. Nella cartella che si apre trovi `lettore.log`. Se il problema riguarda un aggiornamento, allega anche `aggiornamento.log`.
 
 Il percorso completo è `C:\Users\<nome>\AppData\Local\Lettore Adattivo\Logs\lettore.log`, dove `<nome>` è il tuo utente di Windows. Apri una segnalazione nella pagina [Issues](https://github.com/DanieleAngioni97/bardloop/issues) e allega il file.
 

@@ -52,7 +52,7 @@ Tutte le versioni sono nella [pagina delle release](https://github.com/DanieleAn
 
 | Guida | Cosa trovi |
 |---|---|
-| [Installare](docs/guida/installazione.md) | dal download al primo brano, la cartella della musica, cosa fare se non parte |
+| [Installare](docs/guida/installazione.md) | dal download al primo brano, la cartella della musica, cosa fare se non parte o non si sente |
 | [Usare Bardloop](docs/guida/uso.md) | libreria, sezioni, soundboard, scorciatoie, playlist |
 | [Preparare un brano adattivo](docs/guida/schede.md) | l'editor della scheda, passo per passo |
 | [Aggiornare](docs/guida/aggiornare.md) | passare a una versione nuova senza perdere niente |
