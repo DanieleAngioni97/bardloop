@@ -48,3 +48,24 @@ def test_posix_only_tools_in_tests_say_what_happens_on_windows() -> None:
             offenders.append(f"{path.relative_to(TESTS)}: {', '.join(used)}")
 
     assert offenders == []
+
+
+POSIX_ONLY_MODULES = {"fcntl", "termios", "pwd", "grp", "resource", "tty", "pty"}
+
+
+def test_no_module_imports_posix_only_modules_at_top_level() -> None:
+    # Su Windows `import fcntl` in cima a un modulo rompe la raccolta di ogni test che lo importa
+    # (CI della 0.3.0, 2026-12-05): questi moduli si importano dentro la funzione che li usa.
+    offenders = []
+    for root in (TESTS, TESTS.parent / "src", TESTS.parent / "scripts"):
+        for path in sorted(root.rglob("*.py")):
+            for node in ast.parse(path.read_text(encoding="utf-8")).body:
+                if isinstance(node, ast.Import):
+                    names = {alias.name.split(".")[0] for alias in node.names}
+                elif isinstance(node, ast.ImportFrom) and node.module:
+                    names = {node.module.split(".")[0]}
+                else:
+                    continue
+                if names & POSIX_ONLY_MODULES:
+                    offenders.append(f"{path.relative_to(TESTS.parent)}:{node.lineno}")
+    assert offenders == []

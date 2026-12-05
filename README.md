@@ -41,7 +41,7 @@ Tutte le versioni sono nella [pagina delle release](https://github.com/DanieleAn
 - **Una libreria come nelle app di streaming**: album, artisti, brani, ricerca, preferiti, playlist e coda.
 - **Due modalità di ascolto**: in **Plain** il brano suona dritto; in **Adaptive** scegli la sezione e il brano la raggiunge alla battuta.
 - **Un editor per preparare i brani**: vedi la forma d'onda, trascini le sezioni, e l'analisi automatica propone tempo e sezioni da sola.
-- **Una soundboard** che suona sopra la musica: ambienti in loop, effetti, scene, un tasto per ogni suono, ricerca di suoni su Freesound.
+- **Una soundboard** che suona sopra la musica: ambienti in loop, effetti, scene, un tasto fisso per ogni suono, una griglia da riordinare trascinando, Annulla per ogni modifica, ricerca di suoni su Freesound.
 - **Scorciatoie da tastiera**, per suonare senza staccare gli occhi dal tavolo.
 
 ![L'editor della scheda: la forma d'onda di un brano divisa in sezioni colorate, con la griglia delle battute](docs/guida/immagini/editor-scheda.png)

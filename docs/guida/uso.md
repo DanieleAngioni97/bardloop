@@ -90,11 +90,29 @@ La soundboard suona ambienti ed effetti sopra la musica, con un volume suo. Cont
 
 ![Una soundboard: riquadri di suoni, ognuno con il nome e il tasto che lo suona](immagini/soundboard.png)
 
+### Le tue soundboard
+
+La pagina **Soundboard** mostra le soundboard a schede, come gli album, raggruppate per ambientazione. Un clic su una scheda la apre. Il pulsante **⋯** o il clic destro su una scheda offre **Apri**, **Rinomina**, **Duplica** ed **Elimina**. Dopo **Elimina** compare per qualche secondo **Annulla**, che la rimette al suo posto.
+
 ### Crea una soundboard
 
-1. Apri la pagina **Soundboard** e premi **Nuova soundboard**.
-2. Scrivi **Nome** e **Ambientazione**, poi premi **Crea e cerca suoni**: si apre la ricerca su Freesound (vedi più sotto).
-3. Per usare file tuoi, chiudi la ricerca e trascina i file audio sulla pagina, oppure premi **Oppure scegli i file…**.
+1. Nella pagina **Soundboard** premi **Nuova soundboard**.
+2. Scrivi **Nome** e **Ambientazione**.
+3. Premi **Crea**. Con **Crea e cerca suoni** si apre anche la ricerca su Freesound (vedi [più sotto](#cerca-suoni-su-freesound)).
+4. La soundboard nuova si apre in **Modifica**. Riempila in uno di tre modi: **Trascina i file qui**, **Scegli i file…** oppure **Cerca suoni**.
+
+Ogni file diventa un riquadro, con il primo tasto libero.
+
+### Suona e Modifica
+
+In alto a destra un interruttore sceglie il momento: **Suona** o **Modifica**. Cmd+E (Ctrl+E su Windows) passa dall'uno all'altro.
+
+| Momento | Cosa fa il clic su un riquadro |
+|---|---|
+| **Suona** | lancia o accende il suono |
+| **Modifica** | seleziona il suono e apre l'Ispettore; i suoni non partono |
+
+Passare da un momento all'altro non spegne i suoni accesi.
 
 ### Tre tipi di suono
 
@@ -106,23 +124,67 @@ La soundboard suona ambienti ed effetti sopra la musica, con un volume suo. Cont
 
 Quando aggiungi un suono, Bardloop sceglie il tipo dalla durata: sotto una certa soglia diventa un colpo, sopra un loop. La soglia è di 10 secondi e si cambia in Impostazioni → Soundboard.
 
-### Suona, salva le scene, regola
+### Suona e salva le scene
 
-- **Suonare**: clic sul riquadro, oppure il tasto scritto sul riquadro.
-- **Scene**: un gruppo di suoni accesi insieme. Accendi i suoni che vuoi, con un clic o con il loro tasto; poi premi **Modifica** e **Salva i suoni accesi come scena**, spento finché nessun suono è acceso. Un clic sulla scena li accende.
-- **Modifica**: nomi, gruppi, ambientazione. Un clic su un riquadro apre tipo, varianti, volume e dissolvenza di quel suono, e il suo aspetto (vedi sotto).
+- **Suonare**: in **Suona**, clic sul riquadro oppure il tasto scritto sul riquadro. I tasti dei riquadri valgono nella pagina della soundboard.
+- **Scene**: un gruppo di suoni accesi insieme. Accendi i suoni che vuoi, poi premi **+ Salva i suoni accesi come scena** e dai un nome alla scena. In **Suona** un clic sulla scena li accende. In **Modifica** un doppio clic la rinomina e la **×** la elimina.
+- **Abbassa la musica sotto i colpi**: mentre suona un colpo la musica scende e poi risale da sola. Quanto scende si regola in Impostazioni → Ascolto → Musica sotto i colpi.
+- **Striscia della soundboard**, sopra la barra del lettore: dice cosa suona, ha il cursore **Volume soundboard** e il pulsante **Sfuma tutto**.
+
+### Sistema la griglia
+
+In **Modifica** una barra ricorda i gesti:
+
+| Gesto | Cosa fa |
+|---|---|
+| **Trascina** un riquadro | lo sposta; lasciato su un altro riquadro, li scambia |
+| **Option + trascina** (Alt + trascina su Windows) | duplica il suono |
+| **Doppio clic** | rinomina il suono sul posto |
+| **Clic destro** | apre il menu del suono |
+
+**Ogni suono tiene il suo tasto**, anche quando lo sposti o ne elimini un altro. **Riordina i tasti come la griglia**, nell'Ispettore della soundboard, li rimette in fila da 1 in poi.
+
+**Gruppi**: **+ Nuovo gruppo** ne crea uno, un doppio clic sul nome lo rinomina, la **×** lo elimina e i suoi suoni passano in un altro gruppo.
+
+**Menu del suono**, con il clic destro:
+
+- in **Suona**: **Modifica…**, che apre l'Ispettore senza lasciare Suona; **Rinomina**; **Passa a Modifica**;
+- in **Modifica**: **Rinomina**, **Duplica**, **Cambia tasto…**, **Sostituisci file…**, **Tipo**, **Sposta in**, **Aggiungi alla scena**, **Mostra nell'Ispettore**, **Elimina**.
+
+### Annulla e Ripristina
+
+Non ci sono richieste di conferma: ogni modifica si disfa.
+
+- **Annulla**: Cmd+Z (Ctrl+Z su Windows), oppure la freccia a sinistra nella barra dei gesti.
+- **Ripristina**: Cmd+Maiusc+Z (Ctrl+Y su Windows).
+- **Dopo un'eliminazione** compare un avviso con il pulsante **Annulla**.
+
+L'unica eccezione è **Elimina la soundboard**, nell'Ispettore: chiede di confermare con **Elimina davvero**.
+
+### L'Ispettore
+
+In **Modifica** l'Ispettore sta fisso a destra della griglia.
+
+- **Nessun suono selezionato**: nome e ambientazione della soundboard, **Riordina i tasti come la griglia**, **Elimina la soundboard**.
+- **Un suono selezionato**: **Nome**, **Tipo**, **Volume**, **Dissolvenza in entrata e in uscita** (non per i colpi), **Tasto**, **Gruppo**, **Varianti e file** e **Aspetto**. In fondo **Duplica** ed **Elimina**.
+
+Ogni modifica vale subito. Per cambiare tasto, clicca il tasto e premi quello nuovo. Se è già di un altro suono, scegli **Scambia i tasti** o **Lascia com'è**. I tasti vanno da 1 a B, sulla tastiera; S, N e M restano al lettore.
+
+In **Suona**, **Modifica…** dal menu apre l'Ispettore per un ritocco veloce: i suoni accesi continuano.
+
+### Tutti i tasti
+
+Il pulsante **?** in alto, o il tasto ?, apre **Tasti della soundboard**: l'elenco dei tasti, diviso in **Ovunque**, **In Suona** e **In Modifica**.
 
 ### Riconosci i suoni a colpo d'occhio
 
-Nel pannello di un suono, in **Modifica**, scegli come appare il suo riquadro:
+Nell'Ispettore di un suono apri **Aspetto** e scegli come appare il suo riquadro:
 
 | Scelta | Come funziona |
 |---|---|
 | **Icona** | 192 icone a tema gioco di ruolo. Cercale in italiano («cannone», «bosco», «pioggia»); sotto «Dal nome» trovi quelle suggerite dal nome del suono. **Togli l'icona** la toglie. |
 | **Colore** | otto colori per il riquadro: rosso, arancio, giallo, verde, azzurro, blu, viola, rosa; oppure nessuno |
 | **Immagine** | **Scegli un'immagine…** usa una tua immagine al posto dell'icona: PNG, JPG o WebP, fino a 2 MB. Dopo la scelta il pulsante diventa **Cambia immagine…**; **Togli l'immagine** torna all'icona |
-- **Abbassa la musica sotto i colpi**: mentre suona un colpo la musica scende e poi risale da sola. Quanto scende si regola in Impostazioni → Ascolto → Musica sotto i colpi.
-- **Striscia della soundboard**, sopra la barra del lettore: dice cosa suona, ha il cursore **Volume soundboard** e il pulsante **Sfuma tutto**.
 
 ### Cerca suoni su Freesound
 
@@ -159,13 +221,17 @@ Chiavi e accesso restano sul tuo computer, in un file che solo tu puoi leggere.
 
 #### Cercare, ascoltare, scaricare
 
-1. **Apri la ricerca**: in una soundboard premi **Cerca suoni**. Una soundboard creata con **Crea e cerca suoni** la apre da sola.
-2. **Cerca**: scrivi cosa ti serve, per esempio «pioggia», e premi **Cerca**. Il tipo (**Tutti**, **Loop**, **Colpo**, **Sparso**) e la durata restringono i risultati; l'ordine li riordina.
-3. **Ascolta**: ▶ accanto a un suono fa partire l'anteprima, lo stesso pulsante la ferma.
-4. **Scegli**: **Scegli** mette il suono tra i suoni scelti, in fondo al pannello, dove ne cambi nome, tipo e gruppo. **Simili** cerca suoni che somigliano a quello; **Altri risultati** mostra la pagina successiva.
-5. **Scarica**: premi **Aggiungi 1 suono alla soundboard**; con più suoni scelti il pulsante dice quanti, per esempio **Aggiungi 3 suoni alla soundboard**. Bardloop scarica i suoni uno alla volta; ognuno, finito, dice «Aggiunto alla soundboard».
+La ricerca occupa tutta la finestra: a sinistra i risultati, a destra la scheda del suono scelto.
 
-Senza l'accesso del passo 5 puoi cercare e ascoltare, ma il pulsante per aggiungere resta spento.
+1. **Apri la ricerca**: in una soundboard premi **Cerca suoni**. Una soundboard creata con **Crea e cerca suoni** la apre da sola. In **Modifica**, **+ Aggiungi suoni** in un gruppo la apre già su quel gruppo.
+2. **Scegli dove arrivano i suoni**: in alto, **I suoni arrivano in** indica il gruppo.
+3. **Cerca**: scrivi cosa ti serve, per esempio «pioggia», e premi Invio. Le parole inglesi trovano più suoni. Il tipo (**Tutti**, **Loop**, **Colpo**, **Sparso**) e la durata restringono i risultati; l'ordine li riordina. **Altri risultati** mostra la pagina successiva.
+4. **Guarda la scheda**: un clic su un risultato mostra a destra forma d'onda, spettrogramma, autore, durata, licenza, voti, download, tag e descrizione. **Cerca suoni simili** trova suoni che somigliano a quello.
+5. **Ascolta**: ▶ accanto al risultato, o sulla forma d'onda della scheda, fa partire l'anteprima; lo stesso pulsante la ferma.
+6. **Aggiungi**: premi **Aggiungi** sulla riga, oppure **Aggiungi in «…»** nella scheda. Bardloop scarica un suono alla volta e lo porta nella soundboard.
+7. **Torna alla soundboard** chiude la ricerca. Anche Esc la chiude, senza sfumare i suoni.
+
+Senza l'accesso del passo 5 di [Collegare Freesound](#collegare-freesound) puoi cercare e ascoltare, ma i pulsanti per aggiungere restano spenti.
 
 #### Se qualcosa non va
 
@@ -196,7 +262,10 @@ L'elenco completo sta in **Impostazioni → Scorciatoie**, diviso in gruppi: Rip
 | N | passa al brano successivo | ovunque; nell'editor della scheda crea una sezione |
 | Freccia destra / sinistra | sezione dopo o prima, alla fine del giro di loop | brano in Adaptive |
 | Maiuscolo + freccia destra / sinistra | sezione dopo o prima, al prossimo giro di battute | brano in Adaptive |
-| 1, 2, 3 … 0, poi Q, W, E … | il suono del riquadro corrispondente, nell'ordine della griglia | pagina di una soundboard |
+| il tasto scritto sul riquadro (da 1 a B, senza S, N e M) | il suono di quel riquadro | pagina di una soundboard, in Suona |
+| Cmd+E (Ctrl+E su Windows) | passa da Suona a Modifica e ritorno | pagina di una soundboard |
+| ? | apre l'elenco dei tasti della soundboard | pagina di una soundboard |
+| Cmd+Z / Cmd+Maiusc+Z (Ctrl+Z / Ctrl+Y su Windows) | annulla / ripristina | pagina di una soundboard |
 | Esc | sfuma tutta la soundboard in 2 secondi | ovunque, se la soundboard suona |
 | Maiuscolo + Esc | ferma subito la soundboard | ovunque, se la soundboard suona |
 | Doppio clic | suona il brano | elenco dei brani |
@@ -214,6 +283,7 @@ Le scorciatoie dell'editor della scheda sono in [Preparare un brano adattivo](sc
 - **Togliere un brano**: dalla pagina della playlist, menu del brano → Togli da questa playlist.
 - **Rinominare o eliminare** una playlist: clic destro sul suo nome nella barra a sinistra.
 - **Coda**: menu del brano → Metti in coda. La pagina Coda mostra l'ordine; un clic su un titolo lo fa partire.
+- **Brani pronti in anticipo**: Bardloop prepara solo i 2 brani dopo quello che suona, e il brano che scegli ha sempre la precedenza. I brani preparati occupano al massimo 4 GB sul disco: oltre, Bardloop toglie da solo quelli non ascoltati da più tempo.
 
 ## Impostazioni
 
@@ -226,7 +296,8 @@ Le scorciatoie dell'editor della scheda sono in [Preparare un brano adattivo](sc
 | **Soundboard** | la soglia tra colpo e loop, il volume all'avvio, le chiavi di Freesound |
 | **Temi** | l'aspetto dell'app: vedi [Temi](#temi) |
 | **Scorciatoie** | l'elenco dei tasti, a gruppi e con la ricerca |
-| **Avanzate** | lo stato del motore audio e il pulsante **Riavvia motore**, da usare solo se qualcosa non suona |
+| **Avanzate** | lo stato del motore audio e il pulsante **Riavvia motore**, da usare solo se qualcosa non suona. In **Audio di Pd** scegli API audio, frequenza e buffer: **Applica e riavvia il motore** riavvia il motore e il brano riprende dallo stesso punto |
+| **Diagnostica del motore** | i problemi audio del motore e un avviso se l'uscita lavora a una frequenza diversa da quella chiesta. **Copia** prepara il testo da incollare quando chiedi aiuto |
 
 ### Temi
 

@@ -43,6 +43,16 @@ Con **Più tardi** l'avviso sparisce e torna al prossimo avvio.
 
 Se Windows mostra di nuovo gli avvisi, procedi come nella [guida all'installazione](installazione.md#installa-su-windows).
 
+### Se l'aggiornamento non riesce
+
+Se l'aggiornamento dall'app dà problemi, togli Bardloop e installala da capo:
+
+1. **Chiudi Bardloop**, se è aperta.
+2. **Disinstalla Bardloop**: apri **Impostazioni** di Windows > **App**, cerca Bardloop e scegli **Disinstalla**.
+3. **Scarica** [Bardloop-windows-setup.exe](https://github.com/DanieleAngioni97/bardloop/releases/latest/download/Bardloop-windows-setup.exe) e installalo come la prima volta.
+
+Soundboard, schede, playlist e impostazioni restano: stanno nella cartella dei dati, che la disinstallazione non tocca. Vedi [Dove stanno i tuoi dati](#dove-stanno-i-tuoi-dati).
+
 ## Aggiorna su Mac
 
 > [!NOTE]

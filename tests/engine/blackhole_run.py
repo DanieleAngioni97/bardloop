@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-import fcntl
 import logging
 import os
 import re
@@ -101,6 +100,8 @@ def audio_lock(timeout: float | None = None) -> Iterator[None]:
     """Una prova con audio alla volta, anche tra worktree e sessioni: lo stesso lock di
     `~/.claude/skills/team/bin/exclusive.py audio-blackhole`, quindi non va avvolta in
     `exclusive.py` con quel nome (si bloccherebbe da sola)."""
+    import fcntl  # solo POSIX: lo strumento gira su macOS, il modulo si carica anche su Windows
+
     folder = os.environ.get("CLAUDE_LOCK_DIR") or str(Path.home() / ".claude" / "tmp" / "locks")
     path = Path(folder) / f"{LOCK_NAME}.lock"
     path.parent.mkdir(parents=True, exist_ok=True)

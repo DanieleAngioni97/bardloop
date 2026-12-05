@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import fcntl
 import sys
 from pathlib import Path
 
@@ -64,6 +63,8 @@ def test_audio_lock_uses_the_same_file_as_exclusive_py(
 ) -> None:
     """Chi lancia la prova sotto `exclusive.py audio-blackhole` e chi la lancia da solo si
     escludono a vicenda: stesso file."""
+    import fcntl  # solo POSIX: in cima al file romperebbe la raccolta su Windows
+
     monkeypatch.setenv("CLAUDE_LOCK_DIR", str(tmp_path))
     with open(tmp_path / "audio-blackhole.lock", "a") as other:
         fcntl.flock(other, fcntl.LOCK_EX)
