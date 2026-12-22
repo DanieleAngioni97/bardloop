@@ -1,0 +1,130 @@
+/* Taverna: la locanda a lume di candela. Rovere affumicato, pergamena per i testi,
+   verde bottiglia per ciò che suona, luce di candela per sezioni e avvisi, ceralacca per l'errore.
+   Segno: la stanza è fatta di legno. Il lettore è il bancone (spigolo di rovere con le giunture
+   e i chiodi), la barra laterale finisce su una trave, l'insegna della locanda pende nel vuoto
+   sotto le playlist; dall'alto scende una luce calda di candela.
+
+   Contrasti WCAG 2.x (calcolati sui token qui sotto):
+   testo/notte 14,1; testo/asfalto-alto 10,9; tenue/asfalto 7,0; tenue/asfalto-alto 6,1
+   su asfalto-alto: primario 7,5, secondario 7,2, errore 4,6; su asfalto: primario 8,6, secondario 8,2, errore 5,3
+   primario/ciano-scuro 7,4; secondario/ambra-scuro 7,0; notte su primario 9,7
+   su notte: linea-forte 3,1, onda 4,1 */
+
+@import '@fontsource/alegreya-sc/700.css';
+@import '@fontsource/alegreya-sc/800.css';
+@import '@fontsource/alegreya-sans/400.css';
+@import '@fontsource/alegreya-sans/500.css';
+@import '@fontsource/alegreya-sans/700.css';
+
+[data-tema='taverna'] {
+  color-scheme: dark;
+
+  --notte: #1e1610;
+  --asfalto: #2b2018;
+  --asfalto-alto: #382a1f;
+  --linea: #4a3828;
+  --linea-forte: #7d6043;
+  --onda: #937455;
+  --testo: #f1e3c6;
+  --tenue: #bfa98a;
+  --ciano: #86d17e;
+  --ciano-scuro: #1f3320;
+  --ambra: #ecb04e;
+  --ambra-scuro: #3f2b12;
+  --errore: #f2686f;
+  --primario: var(--ciano);
+  --secondario: var(--ambra);
+  --raggio: 6px;
+
+  --corpo: 'Alegreya Sans', 'Avenir Next', system-ui, sans-serif;
+  --insegna: 'Alegreya SC', Georgia, serif;
+
+  /* Alegreya ha le cifre minuscole: lo 0 sembrerebbe una o accanto ai testi */
+  font-variant-numeric: lining-nums;
+  font-synthesis-weight: none;
+}
+
+/* l'insegna: maiuscoletto pieno, come le lettere dipinte sopra la porta; i nomi piccoli restano a 700 */
+[data-tema='taverna'] h1,
+[data-tema='taverna'] .vista-testa h2,
+[data-tema='taverna'] .finestra-nuova h2 {
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+
+/* --- decorazioni ------------------------------------------------------------------------ */
+
+/* luce di candela dall'alto: solo una sfumatura del fondo, nessuna trama sotto i testi */
+[data-tema='taverna']:not([data-decorazioni='no']) .contenuto {
+  background: radial-gradient(ellipse 75% 60% at 70% -10%, #3d2914 0%, #2a1d12 45%, transparent 75%),
+    var(--notte);
+}
+
+[data-tema='taverna']:not([data-decorazioni='no']) .barra-alta {
+  background: color-mix(in srgb, #2a1d12 35%, transparent);
+}
+
+/* la trave: il bordo destro della barra laterale è un montante di rovere */
+[data-tema='taverna']:not([data-decorazioni='no']) .sidebar {
+  border-right: none;
+  background:
+    linear-gradient(90deg, #160f0a 0 1px, #4b3422 1px 3px, #5e432a 3px 5px, #4a3320 5px 7px, #2a1d13 7px 8px)
+      right / 8px 100% no-repeat,
+    var(--asfalto);
+}
+
+/* il bancone: spigolo di rovere lucidato sopra il lettore, con le giunture delle assi e i chiodi */
+[data-tema='taverna']:not([data-decorazioni='no']) .player-bar {
+  position: relative;
+  border-top: none;
+  padding-top: calc(0.75rem + 14px);
+}
+
+[data-tema='taverna']:not([data-decorazioni='no']) .player-bar::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 14px;
+  pointer-events: none;
+  background:
+    /* due chiodi a cavallo di ogni giuntura */
+    radial-gradient(circle at 3px 3px, #d8b989 0 1.2px, #8a6a45 1.6px 2.2px, #1a120c 2.6px 3px, transparent 3.2px)
+      298px 4px / 361px 6px repeat-x,
+    radial-gradient(circle at 3px 3px, #d8b989 0 1.2px, #8a6a45 1.6px 2.2px, #1a120c 2.6px 3px, transparent 3.2px)
+      316px 4px / 361px 6px repeat-x,
+    /* giunture tra le assi */
+    repeating-linear-gradient(90deg, transparent 0 309px, #1a120c 309px 311px, #7a5a3a 311px 312px, transparent 312px 361px),
+    /* venatura lungo l'asse, spigolo lucido in alto e ombra sotto */
+    linear-gradient(
+      180deg,
+      #b48a5a 0 1px,
+      #7a5737 1px 2px,
+      #684a2e 2px 4px,
+      #5a3f27 4px 5px,
+      #6b4c30 5px 7px,
+      #563b23 7px 9px,
+      #61442a 9px 10px,
+      #3d2a19 10px 12px,
+      #160f0a 12px 14px
+    );
+}
+
+/* l'insegna della locanda pende nello spazio vuoto sotto le playlist: rimpicciolisce e sparisce
+   quando le playlist lo occupano, così non finisce mai sotto un testo */
+/* solo sopra i 760 px: sotto, le playlist sono nascoste e devono restarlo */
+@media (min-width: 761px) {
+  [data-tema='taverna']:not([data-decorazioni='no']) .raccolte {
+    display: flex;
+    flex-direction: column;
+  }
+}
+
+[data-tema='taverna']:not([data-decorazioni='no']) .raccolte::after {
+  content: '';
+  flex: 1 1 0;
+  min-height: 0;
+  margin-top: 1rem;
+  pointer-events: none;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 160 116'%3E%3Cg fill='none' stroke='%236e5640' stroke-linecap='round'%3E%3Cpath d='M14 12H128' stroke-width='5'/%3E%3Cpath d='M14 52C34 48 52 28 66 12' stroke-width='3.5'/%3E%3Cpath d='M28 42c-6-8 4-16 10-10 4 4-1 9-5 6' stroke-width='2.5'/%3E%3Cpath d='M44 15V40M116 15V40' stroke-width='3' stroke-dasharray='4 2.5'/%3E%3C/g%3E%3Cg fill='%236e5640'%3E%3Crect x='6' y='2' width='8' height='58' rx='2'/%3E%3Ccircle cx='132' cy='12' r='4.5'/%3E%3C/g%3E%3Crect x='30' y='42' width='100' height='66' rx='9' fill='%233a2b1e' stroke='%237d6043' stroke-width='3'/%3E%3Crect x='37' y='49' width='86' height='52' rx='5' fill='none' stroke='%234f3b29' stroke-width='1.5'/%3E%3Cg fill='%23a68768'%3E%3Crect x='67' y='62' width='24' height='32' rx='3'/%3E%3Ccircle cx='71' cy='62' r='5'/%3E%3Ccircle cx='79' cy='59' r='6'/%3E%3Ccircle cx='87' cy='61' r='5'/%3E%3C/g%3E%3Cpath d='M91 69h4a7 7 0 0 1 7 7v5a7 7 0 0 1-7 7h-4' fill='none' stroke='%23a68768' stroke-width='4'/%3E%3Cpath d='M67 71H91M67 87H91' stroke='%237d6043' stroke-width='2'/%3E%3C/svg%3E")
+    50% 25% / auto min(7.5rem, 100%) no-repeat;
+}

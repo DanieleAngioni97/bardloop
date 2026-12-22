@@ -1,0 +1,86 @@
+"""La forma d'onda si legge a blocchi: stesso risultato di una lettura intera, memoria limitata
+(un WAV di 3 minuti a 48 kHz occupava 208 MB di picco)."""
+
+from __future__ import annotations
+
+import wave
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from lettore.domain.track import Track
+from lettore.library import cache as cache_module
+from lettore.library.cache import FULL_SCALE, WavCache, peaks_of_wav
+from tests.library.test_decode import FakeDecoder
+from tests.library.test_library import write_wav
+
+
+def whole_file_peaks(wav: Path, points_per_second: int) -> list[float]:
+    """L'implementazione di prima: l'intero file in memoria, tutti i canali."""
+    with wave.open(str(wav)) as w:
+        channels = w.getnchannels()
+        frames = np.frombuffer(w.readframes(w.getnframes()), dtype="<i2").reshape(-1, channels)
+        rate = w.getframerate()
+    level = np.abs(frames.astype(np.int32)).max(axis=1)
+    bucket = max(1, rate // points_per_second)
+    padded = np.pad(level, (0, (-len(level)) % bucket))
+    return np.round(padded.reshape(-1, bucket).max(axis=1) / FULL_SCALE, 4).tolist()
+
+
+def noise(frames: int, channels: int, seed: int = 7) -> list[int]:
+    rng = np.random.default_rng(seed)
+    return rng.integers(-32768, 32768, frames * channels).tolist()
+
+
+@pytest.mark.parametrize("channels", [1, 2])
+@pytest.mark.parametrize("frames", [1, 479, 480, 48000, 65536, 65537, 200_001])
+@pytest.mark.parametrize("points_per_second", [100, 1000, 3])
+def test_peaks_of_wav_match_the_whole_file_reading(
+    tmp_path: Path, channels: int, frames: int, points_per_second: int
+) -> None:
+    wav = tmp_path / "a.wav"
+    write_wav(wav, noise(frames, channels), rate=48000, channels=channels)
+
+    assert peaks_of_wav(wav, points_per_second) == whole_file_peaks(wav, points_per_second)
+
+
+def test_peaks_of_wav_never_read_more_than_a_block_at_a_time(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    wav = tmp_path / "a.wav"
+    write_wav(wav, noise(300_000, 2), rate=48000, channels=2)
+    asked: list[int] = []
+    real = wave.Wave_read.readframes
+
+    def spy(self: wave.Wave_read, n: int) -> bytes:
+        asked.append(n)
+        return real(self, n)
+
+    monkeypatch.setattr(wave.Wave_read, "readframes", spy)
+
+    peaks_of_wav(wav, 100)
+
+    assert len(asked) > 1
+    assert max(asked) <= cache_module.WAVEFORM_BLOCK_FRAMES
+
+
+def test_waveform_for_reads_the_cached_wav_in_blocks(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = tmp_path / "lib"
+    write_wav(root / "a.wav", [0] * 10)
+    cache = WavCache(tmp_path / "cache", 48000, decoder=FakeDecoder(frames=200_000))
+    asked: list[int] = []
+    real = wave.Wave_read.readframes
+
+    def spy(self: wave.Wave_read, n: int) -> bytes:
+        asked.append(n)
+        return real(self, n)
+
+    monkeypatch.setattr(wave.Wave_read, "readframes", spy)
+
+    peaks = cache.waveform_for(Track("a", "a.wav", "a", "", "", 1.0), root)
+
+    assert len(peaks) == 417  # 200000 frames / 480 per bucket, arrotondato per eccesso
+    assert max(asked) <= cache_module.WAVEFORM_BLOCK_FRAMES

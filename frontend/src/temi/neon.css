@@ -1,0 +1,181 @@
+/* Neon: le insegne di Night City sotto la pioggia, dal tema «neon» della knowledge base della
+   campagna. Nero bluastro, un ciano elettrico per ciò che suona adesso, un magenta per ciò che
+   aspetta la battuta. Le insegne sono tubi di luce: anima quasi bianca, alone colorato.
+
+   Contrasti WCAG 2.x (calcolati sui valori qui sotto):
+   - testo #e6f1ff: 17,1:1 su notte, 14,4:1 su asfalto-alto
+   - tenue #8f9bc4: 7,1:1 su notte, 5,9:1 su asfalto-alto
+   - primario #00f0ff: 11,6:1 su asfalto-alto, 9,5:1 su ciano-scuro
+   - secondario #ff2bd6: 5,1:1 su asfalto-alto, 4,9:1 su ambra-scuro
+   - errore #ff6a3d: 5,8:1 su asfalto-alto
+   - linea-forte #5c64a3: 3,5:1 su notte; onda #6f63d8 (viola tra i due neon): 4,1:1 su notte
+   - linea #2b2f5a: 1,5:1 su notte, solo filetto tra aree (come nel tema di base)
+   Primario e secondario: 130° di tinta. Errore e secondario: 60°, e l'errore è più caldo. */
+@import '@fontsource/orbitron/latin-600.css';
+@import '@fontsource/orbitron/latin-700.css';
+@import '@fontsource/exo-2/latin-400.css';
+@import '@fontsource/exo-2/latin-500.css';
+@import '@fontsource/exo-2/latin-600.css';
+@import '@fontsource/exo-2/latin-700.css';
+
+/* :root più l'attributo, così il tema vince su :root qualunque sia l'ordine dei fogli */
+:root[data-tema='neon'] {
+  --notte: #0a0b1a;
+  --asfalto: #12142b;
+  --asfalto-alto: #1a1d3a;
+  --linea: #2b2f5a;
+  --linea-forte: #5c64a3;
+  --onda: #6f63d8;
+  --testo: #e6f1ff;
+  --tenue: #8f9bc4;
+  --ciano: #00f0ff;
+  --ciano-scuro: #06343f;
+  --ambra: #ff2bd6;
+  --ambra-scuro: #3d1038;
+  --errore: #ff6a3d;
+  --raggio: 4px;
+
+  --primario: var(--ciano);
+  --secondario: var(--ambra);
+
+  --corpo: 'Exo 2', 'Avenir Next', system-ui, sans-serif;
+  --insegna: 'Orbitron', 'Exo 2', system-ui, sans-serif;
+
+  color-scheme: dark;
+}
+
+/* Orbitron è larga il doppio di un condensato: resta alle insegne (titoli, pannelli, scene).
+   Dove lo spazio è una casella (sezioni, bandierine, tasti della soundboard) parla Exo 2. */
+:root[data-tema='neon']
+  :is(
+    .sezione .nome,
+    .anteprima-sezioni .box,
+    .segnaposto .bandierina,
+    .sezioni-editor input.nome,
+    .nome-fine,
+    .riquadro-nome,
+    button.striscia-nome
+  ) {
+  font-family: var(--corpo);
+  font-weight: 600;
+}
+
+/* finestra stretta: la striscia delle sezioni non va oltre il bordo (Exo 2 è più larga del
+   condensato di base, e i nomi delle sezioni non vanno a capo) */
+@media (max-width: 760px) {
+  :root[data-tema='neon'] .sezione .nome {
+    font-size: 0.8rem;
+  }
+}
+
+:root[data-tema='neon'] :is(h1, .titolo-in-modifica) {
+  font-weight: 700;
+  letter-spacing: 0.03em;
+}
+
+/* --- decorazioni: si spengono dalle Impostazioni (data-decorazioni="no") ------------------
+   Un solo vocabolario: il tubo al neon. Ogni bagliore sta attorno a un bordo o a un titolo,
+   mai sotto un testo o un dato. Nessun movimento aggiunto: le insegne sono accese e ferme. */
+:root[data-tema='neon']:not([data-decorazioni='no']) {
+  --neon-alone-ciano: color-mix(in srgb, var(--ciano) 55%, transparent);
+  --neon-alone-magenta: color-mix(in srgb, var(--ambra) 55%, transparent);
+}
+
+/* il cielo sopra la strada: un riflesso magenta cade dall'alto e si spegne prima dei contenuti.
+   Fissato alla finestra anche sulla barra alta, che scorre sopra al contenuto: niente scalino */
+:root[data-tema='neon']:not([data-decorazioni='no']) :is(.contenuto, .barra-alta) {
+  background-image: radial-gradient(
+    ellipse 60% 45% at 78% -12%,
+    color-mix(in srgb, var(--ambra) 13%, transparent),
+    transparent
+  );
+  background-attachment: fixed;
+}
+
+/* il titolo della pagina è l'insegna: anima quasi bianca, alone magenta in tre strati */
+:root[data-tema='neon']:not([data-decorazioni='no']) h1 {
+  color: #fff3fc;
+  text-shadow:
+    0 0 1px #fff3fc,
+    0 0 0.35em var(--neon-alone-magenta),
+    0 0 0.9em color-mix(in srgb, var(--ambra) 35%, transparent);
+}
+
+/* Un solo tubo piegato a L incornicia il piano di lavoro, come la barra dei titoli della
+   knowledge base: scende ciano lungo la barra laterale, diventa magenta nell'angolo e torna
+   ciano lungo il lettore. Sta al posto dei due filetti; l'alone resta nel bordo. */
+:root[data-tema='neon']:not([data-decorazioni='no']) .sidebar {
+  border-right-color: transparent;
+  background-image: linear-gradient(to bottom, var(--ciano), var(--ambra));
+  background-repeat: no-repeat;
+  background-size: 2px 100%;
+  background-position: right top;
+  box-shadow: 2px 0 14px -6px var(--neon-alone-magenta);
+}
+
+:root[data-tema='neon']:not([data-decorazioni='no']) .player-bar {
+  border-top-color: transparent;
+  background-image: linear-gradient(90deg, var(--ambra), var(--ciano));
+  background-repeat: no-repeat;
+  background-size: 100% 2px;
+  background-position: left top;
+  box-shadow: 0 -2px 14px -6px var(--neon-alone-magenta);
+}
+
+/* finestra stretta: la barra laterale è una riga in alto, il tubo corre sotto di lei */
+@media (max-width: 760px) {
+  :root[data-tema='neon']:not([data-decorazioni='no']) .sidebar {
+    border-bottom-color: transparent;
+    background-image: linear-gradient(90deg, var(--ciano), var(--ambra));
+    background-size: 100% 2px;
+    background-position: left bottom;
+    box-shadow: 0 2px 14px -6px var(--neon-alone-magenta);
+  }
+}
+
+/* la sezione che suona è un tubo acceso, con il nome che brilla; quella in attesa si accende
+   in magenta */
+:root[data-tema='neon']:not([data-decorazioni='no']) .sezione.corrente {
+  box-shadow:
+    0 0 14px var(--neon-alone-ciano),
+    inset 0 0 10px color-mix(in srgb, var(--ciano) 22%, transparent);
+}
+
+:root[data-tema='neon']:not([data-decorazioni='no']) .sezione.corrente .nome {
+  text-shadow: 0 0 8px var(--neon-alone-ciano);
+}
+
+:root[data-tema='neon']:not([data-decorazioni='no']) .sezione.in-attesa {
+  box-shadow: 0 0 12px var(--neon-alone-magenta);
+}
+
+:root[data-tema='neon']:not([data-decorazioni='no']) .sezione.in-attesa .nome {
+  text-shadow: 0 0 8px var(--neon-alone-magenta);
+}
+
+:root[data-tema='neon']:not([data-decorazioni='no']) .testina {
+  box-shadow: 0 0 6px var(--ciano);
+}
+
+/* tasti di riproduzione: dischi accesi */
+:root[data-tema='neon']:not([data-decorazioni='no']) :is(.pulsanti .play, .play-grande) {
+  box-shadow: 0 0 16px -2px var(--neon-alone-ciano);
+}
+
+/* la voce della barra laterale in cui sei: il filo ciano manda luce nel margine a sinistra */
+:root[data-tema='neon']:not([data-decorazioni='no']) .voce.attiva {
+  box-shadow: -6px 0 10px -4px var(--neon-alone-ciano);
+}
+
+/* soundboard: il suono acceso brilla in ciano, il colpo che suona in magenta */
+:root[data-tema='neon']:not([data-decorazioni='no']) .riquadro.acceso {
+  box-shadow: 0 0 14px -2px var(--neon-alone-ciano);
+}
+
+:root[data-tema='neon']:not([data-decorazioni='no']) .riquadro.tipo-colpo.suona {
+  box-shadow: 0 0 14px -2px var(--neon-alone-magenta);
+}
+
+:root[data-tema='neon']:not([data-decorazioni='no']) button.scena.attiva {
+  box-shadow: 0 0 12px -2px var(--neon-alone-ciano);
+}

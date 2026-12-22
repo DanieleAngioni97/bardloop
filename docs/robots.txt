@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://danieleangioni97.github.io/bardloop/sitemap.xml

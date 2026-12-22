@@ -1,0 +1,163 @@
+/* Bosco: il bosco fatato al crepuscolo. Muschio profondo e corteccia, cielo viola che si spegne
+   tra i rami; il verde-giallo delle lucciole per ciò che suona, il lilla delle campanule per
+   sezioni e avvisi, rosa bacca per l'errore.
+   Segno: un ramo pende nell'angolo alto del contenuto contro il cielo del crepuscolo, l'erba
+   corre sul bordo del lettore, una luna e i pini nel vuoto della barra laterale. Le lucciole
+   tra le foglie respirano solo mentre la musica suona (ferme con prefers-reduced-motion).
+
+   Contrasti WCAG 2.x (calcolati sui token qui sotto):
+   testo/notte 14,9; testo/asfalto-alto 12,2; tenue/asfalto 7,4; tenue/asfalto-alto 6,6
+   su asfalto-alto: primario 11,2, secondario 7,0, errore 6,0; su asfalto: primario 12,6, secondario 7,9, errore 6,8
+   primario/ciano-scuro 9,8; secondario/ambra-scuro 7,0; notte su primario 13,8
+   su notte: linea-forte 3,7, onda 5,2 */
+
+@import '@fontsource/marcellus-sc/400.css';
+@import '@fontsource/alegreya-sans/400.css';
+@import '@fontsource/alegreya-sans/500.css';
+@import '@fontsource/alegreya-sans/700.css';
+
+[data-tema='bosco'] {
+  color-scheme: dark;
+
+  --notte: #0f1813;
+  --asfalto: #15211a;
+  --asfalto-alto: #1d2b22;
+  --linea: #2a3d30;
+  --linea-forte: #557a5e;
+  --onda: #6f9275;
+  --testo: #e3ecd9;
+  --tenue: #9db39d;
+  --ciano: #d2ec6e;
+  --ciano-scuro: #2a3613;
+  --ambra: #baa6ff;
+  --ambra-scuro: #2a2347;
+  --errore: #ff7d8d;
+  --primario: var(--ciano);
+  --secondario: var(--ambra);
+  --copertina-fine: var(--ambra-scuro);
+  --raggio: 8px;
+
+  --corpo: 'Alegreya Sans', 'Avenir Next', system-ui, sans-serif;
+  --insegna: 'Marcellus SC', Georgia, serif;
+
+  font-variant-numeric: lining-nums;
+  font-synthesis-weight: none;
+}
+
+/* Marcellus ha un solo peso: lettere incise e un po' spaziate, come su una pietra del sentiero */
+[data-tema='bosco'] h1,
+[data-tema='bosco'] h2 {
+  font-weight: 400;
+  letter-spacing: 0.04em;
+}
+
+/* --- decorazioni ------------------------------------------------------------------------ */
+
+/* il cielo del crepuscolo dietro i rami: solo una sfumatura del fondo, ferma mentre si scorre */
+[data-tema='bosco']:not([data-decorazioni='no']) .contenuto {
+  background: linear-gradient(180deg, #1e1b36 0, #161b2b 120px, #111a18 300px, var(--notte) 460px);
+}
+
+[data-tema='bosco']:not([data-decorazioni='no']) .barra-alta {
+  background: color-mix(in srgb, #1e1b36 55%, transparent);
+}
+
+/* il ramo nell'angolo alto a destra, dietro i controlli della barra se la finestra è stretta */
+[data-tema='bosco']:not([data-decorazioni='no']) .barra-alta::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  top: 0;
+  right: 0;
+  width: min(330px, 45%);
+  height: 100%;
+  pointer-events: none;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 330 70'%3E%3Cg fill='none' stroke='%23070d09' stroke-linecap='round'%3E%3Cpath d='M332 3C296 7 262 5 226 13' stroke-width='6'/%3E%3Cpath d='M226 13C196 19 166 17 136 25' stroke-width='4'/%3E%3Cpath d='M136 25C116 30 100 31 80 29' stroke-width='2.4'/%3E%3Cpath d='M250 9c-3 11-8 20-16 28M176 18c2 12-2 22-10 30M120 27c-8 9-15 13-24 15M290 6c4 9 4 16 0 24' stroke-width='1.8'/%3E%3C/g%3E%3Cg fill='%23070d09'%3E%3Cellipse cx='233' cy='39' rx='8' ry='3.2' transform='rotate(62 233 39)'/%3E%3Cellipse cx='242' cy='27' rx='7' ry='3' transform='rotate(-35 242 27)'/%3E%3Cellipse cx='164' cy='50' rx='8' ry='3.2' transform='rotate(75 164 50)'/%3E%3Cellipse cx='172' cy='37' rx='7' ry='3' transform='rotate(-25 172 37)'/%3E%3Cellipse cx='94' cy='43' rx='7' ry='3' transform='rotate(18 94 43)'/%3E%3Cellipse cx='106' cy='36' rx='6' ry='2.6' transform='rotate(-45 106 36)'/%3E%3Cellipse cx='77' cy='30' rx='6' ry='2.6' transform='rotate(8 77 30)'/%3E%3Cellipse cx='290' cy='32' rx='7' ry='3' transform='rotate(95 290 32)'/%3E%3Cellipse cx='298' cy='20' rx='6' ry='2.6' transform='rotate(-30 298 20)'/%3E%3Cellipse cx='208' cy='21' rx='6' ry='2.6' transform='rotate(40 208 21)'/%3E%3Cellipse cx='140' cy='33' rx='6' ry='2.6' transform='rotate(70 140 33)'/%3E%3Cellipse cx='270' cy='14' rx='6' ry='2.6' transform='rotate(-15 270 14)'/%3E%3C/g%3E%3C/svg%3E")
+    right top / auto 100% no-repeat;
+}
+
+/* le lucciole tra le foglie del ramo */
+[data-tema='bosco']:not([data-decorazioni='no']) .barra-alta::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  top: 0;
+  right: 0;
+  width: min(330px, 45%);
+  height: 100%;
+  pointer-events: none;
+  opacity: 0.7;
+  background:
+    radial-gradient(circle, #f6ffc2 0 1.2px, rgb(210 236 110 / 0.55) 2px, transparent 6px) right 58px top 44px / 12px 12px no-repeat,
+    radial-gradient(circle, #f6ffc2 0 1.2px, rgb(210 236 110 / 0.55) 2px, transparent 6px) right 140px top 50px / 12px 12px no-repeat,
+    radial-gradient(circle, #f6ffc2 0 1.2px, rgb(210 236 110 / 0.55) 2px, transparent 6px) right 205px top 36px / 12px 12px no-repeat,
+    radial-gradient(circle, #f6ffc2 0 1px, rgb(210 236 110 / 0.5) 1.6px, transparent 5px) right 262px top 52px / 10px 10px no-repeat;
+}
+
+/* il bosco è vivo finché la musica suona: le lucciole respirano, in pausa si fermano */
+@media (prefers-reduced-motion: no-preference) {
+  [data-tema='bosco']:not([data-decorazioni='no']) .app:has(.pulsanti .play[aria-label='Pausa']) .barra-alta::before {
+    animation: bosco-lucciole 3.2s ease-in-out infinite;
+  }
+}
+
+@keyframes bosco-lucciole {
+  0%,
+  100% {
+    opacity: 0.45;
+  }
+  30% {
+    opacity: 1;
+  }
+  48% {
+    opacity: 0.6;
+  }
+  72% {
+    opacity: 0.95;
+  }
+}
+
+/* l'erba sul bordo del lettore: il lettore è il suolo del bosco */
+/* i primi 10 px del lettore lasciano vedere la notte: lì spuntano i fili d'erba */
+[data-tema='bosco']:not([data-decorazioni='no']) .player-bar {
+  position: relative;
+  border-top: none;
+  padding-top: calc(0.75rem + 10px);
+  background: linear-gradient(180deg, transparent 0 10px, #2f4a37 10px 11px, var(--asfalto) 11px);
+}
+
+[data-tema='bosco']:not([data-decorazioni='no']) .player-bar::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 10px;
+  pointer-events: none;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 10'%3E%3Cpath d='M0.7 10Q2.5 6.1 1.3 2.1Q2.9 7.1 5.3 10ZM3.7 10Q5.2 6.6 4.7 3.2Q5.7 7.6 7.0 10ZM7.1 10Q8.6 5.3 8.4 0.7Q9.2 6.3 10.4 10ZM9.4 10Q11.6 6.3 12.8 2.6Q12.4 7.3 12.9 10ZM11.7 10Q14.5 6.8 16.1 3.6Q15.4 7.8 16.0 10ZM14.5 10Q16.3 7.7 14.7 5.4Q16.7 8.7 19.4 10ZM17.9 10Q19.3 5.6 17.9 1.2Q19.7 6.6 21.7 10ZM21.7 10Q24.0 5.7 24.3 1.4Q24.7 6.7 26.2 10ZM25.3 10Q26.3 6.6 24.8 3.2Q26.7 7.6 28.6 10ZM27.7 10Q29.5 7.0 29.3 3.9Q30.1 8.0 31.6 10ZM30.8 10Q32.9 6.4 32.2 2.8Q33.4 7.4 35.6 10ZM34.9 10Q37.1 5.9 37.4 1.7Q37.7 6.9 39.1 10ZM38.6 10Q40.9 7.1 40.1 4.1Q41.4 8.1 43.8 10ZM41.9 10Q44.1 6.3 45.0 2.6Q44.8 7.3 45.4 10ZM44.6 10Q47.3 5.3 47.8 0.7Q47.9 6.3 49.4 10ZM48.2 10Q50.2 7.4 49.6 4.9Q50.8 8.4 52.8 10ZM51.7 10Q54.0 6.7 53.9 3.4Q54.6 7.7 56.5 10ZM56.8 10Q58.7 6.4 59.3 2.9Q59.4 7.4 60.1 10ZM59.9 10Q63.0 6.9 64.7 3.7Q63.9 7.9 64.7 10ZM63.5 10Q65.4 6.2 66.0 2.4Q66.1 7.2 66.8 10ZM66.7 10Q67.8 5.7 66.5 1.3Q68.2 6.7 70.1 10ZM70.4 10Q72.0 5.6 71.1 1.1Q72.5 6.6 74.4 10ZM74.4 10Q76.5 5.5 76.3 0.9Q77.1 6.5 78.7 10ZM78.9 10Q81.3 7.3 82.6 4.6Q82.1 8.3 82.7 10ZM81.4 10Q84.5 6.1 85.9 2.3Q85.3 7.1 86.5 10ZM84.7 10Q86.1 5.7 85.2 1.4Q86.6 6.7 88.3 10ZM88.2 10Q89.5 6.7 88.6 3.4Q89.9 7.7 91.4 10ZM90.4 10Q93.1 6.2 93.3 2.3Q93.7 7.2 95.5 10ZM94.5 10Q96.9 6.5 97.4 3.1Q97.6 7.5 99.0 10ZM96.6 10Q99.5 7.5 100.5 5.0Q100.2 8.5 101.6 10ZM101.4 10Q103.0 6.2 102.6 2.5Q103.5 7.2 104.8 10ZM105.0 10Q106.1 5.4 104.6 0.8Q106.5 6.4 108.6 10ZM107.8 10Q108.7 6.1 107.1 2.2Q109.1 7.1 111.0 10ZM110.3 10Q111.7 5.5 111.2 1.0Q112.2 6.5 113.5 10ZM114.3 10Q115.6 6.8 114.4 3.6Q116.0 7.8 118.0 10Z' fill='%232f4a37'/%3E%3C/svg%3E") 0 0 / 120px 10px repeat-x;
+}
+
+/* la luna e i pini nello spazio vuoto sotto le playlist: rimpiccioliscono e spariscono
+   quando le playlist lo occupano, così non finiscono mai sotto un testo */
+/* solo sopra i 760 px: sotto, le playlist sono nascoste e devono restarlo */
+@media (min-width: 761px) {
+  [data-tema='bosco']:not([data-decorazioni='no']) .raccolte {
+    display: flex;
+    flex-direction: column;
+  }
+}
+
+[data-tema='bosco']:not([data-decorazioni='no']) .raccolte::after {
+  content: '';
+  flex: 1 1 0;
+  min-height: 0;
+  margin-top: 1rem;
+  pointer-events: none;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 160 120'%3E%3Cpath d='M112 12A18 18 0 0 0 112 48A24 24 0 0 1 112 12Z' fill='%23c9d3b4' opacity='.55'/%3E%3Cg fill='%232a3d30'%3E%3Cpath d='M40 40l12 22h-6l12 20h-8l13 22H17l13-22h-8l12-20h-6z'/%3E%3Cpath d='M86 56l9 16h-5l9 15h-6l10 17H65l10-17h-6l9-15h-5z'/%3E%3Cpath d='M126 48l11 20h-6l11 18h-7l12 18h-40l12-18h-7l11-18h-6z'/%3E%3Crect x='37' y='104' width='6' height='8'/%3E%3Crect x='83' y='104' width='5' height='8'/%3E%3Crect x='123' y='104' width='6' height='8'/%3E%3Cpath d='M4 112h152v4H4z'/%3E%3C/g%3E%3Cg fill='%23d2ec6e'%3E%3Ccircle cx='64' cy='44' r='1.6' opacity='.9'/%3E%3Ccircle cx='104' cy='70' r='1.3' opacity='.7'/%3E%3Ccircle cx='22' cy='66' r='1.3' opacity='.6'/%3E%3Ccircle cx='146' cy='40' r='1.1' opacity='.6'/%3E%3C/g%3E%3C/svg%3E")
+    50% 30% / auto min(8rem, 100%) no-repeat;
+}
+
+@media (max-width: 760px) {
+  [data-tema='bosco']:not([data-decorazioni='no']) .barra-alta::after,
+  [data-tema='bosco']:not([data-decorazioni='no']) .barra-alta::before {
+    display: none;
+  }
+}

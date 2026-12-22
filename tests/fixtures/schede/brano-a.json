@@ -1,0 +1,49 @@
+{
+  "versione_formato": 1,
+  "file": "Album/brano-a.mp3",
+  "titolo": "Brano A",
+  "durata_s": 252.578,
+  "fine_s": 252.578,
+  "griglia": {
+    "bpm": 108.0,
+    "prima_battuta_s": 2.095,
+    "battiti_per_battuta": 4
+  },
+  "dissolvenze_ms": {
+    "salto": 1000,
+    "loop": 30
+  },
+  "sezioni": [
+    {
+      "nome": "INTRO",
+      "inizio_s": 0.0,
+      "pre_s": null,
+      "a_fine": "prosegui"
+    },
+    {
+      "nome": "STEALTH",
+      "inizio_s": 17.651,
+      "pre_s": null,
+      "a_fine": "loop"
+    },
+    {
+      "nome": "SCOPERTI",
+      "inizio_s": 53.206,
+      "pre_s": null,
+      "a_fine": "loop"
+    },
+    {
+      "nome": "BATTAGLIA",
+      "inizio_s": 88.762,
+      "pre_s": null,
+      "a_fine": "loop"
+    },
+    {
+      "nome": "CODA",
+      "inizio_s": 239.873,
+      "pre_s": null,
+      "a_fine": "prosegui"
+    }
+  ],
+  "note": "Misure in docs/brani.md. Sezioni STEALTH, SCOPERTI e BATTAGLIA provate all'ascolto dall'utente nel prototipo."
+}

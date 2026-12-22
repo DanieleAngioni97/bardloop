@@ -1,0 +1,30 @@
+.DS_Store
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+node_modules/
+frontend/dist/
+/build/
+/dist/
+.vscode/
+
+# la tua musica e i tuoi dati di sviluppo non vanno in git: solo nella radice, con «/»,
+# altrimenti prenderebbero anche cartelle del codice (frontend/…/soundboard, tests/fixtures/schede)
+/audio/
+/data/
+/schede/
+/playlist/
+/registro/
+/soundboard/
+/*.wav
+/*.mp3
+/*.flac
+/*.m4a
+/indice-brani.json
+/clic.json
+/predefiniti.json
+/sessione.json
+
+# brani veri dei test (modello: tests/brani-locali.esempio.toml)
+tests/brani-locali.toml

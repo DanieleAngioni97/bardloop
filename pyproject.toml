@@ -1,0 +1,66 @@
+[project]
+name = "lettore"
+version = "0.5.0"
+description = "Musica adattiva e soundboard per i giochi di ruolo da tavolo"
+license = "LicenseRef-Proprietary"
+license-files = ["LICENSE", "NOTICE"]
+authors = [
+    { name = "DanieleAngioni97", email = "62553213+DanieleAngioni97@users.noreply.github.com" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "av>=19.0.2 ; sys_platform == 'linux'",
+    "fastapi>=0.142.2",
+    "mutagen>=1.48.1",
+    "numpy>=2.5.3",
+    "platformdirs>=4.12.2",
+    "pyobjc-framework-mediaplayer>=13.1 ; sys_platform == 'darwin'",
+    "pywebview>=6.2.1",
+    "soundfile>=0.14.0",
+    "uvicorn[standard]>=0.54.0",
+    "winrt-runtime>=4.2.1 ; sys_platform == 'win32'",
+    "winrt-windows-foundation>=4!10.0.28000.3231 ; sys_platform == 'win32'",
+    "winrt-windows-media>=4!10.0.28000.3231 ; sys_platform == 'win32'",
+    "winrt-windows-media-playback>=4!10.0.28000.3231 ; sys_platform == 'win32'",
+]
+
+[build-system]
+requires = ["uv_build>=0.12.5,<0.13.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "httpx2>=2.13.1",
+    "pyinstaller>=6.22.3",
+    "pytest>=9.1.1",
+    "pytest-cov>=7.1.0",
+    "pytest-xdist>=3.8.0",
+    "ruff>=0.16.10",
+]
+
+[project.scripts]
+lettore = "lettore.__main__:main"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# con `-n` (pytest-xdist) i test di uno stesso file restano sullo stesso processo: i file
+# condividono fixture di modulo, Pd e il dispositivo audio (BlackHole)
+addopts = "--dist loadfile --strict-markers"
+
+[tool.ruff]
+line-length = 100
+extend-exclude = ["riferimenti"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM"]
+
+[tool.coverage.run]
+branch = true
+source = ["src/lettore"]
+relative_files = true
+
+[tool.coverage.report]
+# misurata il 2026-12-08 con make cov: 92,4%; arrotondata per difetto a 5. Si alza, non si abbassa
+fail_under = 90
+show_missing = true
+skip_covered = true

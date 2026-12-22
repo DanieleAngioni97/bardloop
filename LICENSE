@@ -1,0 +1,43 @@
+Bardloop
+Copyright (c) 2026 Daniele Angioni. All rights reserved.
+
+This software, its source code and its documentation are proprietary. The
+source code is published so that anyone can read it; it is source-available,
+not open source.
+
+You may:
+- read and study the source code;
+- download the Bardloop app from its official page
+  (https://danieleangioni97.github.io/bardloop/), install it and use it for
+  personal, non-commercial purposes.
+
+You may not, without the prior written permission of the copyright holder:
+- copy, modify, distribute, publish or sublicense the software or its source
+  code, in whole or in part;
+- use the source code to build other software;
+- share the app through channels other than its official page.
+
+Your music and sounds
+
+Bardloop plays, analyses and loops the audio that you provide. It does not
+include, sell or download music. You alone are responsible for making sure you
+have the rights to use every file you load into Bardloop (for example, music
+you have bought, music under a licence that allows your use, or your own
+recordings), including any public performance, streaming or recording of what
+you play with it. The copyright holder is not responsible for how you use the
+app or for the content you use it with. Sounds found through third-party
+services, such as Freesound, are subject to the licences stated by those
+services and their authors.
+
+Versions released before 8 December 2026 were published under the Apache
+License, Version 2.0; copies of those versions remain under that license.
+This license applies to all later versions.
+
+Third-party components bundled with the app keep their own licenses, listed
+in the NOTICE file.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY ARISING
+FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR ITS USE.

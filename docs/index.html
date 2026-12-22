@@ -1,0 +1,691 @@
+<!doctype html>
+<html lang="en" data-stato="calma">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bardloop: the music follows the scene</title>
+<meta name="description" content="Bardloop is the music player for tabletop game masters. One click, and the music moves to the battle on the beat, with a crossfade. Free, for Mac. Windows is in beta.">
+<link rel="canonical" href="https://danieleangioni97.github.io/bardloop/">
+<meta name="google-site-verification" content="J-inRuRUtcY1ZN948o5GOW_ourwwJ5SuWwrQ9UmuU-Y">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#12131f">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Bardloop: the music follows the scene">
+<meta property="og:description" content="The music player for game masters. One click, and the music moves to the battle on the beat.">
+<meta property="og:url" content="https://danieleangioni97.github.io/bardloop/">
+<meta property="og:image" content="https://danieleangioni97.github.io/bardloop/manuale/immagini/adaptive.webp">
+<meta name="twitter:card" content="summary_large_image">
+<style>
+/* Stessa identità dell'app: notte indaco e due neon con un significato ciascuno.
+   ciano = la sezione che suona adesso, ambra = la sezione in attesa della battuta. */
+:root {
+  --notte: #12131f;
+  --asfalto: #1b1d2e;
+  --asfalto-alto: #23263a;
+  --linea: #2c2f47;
+  --linea-forte: #44486a;
+  --onda: #6c7196;
+  --testo: #e4e6f0;
+  --tenue: #a0a4bf;
+  --ciano: #4fe3d6;
+  --ciano-scuro: #133a3d;
+  --ambra: #f2b33d;
+  --ambra-scuro: #3d2f12;
+  --corpo: 'Avenir Next', 'Avenir', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --insegna: 'Avenir Next Condensed', 'Bahnschrift SemiCondensed', 'Bahnschrift', 'Arial Narrow', 'Avenir Next', system-ui, sans-serif;
+  --uscita: cubic-bezier(0.23, 1, 0.32, 1);
+  --largo: 76rem;
+  --alone: rgba(79, 227, 214, 0.13);
+}
+html[data-stato="attesa"] { --alone: rgba(242, 179, 61, 0.2); }
+html[data-stato="battaglia"] { --alone: rgba(79, 227, 214, 0.24); }
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; background: var(--notte); }
+@media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
+body {
+  margin: 0;
+  color: var(--testo);
+  font-family: var(--corpo);
+  font-size: 1.0625rem;
+  line-height: 1.6;
+  overflow-x: hidden;
+}
+/* l'alone in alto prende il colore dello stato della demo: ciano quando suona, ambra in attesa */
+body::before {
+  content: '';
+  position: fixed;
+  inset: -20vh -10vw auto -10vw;
+  height: 90vh;
+  background: radial-gradient(60% 60% at 30% 30%, var(--alone), transparent 70%);
+  pointer-events: none;
+  z-index: -1;
+  transition: background 0.8s ease;
+}
+img, video { display: block; max-width: 100%; height: auto; }
+a { color: var(--ciano); text-underline-offset: 0.18em; }
+:focus-visible { outline: 2px solid var(--ciano); outline-offset: 3px; border-radius: 3px; }
+.solo-lettori { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.salta { position: absolute; left: 1rem; top: -4rem; background: var(--ciano); color: var(--notte); padding: 0.5rem 0.9rem; border-radius: 4px; font-weight: 600; z-index: 10; }
+.salta:focus { top: 1rem; }
+.gabbia { width: min(100% - 2.5rem, var(--largo)); margin-inline: auto; }
+
+h1, h2, h3 { font-family: var(--insegna); font-weight: 700; line-height: 1; margin: 0; text-wrap: balance; }
+h2 { font-size: clamp(2.3rem, 5.2vw, 4.2rem); letter-spacing: -0.005em; }
+h3 { font-size: clamp(1.6rem, 2.6vw, 2.15rem); }
+p { margin: 0 0 1em; text-wrap: pretty; }
+
+/* --- testata ---------------------------------------------------------------- */
+.testata { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding-block: 1.4rem; }
+.marchio { display: flex; align-items: center; gap: 0.6rem; color: var(--testo); text-decoration: none; font: 700 1.55rem/1 var(--insegna); }
+.marchio svg { width: 1.9rem; height: 1.2rem; }
+.testata nav { display: flex; align-items: center; gap: 1.6rem; }
+.testata nav a { color: var(--tenue); text-decoration: none; font-size: 0.98rem; }
+.testata nav a:hover { color: var(--testo); }
+.testata nav a.bottone-piccolo { color: var(--notte); background: var(--ciano); padding: 0.45rem 0.95rem; border-radius: 4px; font-weight: 600; }
+@media (max-width: 44rem) { .testata nav a:not(.bottone-piccolo) { display: none; } }
+
+/* --- apertura ----------------------------------------------------------------- */
+.apertura { padding-block: clamp(2.5rem, 8vh, 6rem) 2rem; }
+.apertura h1 {
+  font-size: clamp(3.6rem, 8.4vw, 8rem);
+  font-weight: 800;
+  line-height: 0.86;
+  letter-spacing: -0.015em;
+  max-width: 13ch;
+}
+.apertura-riga { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 0 3rem; }
+.apertura-riga .scarica-gruppo { margin-top: 1.8rem; }
+.apertura .attacco { max-width: 36rem; margin: 1.8rem 0 0; font-size: clamp(1.1rem, 1.6vw, 1.3rem); color: var(--tenue); }
+.apertura .attacco strong { color: var(--testo); font-weight: 600; }
+
+.scarica-gruppo { display: flex; flex-wrap: wrap; gap: 0.8rem; margin-top: 2rem; }
+.scarica {
+  display: inline-flex; flex-direction: column; justify-content: center;
+  min-width: 13.5rem; padding: 0.8rem 1.3rem 0.75rem;
+  border-radius: 6px; border: 1px solid var(--linea-forte);
+  color: var(--testo); text-decoration: none; background: var(--asfalto);
+  transition: transform 160ms var(--uscita), border-color 160ms ease, background-color 160ms ease;
+}
+.scarica b { font: 700 1.35rem/1.1 var(--insegna); }
+.scarica small { font-size: 0.85rem; color: var(--tenue); }
+.scarica:hover { border-color: var(--tenue); }
+.scarica:active { transform: scale(0.97); }
+.scarica.primario { background: var(--ciano); border-color: var(--ciano); color: var(--notte); }
+.scarica.primario small { color: #1b4b48; }
+.scarica.primario:hover { background: #7cebe1; }
+.nota-scarica { margin-top: 0.9rem; font-size: 0.92rem; color: var(--tenue); }
+.nota-scarica a { color: var(--tenue); }
+
+/* --- la striscia delle sezioni (demo) ------------------------------------------ */
+.demo { margin-top: clamp(2.5rem, 6vh, 4rem); }
+.demo-invito { font-size: 1rem; color: var(--tenue); margin-bottom: 0.9rem; }
+.demo-invito strong { color: var(--ambra); font-weight: 600; }
+.striscia { position: relative; padding-bottom: 1.1rem; user-select: none; -webkit-user-select: none; }
+.sezioni { display: flex; gap: 6px; }
+.sezione {
+  position: relative; flex: 1 1 0; min-width: 0;
+  display: flex; flex-direction: column; justify-content: space-between; align-items: flex-start;
+  height: var(--alta, 9.5rem); padding: 0.75rem 0.85rem 0;
+  border: 1px solid var(--linea-forte); border-radius: 5px;
+  background: var(--asfalto); color: var(--tenue);
+  font: inherit; text-align: left; cursor: pointer; overflow: hidden;
+  transition: border-color 200ms ease, background-color 200ms ease, color 200ms ease;
+}
+.sezione:hover { border-color: var(--tenue); color: var(--testo); }
+.sezione .nome { font: 700 clamp(0.95rem, 2.1vw, 1.75rem)/1 var(--insegna); letter-spacing: 0.02em; color: inherit; white-space: nowrap; }
+.sezione .fine { display: flex; align-items: center; gap: 0.3rem; font-size: 0.8rem; line-height: 1.2; margin-top: 0.3rem; }
+.sezione .fine svg { width: 0.85rem; height: 0.85rem; flex: none; }
+.sezione .onda { position: absolute; inset: auto 0 0 0; width: 100%; height: 55%; }
+.sezione .onda rect { fill: var(--onda); opacity: 0.55; transition: fill 200ms ease, opacity 200ms ease; }
+.sezione.corrente { border-color: var(--ciano); background: var(--ciano-scuro); color: var(--ciano); }
+.sezione.corrente .onda rect { fill: var(--ciano); opacity: 0.6; }
+.sezione.attesa { border-color: var(--ambra); background: var(--ambra-scuro); color: var(--ambra); }
+.sezione.attesa .onda rect { fill: var(--ambra); opacity: 0.55; }
+.sezione.entra { animation: entra 600ms var(--uscita); }
+@keyframes entra { from { box-shadow: 0 0 0 6px rgba(79, 227, 214, 0.35), 0 0 40px rgba(79, 227, 214, 0.4); } to { box-shadow: 0 0 0 0 transparent; } }
+.testina {
+  position: absolute; top: -0.5rem; left: 0; width: 2px; height: calc(var(--alta, 9.5rem) + 1rem);
+  background: var(--testo); border-radius: 1px; pointer-events: none;
+  box-shadow: 0 0 12px rgba(228, 230, 240, 0.7);
+  will-change: transform;
+}
+.battute { position: absolute; left: 0; right: 0; bottom: 0; height: 0.6rem; pointer-events: none; }
+.battute i { position: absolute; top: 0; width: 1px; height: 100%; background: var(--linea-forte); }
+.battute i.battere { background: var(--tenue); }
+.demo-riga { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem 1.2rem; margin-top: 0.7rem; min-height: 2.4rem; }
+.demo-stato { flex: 1 1 18rem; margin: 0; font-size: 0.98rem; color: var(--tenue); }
+.demo-stato.attesa { color: var(--ambra); }
+.battiti { display: flex; gap: 0.35rem; }
+.battiti i { width: 0.5rem; height: 0.5rem; border-radius: 50%; background: var(--linea-forte); transition: background-color 80ms linear; }
+.battiti i.acceso { background: var(--testo); }
+.battiti i.acceso:first-child { background: var(--ciano); }
+.comando {
+  display: inline-flex; align-items: center; gap: 0.45rem;
+  padding: 0.45rem 0.85rem; border-radius: 4px; border: 1px solid var(--linea-forte);
+  background: var(--asfalto); color: var(--testo); font: inherit; font-size: 0.92rem; cursor: pointer;
+  transition: transform 160ms var(--uscita), border-color 160ms ease;
+}
+.comando:hover { border-color: var(--tenue); }
+.comando:active { transform: scale(0.97); }
+.comando svg { width: 1rem; height: 1rem; }
+.comando[aria-pressed="true"] { border-color: var(--ciano); color: var(--ciano); background: var(--ciano-scuro); }
+.legenda { display: flex; flex-wrap: wrap; gap: 0.3rem 1.3rem; margin: 0.9rem 0 0; padding: 0; list-style: none; font-size: 0.86rem; color: var(--tenue); }
+.legenda li { display: flex; align-items: center; gap: 0.45rem; }
+.legenda b { width: 1.1rem; height: 0.75rem; border-radius: 2px; border: 1px solid; }
+.legenda .l-adesso { border-color: var(--ciano); background: var(--ciano-scuro); }
+.legenda .l-attesa { border-color: var(--ambra); background: var(--ambra-scuro); }
+
+/* --- una sera al tavolo -------------------------------------------------------- */
+.sera { padding-block: clamp(5rem, 14vh, 9rem) 2rem; }
+.sera > .gabbia > h2 { max-width: 16ch; }
+.sera .sotto { max-width: 36rem; color: var(--tenue); margin-top: 1.2rem; font-size: 1.15rem; }
+.sera-griglia { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: clamp(2rem, 5vw, 5rem); margin-top: 3rem; }
+.pannello { position: sticky; top: 12vh; align-self: start; padding: 1.6rem 1.6rem 1.2rem; border: 1px solid var(--linea); border-radius: 8px; background: rgba(27, 29, 46, 0.72); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+.pannello .adesso { font: 800 clamp(2.4rem, 5.6vw, 5.4rem)/0.9 var(--insegna); color: var(--ciano); letter-spacing: 0.01em; margin: 0 0 1.4rem; min-height: 0.9em; transition: color 200ms ease; white-space: nowrap; }
+.pannello .adesso.attesa { color: var(--ambra); }
+.pannello .striscia { --alta: 5.2rem; }
+.pannello .sezione .nome { font-size: clamp(0.72rem, 1.15vw, 1.05rem); }
+.pannello .sezione .fine { display: none; }
+.pannello .demo-stato { font-size: 0.9rem; margin-top: 0.4rem; }
+.scene { list-style: none; margin: 0; padding: 0; }
+.scena { min-height: 62vh; display: flex; flex-direction: column; justify-content: center; padding-block: 2rem; }
+.scena:last-child { min-height: 50vh; }
+.scena time { display: block; font: 700 1.25rem/1 var(--insegna); color: var(--tenue); font-variant-numeric: tabular-nums; margin-bottom: 0.7rem; }
+.scena h3 { margin-bottom: 0.9rem; }
+.scena p { color: var(--tenue); max-width: 30rem; }
+.scena p strong { color: var(--testo); font-weight: 600; }
+.scena .vai { display: inline-flex; margin-top: 0.4rem; }
+.scena.qui time { color: var(--ciano); }
+
+/* --- cosa fa ---------------------------------------------------------------- */
+.cosa { padding-block: clamp(5rem, 12vh, 8rem); }
+.cosa > .gabbia > h2 { max-width: 15ch; margin-bottom: clamp(3rem, 8vh, 5rem); }
+.riga { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: clamp(2rem, 5vw, 4.5rem); align-items: center; }
+.riga + .riga { margin-top: clamp(4rem, 12vh, 7.5rem); }
+.riga.rovescia { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); }
+.riga.rovescia .testo { order: 2; }
+.riga .testo p { color: var(--tenue); font-size: 1.1rem; }
+.riga h3 { margin-bottom: 1rem; }
+.finestra {
+  position: relative; margin: 0;
+  border: 1px solid var(--linea-forte); border-radius: 10px; overflow: hidden; background: var(--asfalto);
+  box-shadow: 0 40px 90px -30px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(255, 255, 255, 0.02);
+}
+.finestra video, .finestra img { width: 100%; }
+.finestra .ferma {
+  position: absolute; right: 0.7rem; bottom: 0.7rem; font-size: 0.82rem; padding: 0.3rem 0.65rem;
+  background: rgba(18, 19, 31, 0.82); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px);
+}
+.tasti { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.4rem; }
+kbd { font: 600 0.85rem/1 var(--corpo); padding: 0.3rem 0.5rem; border: 1px solid var(--linea-forte); border-bottom-width: 2px; border-radius: 4px; background: var(--asfalto-alto); color: var(--testo); }
+
+/* --- promesse ------------------------------------------------------------------ */
+.promesse { padding-block: clamp(4rem, 10vh, 7rem); border-top: 1px solid var(--linea); }
+.promesse h2 { max-width: 18ch; }
+.promesse dl { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2rem; margin: 3rem 0 0; }
+.promesse dt { font: 700 1.3rem/1.15 var(--insegna); margin-bottom: 0.5rem; }
+.promesse dd { margin: 0; color: var(--tenue); font-size: 0.98rem; }
+
+/* --- chiusura ------------------------------------------------------------------- */
+.chiusura { position: relative; padding-block: clamp(5rem, 14vh, 9rem); text-align: center; overflow: hidden; }
+.chiusura::before {
+  content: ''; position: absolute; left: 50%; top: 55%; width: 60rem; height: 30rem; translate: -50% -50%;
+  background: radial-gradient(closest-side, rgba(79, 227, 214, 0.16), transparent); pointer-events: none; z-index: -1;
+}
+.chiusura h2 { font-size: clamp(2.6rem, 6.5vw, 5.4rem); max-width: 14ch; margin-inline: auto; }
+.chiusura .scarica-gruppo { justify-content: center; margin-top: 2.5rem; }
+.chiusura .nota-scarica { max-width: 34rem; margin-inline: auto; }
+
+.piede { border-top: 1px solid var(--linea); padding-block: 2rem 3rem; font-size: 0.92rem; color: var(--tenue); }
+.piede .gabbia { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 1rem 2rem; }
+.piede nav { display: flex; flex-wrap: wrap; gap: 0.6rem 1.6rem; }
+.piede a { color: var(--tenue); }
+.piede a:hover { color: var(--testo); }
+.piede p { margin: 0; }
+
+/* --- schermi stretti ------------------------------------------------------------- */
+@media (max-width: 60rem) {
+  .sera-griglia { grid-template-columns: minmax(0, 1fr); }
+  .pannello { order: -1; top: 0.5rem; z-index: 2; background: var(--asfalto); padding: 0.9rem 0.9rem 0.6rem; }
+  .pannello .adesso { font-size: 2rem; margin-bottom: 0.7rem; }
+  .pannello .striscia { --alta: 3.4rem; }
+  .pannello .demo-stato { display: none; }
+  .scena { min-height: 55vh; }
+  .riga, .riga.rovescia { grid-template-columns: minmax(0, 1fr); }
+  .riga.rovescia .testo { order: 0; }
+  .promesse dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 36rem) {
+  .striscia { --alta: 6.5rem; }
+  .sezione { padding: 0.5rem 0.4rem 0; }
+  .sezione .nome { font-size: 0.8rem; letter-spacing: 0; }
+  .sezione .fine span { display: none; }
+  .promesse dl { grid-template-columns: minmax(0, 1fr); }
+  .scarica { min-width: 0; flex: 1 1 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before { transition: none !important; animation: none !important; }
+}
+</style>
+</head>
+<body>
+<a class="salta" href="#contenuto">Skip to content</a>
+
+<header class="gabbia testata">
+  <a class="marchio" href="./" aria-label="Bardloop, home page">
+    <svg viewBox="0 0 30 18" aria-hidden="true"><rect x="0" y="3" width="7" height="12" rx="1.5" fill="#44486a"/><rect x="9" y="0" width="12" height="18" rx="1.5" fill="#4fe3d6"/><rect x="23" y="3" width="7" height="12" rx="1.5" fill="#f2b33d"/></svg>
+    Bardloop
+  </a>
+  <nav aria-label="Page">
+    <a href="#sera">How it works</a>
+    <a href="#cosa">Features</a>
+    <a href="manuale/">User guide</a>
+    <a class="bottone-piccolo" href="#scarica">Download</a>
+  </nav>
+</header>
+
+<main id="contenuto">
+  <section class="gabbia apertura" aria-labelledby="titolo">
+    <h1 id="titolo">The music follows the scene.</h1>
+    <div class="apertura-riga">
+      <p class="attacco">Bardloop is the music player for game masters. When the players draw their swords, press a key: <strong>the music moves to the battle on the beat, with a crossfade</strong>. No awkward silences, no abrupt cuts.</p>
+      <div>
+        <div class="scarica-gruppo" data-scarica>
+          <a class="scarica primario" data-os="mac" href="https://github.com/DanieleAngioni97/bardloop/releases/latest/download/Bardloop-mac-arm64.dmg"><b>Download for Mac</b><small>Apple Silicon, M1 and later</small></a>
+          <a class="scarica" data-os="windows" href="https://github.com/DanieleAngioni97/bardloop/releases/latest/download/Bardloop-windows-setup.exe"><b>Windows beta</b><small>Still in the works, may not run yet</small></a>
+        </div>
+        <p class="nota-scarica" data-nota-os>Free for personal use. Bardloop is for Mac (Apple Silicon) for now; Windows is in beta and I'm still working on it. Intel Macs and Linux will come later.</p>
+      </div>
+    </div>
+
+    <div class="demo" id="demo">
+      <p class="demo-invito" id="demo-invito">Try it here: it is the same strip you find in the app. Click <strong>BATTLE</strong> and watch the playhead: it waits for the start of the bar, then jumps.</p>
+      <div class="striscia" data-striscia aria-describedby="demo-invito"></div>
+      <div class="demo-riga">
+        <div class="battiti" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+        <p class="demo-stato" data-stato-testo aria-hidden="true"></p>
+        <button type="button" class="comando" id="demo-pausa"><span>Stop the demo</span></button>
+      </div>
+      <p class="solo-lettori" id="demo-annuncio" aria-live="polite"></p>
+      <ul class="legenda" aria-hidden="true">
+        <li><b class="l-adesso"></b>playing now</li>
+        <li><b class="l-attesa"></b>comes in at the next bar</li>
+        <li>the white line is the point of the track that is playing</li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="sera" id="sera" aria-labelledby="t-sera">
+    <div class="gabbia">
+      <h2 id="t-sera">One evening at the table, one track.</h2>
+      <p class="sotto">Every adaptive track is split into sections. A section loops until you pick another one; when you pick it, Bardloop gets there on the beat. Scroll through the evening and watch the music follow it.</p>
+      <div class="sera-griglia">
+        <ol class="scene">
+          <li class="scena" data-sezione="0">
+            <time datetime="20:47">20:47</time>
+            <h3>The party reaches Valnera</h3>
+            <p>Press play. The <strong>INTRO</strong> opens the scene and slides into the exploration on its own, without you touching anything.</p>
+          </li>
+          <li class="scena" data-sezione="1">
+            <time datetime="21:15">21:15</time>
+            <h3>Alleys, maps and small talk</h3>
+            <p>The <strong>EXPLORATION</strong> loops seamlessly. Ten minutes or an hour, you never have to restart the track or look for another one.</p>
+          </li>
+          <li class="scena" data-sezione="2">
+            <time datetime="22:02">22:02</time>
+            <h3>&ldquo;Roll for initiative.&rdquo;</h3>
+            <p>One click on <strong>BATTLE</strong>. Bardloop waits for the start of the bar and comes in with a crossfade: the table does not hear a track change, it hears the scene change.</p>
+          </li>
+          <li class="scena" data-sezione="3">
+            <time datetime="22:40">22:40</time>
+            <h3>The dragon falls</h3>
+            <p>The <strong>CODA</strong> closes with the real ending of the track, not with the volume hastily turned down while you look for the next song.</p>
+          </li>
+        </ol>
+        <div class="pannello" aria-hidden="true">
+          <p class="adesso" data-adesso></p>
+          <div class="striscia" data-striscia data-solo-vista></div>
+          <p class="demo-stato" data-stato-testo></p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="cosa" id="cosa" aria-labelledby="t-cosa">
+    <div class="gabbia">
+      <h2 id="t-cosa">Everything you need at the table.</h2>
+
+      <div class="riga">
+        <div class="testo">
+          <h3>A track ready in a few minutes</h3>
+          <p>Open the editor and press <strong>Analyze</strong>: Bardloop finds the tempo and suggests the sections on its own. You adjust them by dragging the edges on the waveform, and the track is ready for the session.</p>
+          <p>It works with the music you already have: soundtracks, instrumental albums, the tracks you have used for years.</p>
+        </div>
+        <figure class="finestra">
+          <video muted loop playsinline preload="none" poster="manuale/video/editor-analizza.jpg" width="1024" height="720" aria-label="Video: the Bardloop editor analyzes a track and suggests the sections on the waveform">
+            <source src="manuale/video/editor-analizza.mp4" type="video/mp4">
+          </video>
+        </figure>
+      </div>
+
+      <div class="riga rovescia">
+        <div class="testo">
+          <h3>Rain, doors, wolves: one key each</h3>
+          <p>The <strong>soundboard</strong> plays on top of the music. Looping ambiences, sharp hits, howls that come back at random. Under the hits the music ducks on its own; one key fades everything out when the scene ends.</p>
+          <p>Missing a sound? Search for it on Freesound and download it without leaving the app.</p>
+        </div>
+        <figure class="finestra">
+          <video muted loop playsinline preload="none" poster="manuale/video/soundboard.jpg" width="1024" height="720" aria-label="Video: the Bardloop soundboard, with looping ambiences and effects, each with its own key">
+            <source src="manuale/video/soundboard.mp4" type="video/mp4">
+          </video>
+        </figure>
+      </div>
+
+      <div class="riga">
+        <div class="testo">
+          <h3>Your music, organized like a streaming app</h3>
+          <p>Albums, artists, search, favorites, playlists and queue. Bardloop reads the music folder on your computer, without uploading it anywhere.</p>
+          <p>And when you are at the table, the keyboard is enough:</p>
+          <div class="tasti" aria-label="Some shortcuts"><kbd>Space</kbd><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd><kbd>Esc</kbd></div>
+        </div>
+        <figure class="finestra">
+          <img src="manuale/immagini/hero.webp" width="1600" height="1000" loading="lazy" alt="The Bardloop library: the list of tracks with their sections and, at the bottom, the section strip with the exploration section playing.">
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <section class="promesse" aria-labelledby="t-promesse">
+    <div class="gabbia">
+      <h2 id="t-promesse">No subscription. No account. No surprises.</h2>
+      <dl>
+        <div><dt>Free, with readable code</dt><dd>Free for personal use. The source code is public to read: it is source-available, not open source. Bardloop includes no music: you play your own files and you are responsible for having the rights to them.</dd></div>
+        <div><dt>Your music stays yours</dt><dd>Bardloop plays the files on your computer. No uploads, no catalogs that disappear.</dd></div>
+        <div><dt>Works offline too</dt><dd>In a basement, in a cabin, at camp: the session does not depend on Wi-Fi.</dd></div>
+        <div><dt>Made for Mac, Windows in beta</dt><dd>One installation and that's it, no other programs. The app tells you when a new version is out. The Windows version is still being built.</dd></div>
+      </dl>
+    </div>
+  </section>
+
+  <section class="chiusura" id="scarica" aria-labelledby="t-scarica">
+    <div class="gabbia">
+      <h2 id="t-scarica">Your next session deserves its own soundtrack.</h2>
+      <div class="scarica-gruppo" data-scarica>
+        <a class="scarica primario" data-os="mac" href="https://github.com/DanieleAngioni97/bardloop/releases/latest/download/Bardloop-mac-arm64.dmg"><b>Download for Mac</b><small>Apple Silicon, M1 and later</small></a>
+        <a class="scarica" data-os="windows" href="https://github.com/DanieleAngioni97/bardloop/releases/latest/download/Bardloop-windows-setup.exe"><b>Windows beta</b><small>Still in the works, may not run yet</small></a>
+      </div>
+      <p class="nota-scarica">On first launch, macOS asks you to confirm opening the app. The Windows version is a beta and may not work yet. The <a href="manuale/#installare">user guide</a> shows what to click, then takes you all the way to your first adaptive track.</p>
+    </div>
+  </section>
+</main>
+
+<footer class="piede">
+  <div class="gabbia">
+    <nav aria-label="More links">
+      <a href="manuale/">User guide</a>
+      <a href="https://github.com/DanieleAngioni97/bardloop">Code on GitHub</a>
+      <a href="https://github.com/DanieleAngioni97/bardloop/releases">All versions</a>
+      <a href="https://github.com/DanieleAngioni97/bardloop/issues">Report a problem</a>
+    </nav>
+    <p>Bardloop. Source-available, all rights reserved: see the <a href="https://github.com/DanieleAngioni97/bardloop/blob/main/LICENSE">license</a>.</p>
+  </div>
+</footer>
+
+<script>
+(function () {
+  'use strict';
+  var calmo = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  /* --- sistema operativo: il pulsante giusto viene prima ------------------------ */
+  var piattaforma = ((navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || '').toLowerCase();
+  var agente = navigator.userAgent.toLowerCase();
+  var mobile = /iphone|ipad|android/.test(agente) || (navigator.maxTouchPoints > 1 && /mac/.test(piattaforma));
+  var nota = document.querySelector('[data-nota-os]');
+  if (mobile) {
+    nota.textContent = 'Bardloop installs on Mac, and Windows is in beta: open this page on the computer you use at the table.';
+  } else if (/win/.test(piattaforma)) {
+    nota.textContent = 'You are on Windows: that version is a beta and may not run yet. Bardloop is stable on Mac (Apple Silicon).';
+  }
+
+  /* --- il brano della demo ------------------------------------------------------ */
+  var BATTUTA = 2;          // secondi: 120 battiti al minuto, in quattro
+  var BATTITO = BATTUTA / 4;
+  var PAUSA_FINE = 2 * BATTUTA;
+  var SEZIONI = [
+    { nome: 'INTRO', battute: 2, ripete: false, fine: 'continues', energia: [0.18, 0.5] },
+    { nome: 'EXPLORATION', battute: 4, ripete: true, fine: 'loops', energia: [0.42, 0.48] },
+    { nome: 'BATTLE', battute: 4, ripete: true, fine: 'loops', energia: [0.92, 0.88] },
+    { nome: 'CODA', battute: 2, ripete: false, fine: 'continues', energia: [0.6, 0.06] }
+  ];
+  var da = 0;
+  SEZIONI.forEach(function (s) { s.da = da; da += s.battute; });
+  var TOTALE = da;
+
+  /* Lo stato del lettore: sezione corrente, quando è iniziato il suo giro, la sezione in attesa.
+     Tutti i confini cadono sulla griglia delle battute, come nell'app. */
+  function nuovoStato() { return { cur: 0, inizio: 0, attesa: null, salto: 0, finito: false, fineA: 0 }; }
+  function copia(s) { return { cur: s.cur, inizio: s.inizio, attesa: s.attesa, salto: s.salto, finito: s.finito, fineA: s.fineA }; }
+  function avanza(s, t, eventi) {
+    for (var giri = 0; giri < 200; giri++) {
+      if (s.finito) {
+        if (t < s.fineA + PAUSA_FINE) return s;
+        s.finito = false; s.cur = 0; s.inizio = s.fineA + PAUSA_FINE; s.attesa = null;
+        continue;
+      }
+      if (s.attesa !== null && t >= s.salto) {
+        var prima = s.cur;
+        s.cur = s.attesa; s.inizio = s.salto; s.attesa = null;
+        if (eventi) eventi.push({ da: prima, a: s.cur });
+        continue;
+      }
+      var lungo = SEZIONI[s.cur].battute * BATTUTA;
+      if (t >= s.inizio + lungo) {
+        if (SEZIONI[s.cur].ripete) { s.inizio += lungo; continue; }
+        if (s.cur < SEZIONI.length - 1) { s.inizio += lungo; s.cur++; if (eventi) eventi.push({ da: s.cur - 1, a: s.cur }); continue; }
+        s.finito = true; s.fineA = s.inizio + lungo;
+        continue;
+      }
+      return s;
+    }
+    return s;
+  }
+  function prossimaBattuta(t) { return (Math.floor(t / BATTUTA + 1e-9) + 1) * BATTUTA; }
+
+  var stato = nuovoStato();
+  var t = 0, suona = !calmo, ultimoFotogramma = null;
+
+  function scegli(i, origine) {
+    avanza(stato, t);
+    if (stato.finito) {
+      stato.finito = false; stato.cur = i; stato.inizio = prossimaBattuta(t); stato.attesa = null;
+    } else if (stato.attesa === null && i === stato.cur) {
+      return;
+    } else if (i === stato.cur) {
+      stato.attesa = null;
+    } else {
+      stato.attesa = i;
+      stato.salto = prossimaBattuta(t);
+    }
+    if (origine === 'clic' && !suona) alterna();
+    disegna(true);
+  }
+
+  /* --- le strisce: quella in apertura e quella che segue la serata --------------- */
+  var ICONA = {
+    'loops': '<svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M12.5 6.5A5 5 0 1 0 13 9.5"/><path d="M13 3v3.5H9.5"/></svg>',
+    'continues': '<svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M2 8h11M9.5 4.5 13 8l-3.5 3.5M14.5 3.5v9"/></svg>'
+  };
+  function semeCasuale(seme) { return function () { seme = (seme * 16807) % 2147483647; return (seme - 1) / 2147483646; }; }
+  function onda(s, i) {
+    var colonne = s.battute * 14, caso = semeCasuale(97 + i * 31), rett = '';
+    for (var c = 0; c < colonne; c++) {
+      var f = c / (colonne - 1);
+      var e = s.energia[0] + (s.energia[1] - s.energia[0]) * f;
+      var battere = (c % 14 === 0 || c % 14 === 7) ? 0.25 : 0;
+      var h = Math.max(0.04, Math.min(1, e * (0.55 + 0.45 * caso()) + battere * e));
+      rett += '<rect x="' + (c * 3 + 0.5) + '" y="' + (50 - h * 48).toFixed(1) + '" width="2" height="' + (h * 96).toFixed(1) + '"/>';
+    }
+    return '<svg class="onda" viewBox="0 0 ' + colonne * 3 + ' 100" preserveAspectRatio="none" aria-hidden="true">' + rett + '</svg>';
+  }
+  var strisce = Array.prototype.map.call(document.querySelectorAll('[data-striscia]'), function (el) {
+    var soloVista = el.hasAttribute('data-solo-vista');
+    var gruppo = document.createElement('div');
+    gruppo.className = 'sezioni';
+    if (!soloVista) { gruppo.setAttribute('role', 'group'); gruppo.setAttribute('aria-label', 'Sections of the demo track'); }
+    var pulsanti = SEZIONI.map(function (s, i) {
+      var b = document.createElement(soloVista ? 'div' : 'button');
+      if (!soloVista) { b.type = 'button'; b.setAttribute('aria-label', s.nome + ', ' + s.fine); b.addEventListener('click', function () { scegli(i, 'clic'); }); }
+      b.className = 'sezione';
+      b.style.flexGrow = String(s.battute);
+      b.innerHTML = '<span class="nome">' + s.nome + '</span><span class="fine">' + ICONA[s.fine] + '<span>' + s.fine + '</span></span>' + onda(s, i);
+      gruppo.appendChild(b);
+      return b;
+    });
+    var testina = document.createElement('div'); testina.className = 'testina';
+    var tacche = document.createElement('div'); tacche.className = 'battute';
+    for (var k = 0; k <= TOTALE * 4; k++) { var tacca = document.createElement('i'); if (k % 4 === 0) tacca.className = 'battere'; tacche.appendChild(tacca); }
+    el.appendChild(gruppo); el.appendChild(testina); el.appendChild(tacche);
+    return { el: el, pulsanti: pulsanti, testina: testina, tacche: tacche, corrente: -1, attesa: -1 };
+  });
+  function x(striscia, p) {
+    // p in battute dall'inizio del brano; ogni sezione è un riquadro largo quanto le sue battute
+    for (var i = 0; i < SEZIONI.length; i++) {
+      var s = SEZIONI[i];
+      if (p < s.da + s.battute || i === SEZIONI.length - 1) {
+        var b = striscia.pulsanti[i];
+        return b.offsetLeft + Math.min(1, (p - s.da) / s.battute) * b.offsetWidth;
+      }
+    }
+    return 0;
+  }
+  function posaTacche() {
+    strisce.forEach(function (st) {
+      var figli = st.tacche.children;
+      for (var k = 0; k < figli.length; k++) {
+        var p = Math.min(k / 4, TOTALE - 1e-6);
+        figli[k].style.left = Math.round(x(st, p) - (k === figli.length - 1 ? 1 : 0)) + 'px';
+      }
+    });
+  }
+  window.addEventListener('resize', function () { posaTacche(); disegna(true); });
+
+  var battiti = document.querySelectorAll('.battiti i');
+  var testiStato = document.querySelectorAll('[data-stato-testo]');
+  var adesso = document.querySelector('[data-adesso]');
+  var annuncio = document.getElementById('demo-annuncio');
+  var ultimoAnnuncio = '', ultimoTesto = '';
+  function secondi(v) { return v.toFixed(1); }
+
+  function disegna() {
+    avanza(stato, t);
+    var p;
+    if (stato.finito) p = TOTALE;
+    else p = SEZIONI[stato.cur].da + Math.max(0, t - stato.inizio) / BATTUTA;
+    var inPartenza = !stato.finito && t < stato.inizio;
+    var attesa = stato.attesa !== null ? stato.attesa : (inPartenza ? stato.cur : -1);
+    var corrente = stato.finito || inPartenza ? -1 : stato.cur;
+
+    strisce.forEach(function (st) {
+      st.testina.style.transform = 'translateX(' + Math.round(x(st, Math.min(p, TOTALE - 1e-6))) + 'px)';
+      if (st.corrente !== corrente || st.attesa !== attesa) {
+        st.pulsanti.forEach(function (b, i) {
+          b.classList.toggle('corrente', i === corrente);
+          b.classList.toggle('attesa', i === attesa);
+          if (b.tagName === 'BUTTON') b.setAttribute('aria-pressed', i === corrente ? 'true' : 'false');
+        });
+        if (corrente >= 0 && st.corrente !== corrente && !calmo) {
+          var nuovo = st.pulsanti[corrente];
+          nuovo.classList.remove('entra'); void nuovo.offsetWidth; nuovo.classList.add('entra');
+        }
+        st.corrente = corrente; st.attesa = attesa;
+      }
+    });
+
+    var battito = stato.finito ? -1 : Math.floor(((t % BATTUTA) + BATTUTA) % BATTUTA / BATTITO);
+    for (var j = 0; j < battiti.length; j++) battiti[j].classList.toggle('acceso', j === battito && suona);
+
+    var testo, classe = '', voce;
+    if (stato.finito) {
+      testo = 'End of the track. It starts over in a moment.'; voce = testo;
+    } else if (stato.attesa !== null || inPartenza) {
+      var chi = SEZIONI[attesa].nome, quando = (inPartenza ? stato.inizio : stato.salto) - t;
+      testo = chi + ' in ' + secondi(Math.max(0, quando)) + ' s, at the next bar';
+      voce = chi + ' at the next bar'; classe = 'attesa';
+    } else {
+      var s = SEZIONI[stato.cur];
+      testo = s.nome + (s.ripete ? ' loops until you pick another section' : ' continues on its own');
+      voce = 'Now playing ' + s.nome;
+    }
+    if (!suona) testo = 'Demo stopped. ' + testo;
+    if (testo !== ultimoTesto) {
+      for (var q = 0; q < testiStato.length; q++) { testiStato[q].textContent = testo; testiStato[q].className = 'demo-stato' + (classe ? ' ' + classe : ''); }
+      ultimoTesto = testo;
+    }
+    if (voce !== ultimoAnnuncio) { annuncio.textContent = voce; ultimoAnnuncio = voce; }
+    var mostra = stato.finito ? 'END' : SEZIONI[attesa >= 0 ? attesa : stato.cur].nome;
+    if (adesso.textContent !== mostra) adesso.textContent = mostra;
+    adesso.classList.toggle('attesa', attesa >= 0);
+    document.documentElement.setAttribute('data-stato', attesa >= 0 ? 'attesa' : (corrente === 2 ? 'battaglia' : 'calma'));
+  }
+
+  function fotogramma(ora) {
+    if (ultimoFotogramma !== null && suona) {
+      t += Math.min(0.1, (ora - ultimoFotogramma) / 1000);
+    }
+    ultimoFotogramma = ora;
+    disegna();
+    requestAnimationFrame(fotogramma);
+  }
+
+  /* --- comandi ------------------------------------------------------------------- */
+  var pausa = document.getElementById('demo-pausa');
+  function alterna() {
+    suona = !suona;
+    pausa.firstChild.textContent = suona ? 'Stop the demo' : 'Start the demo';
+    disegna();
+  }
+  pausa.addEventListener('click', alterna);
+  pausa.firstChild.textContent = suona ? 'Stop the demo' : 'Start the demo';
+
+  /* la serata: ogni scena che arriva a metà schermo sceglie la sua sezione */
+  var scene = Array.prototype.slice.call(document.querySelectorAll('.scena'));
+  if ('IntersectionObserver' in window) {
+    var osservaScene = new IntersectionObserver(function (voci) {
+      voci.forEach(function (v) {
+        if (!v.isIntersecting) return;
+        scene.forEach(function (s) { s.classList.toggle('qui', s === v.target); });
+        scegli(Number(v.target.getAttribute('data-sezione')), 'scorrimento');
+      });
+    }, { rootMargin: '-45% 0px -45% 0px' });
+    scene.forEach(function (s) { osservaScene.observe(s); });
+  }
+
+  /* i video partono quando sono in vista; con movimento ridotto restano fermi con i comandi */
+  Array.prototype.forEach.call(document.querySelectorAll('.finestra video'), function (v) {
+    if (calmo) { v.controls = true; return; }
+    var b = document.createElement('button');
+    b.type = 'button'; b.className = 'comando ferma';
+    v.parentNode.appendChild(b);
+    function mostra() { b.textContent = v.paused ? 'Play' : 'Pause'; }
+    b.addEventListener('click', function () {
+      if (v.paused) { v.fermato = false; v.play().catch(function () {}); } else { v.fermato = true; v.pause(); }
+    });
+    v.addEventListener('play', mostra); v.addEventListener('pause', mostra); mostra();
+    if ('IntersectionObserver' in window) {
+      new IntersectionObserver(function (voci) {
+        voci.forEach(function (x) {
+          if (x.isIntersecting && !v.fermato) { v.preload = 'auto'; v.play().catch(function () {}); }
+          else if (!x.isIntersecting && !v.paused) v.pause();
+        });
+      }, { threshold: 0.45 }).observe(v);
+    }
+  });
+
+  posaTacche();
+  disegna();
+  requestAnimationFrame(fotogramma);
+})();
+</script>
+</body>
+</html>

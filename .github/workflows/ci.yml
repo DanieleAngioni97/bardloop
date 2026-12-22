@@ -1,0 +1,152 @@
+# Controlli a ogni PR e a ogni push su main: lint, tipi, test rapidi, coverage (solo Linux).
+# Sono gli stessi di `make ci` e `make cov`: su Linux `make cov` (test rapidi più coverage), su
+# Windows i comandi di `make ci` uno per uno (così il job non dipende da make su Windows). Niente macOS: costa sei volte
+# Windows e il Mac si prova in locale (make test, make prova-app).
+#
+# Costa: Linux 0,006 $/min, Windows 0,010 $/min (credito del piano gratuito, circa 12 $ al mese).
+# Per questo `paths` limita l'esecuzione ai file che toccano il codice o i suoi controlli, e
+# `concurrency` ferma l'esecuzione vecchia quando arriva un nuovo commit sulla stessa PR.
+# I pacchetti li costruisce build.yml, a mano.
+name: CI
+
+on:
+  pull_request:
+    paths:
+      - "src/**"
+      - "tests/**"
+      - "engine/**"
+      - "frontend/**"
+      - "scripts/**"
+      - "packaging/**"
+      - "pyproject.toml"
+      - "Makefile"
+      - "uv.lock"
+      - "frontend/package*.json"
+      - ".github/workflows/ci.yml"
+  push:
+    branches: [main]
+    paths:
+      - "src/**"
+      - "tests/**"
+      - "engine/**"
+      - "frontend/**"
+      - "scripts/**"
+      - "packaging/**"
+      - "pyproject.toml"
+      - "Makefile"
+      - "uv.lock"
+      - "frontend/package*.json"
+      - ".github/workflows/ci.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  PYTHONUTF8: "1"
+  UV_NO_PROGRESS: "1"
+
+jobs:
+  ci:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Linux
+            runner: ubuntu-latest
+            system: linux
+          - name: Windows
+            runner: windows-latest
+            system: windows
+    steps:
+      - name: Codice
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.12.5"
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+
+      - name: Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Strumenti di compilazione di Pd (Linux)
+        if: matrix.system == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential autoconf automake libtool libasound2-dev
+
+      - name: Dipendenze Python e dell'interfaccia
+        run: |
+          uv sync --locked --all-groups
+          npm ci --prefix frontend
+
+      # --- lint e tipi (make lint, make typecheck)
+      - name: ruff format
+        run: uv run ruff format --check .
+
+      - name: ruff check
+        run: uv run ruff check .
+
+      - name: oxlint
+        run: npm run lint --prefix frontend
+
+      - name: tsc
+        run: npm run typecheck --prefix frontend
+
+      # --- i test
+      - name: Interfaccia
+        run: npm run build --prefix frontend
+
+      - name: Pure Data
+        run: |
+          pd_dir="$(uv run python packaging/prepara_pd.py "${{ matrix.system }}" "$RUNNER_TEMP/pd")"
+          echo "BARDLOOP_PD_DIR=$pd_dir" >> "$GITHUB_ENV"
+
+      # Linux: make cov = test rapidi (pytest e vitest) con la coverage; le soglie stanno in
+      # pyproject.toml e frontend/vite.config.ts
+      - name: Test e coverage (Linux)
+        if: matrix.system == 'linux'
+        run: |
+          export PD_BIN="$BARDLOOP_PD_DIR/bin/pd"
+          make cov PROCESSI=2
+
+      # Windows: come make test-rapido
+      - name: Test (Windows)
+        if: matrix.system == 'windows'
+        run: |
+          export PD_BIN="$BARDLOOP_PD_DIR/bin/pd"
+          if [ -f "$PD_BIN.exe" ]; then PD_BIN="$PD_BIN.exe"; fi
+          uv run pytest -n 2 -m "not slow and not serie"
+          uv run pytest -m "serie and not slow"
+          npm test --prefix frontend
+
+      - name: Report della coverage (Linux)
+        if: matrix.system == 'linux' && !cancelled()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage
+          path: |
+            htmlcov
+            coverage.xml
+            frontend/coverage
+          if-no-files-found: ignore
+          retention-days: 7

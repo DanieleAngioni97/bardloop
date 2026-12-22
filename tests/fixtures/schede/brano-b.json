@@ -1,0 +1,49 @@
+{
+  "versione_formato": 1,
+  "file": "Album/brano-b.mp3",
+  "titolo": "Brano B",
+  "durata_s": 228.362,
+  "fine_s": 228.362,
+  "griglia": {
+    "bpm": 140.0,
+    "prima_battuta_s": 0.013,
+    "battiti_per_battuta": 4
+  },
+  "dissolvenze_ms": {
+    "salto": 1000,
+    "loop": 30
+  },
+  "sezioni": [
+    {
+      "nome": "INTRO",
+      "inizio_s": 0.0,
+      "pre_s": null,
+      "a_fine": "prosegui"
+    },
+    {
+      "nome": "ONDATA",
+      "inizio_s": 15.442,
+      "pre_s": null,
+      "a_fine": "loop"
+    },
+    {
+      "nome": "STEALTH",
+      "inizio_s": 70.299,
+      "pre_s": 56.584,
+      "a_fine": "loop"
+    },
+    {
+      "nome": "SCOPERTI",
+      "inizio_s": 138.87,
+      "pre_s": 135.442,
+      "a_fine": "loop"
+    },
+    {
+      "nome": "CODA",
+      "inizio_s": 193.727,
+      "pre_s": null,
+      "a_fine": "prosegui"
+    }
+  ],
+  "note": "Misure in docs/brani.md. Pre-sezioni proposte da Claude, da confermare all'ascolto: STEALTH 56.584 (battute 33-40, la prima ondata che si spegne), SCOPERTI 135.442 (battute 79-80, preparazione)."
+}

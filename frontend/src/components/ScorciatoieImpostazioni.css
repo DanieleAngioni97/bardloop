@@ -1,0 +1,90 @@
+/* Sezione «Scorciatoie» delle Impostazioni. In un file a parte per non toccare index.css. */
+
+.sc-ricerca {
+  display: block;
+  width: min(100%, 26rem);
+  margin: 0 0 1.5rem;
+  padding: 0.45rem 0.7rem;
+  background: var(--notte);
+  border: 1px solid var(--linea-forte);
+  border-radius: var(--raggio);
+}
+
+.sc-ricerca:focus-visible {
+  outline: 2px solid var(--ciano);
+  outline-offset: 1px;
+}
+
+/* il gruppo da cui si è arrivati (l'icona dell'editor): il titolo in ciano, senza altro */
+.sc-gruppo {
+  scroll-margin-top: 5.5rem;
+}
+
+.sc-gruppo[data-arrivo] h3 {
+  color: var(--ciano);
+}
+
+.sc-elenco {
+  margin: 0;
+}
+
+.sc-riga {
+  display: grid;
+  grid-template-columns: minmax(11rem, 17rem) minmax(0, 1fr);
+  gap: 0.25rem 1.5rem;
+  padding: 0.55rem 0;
+  border-top: 1px solid var(--linea);
+}
+
+.sc-riga:first-child {
+  border-top: none;
+  padding-top: 0;
+}
+
+.sc-riga dt {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.6rem;
+}
+
+/* un modo di fare la cosa non si spezza: se non ci sta, va a capo intero */
+.sc-alternativa {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  white-space: nowrap;
+}
+
+.sc-riga dd {
+  margin: 0;
+  padding-top: 0.1rem;
+}
+
+.sc-modo {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.sc-piu {
+  color: var(--tenue);
+}
+
+.sc-oppure {
+  color: var(--tenue);
+  font-size: 0.85em;
+}
+
+/* un gesto del mouse o del trackpad: non è un tasto, quindi niente cornice */
+.sc-gesto {
+  color: var(--ciano);
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+@media (max-width: 700px) {
+  .sc-riga {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

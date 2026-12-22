@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- Icona di Bardloop: l'onda (la storia) sopra la barra (la musica sotto).
+       Griglia delle icone macOS: riquadro di 824 px con 100 px di margine. -->
+  <defs>
+    <linearGradient id="fondo" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1f2328"/>
+      <stop offset="1" stop-color="#0d0f12"/>
+    </linearGradient>
+  </defs>
+  <g transform="translate(100 100) scale(8.24)">
+    <rect width="100" height="100" rx="22" fill="url(#fondo)"/>
+    <path d="M22 48 q7 -18 14 0 t14 0 t14 0 t14 0" fill="none" stroke="#5fc7c0" stroke-width="6" stroke-linecap="round"/>
+    <rect x="22" y="66" width="56" height="9" rx="4.5" fill="#e8e6e1"/>
+  </g>
+</svg>

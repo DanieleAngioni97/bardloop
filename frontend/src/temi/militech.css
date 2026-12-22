@@ -1,0 +1,149 @@
+/* Militech: il terminale di un equipaggiamento militare, dal tema «militech» della knowledge
+   base della campagna. Verde oliva scuro e opaco, angoli vivi, niente bagliori. Il verde salvia
+   è la spia accesa (ciò che suona adesso), il giallo segnaletico è l'avviso (ciò che aspetta la
+   battuta). Titoli in Saira Condensed maiuscolo, testo in IBM Plex Sans, come nell'originale.
+
+   Contrasti WCAG 2.x (calcolati sui valori qui sotto):
+   - testo #e4e6d8: 14,7:1 su notte, 12,0:1 su asfalto-alto
+   - tenue #9da08a: 6,9:1 su notte, 5,7:1 su asfalto-alto
+   - primario #9fc97f: 8,1:1 su asfalto-alto, 7,1:1 su ciano-scuro
+   - secondario #f2c230: 9,1:1 su asfalto-alto, 7,8:1 su ambra-scuro
+   - errore #f0603f: 4,7:1 su asfalto-alto
+   - linea-forte #6c735c: 3,8:1 su notte; onda #7b8366: 4,7:1 su notte
+   - linea #383d30: 1,7:1 su notte, solo filetto tra aree (come nel tema di base)
+   Primario e secondario: 55° di tinta. Errore e secondario: 34° di tinta ma metà luminosità. */
+@import '@fontsource/saira-condensed/latin-600.css';
+@import '@fontsource/ibm-plex-sans/latin-400.css';
+@import '@fontsource/ibm-plex-sans/latin-500.css';
+@import '@fontsource/ibm-plex-sans/latin-600.css';
+
+/* :root più l'attributo, così il tema vince su :root qualunque sia l'ordine dei fogli */
+:root[data-tema='militech'] {
+  --notte: #121410;
+  --asfalto: #1b1e18;
+  --asfalto-alto: #23271f;
+  --linea: #383d30;
+  --linea-forte: #6c735c;
+  --onda: #7b8366;
+  --testo: #e4e6d8;
+  --tenue: #9da08a;
+  --ciano: #9fc97f;
+  --ciano-scuro: #26331d;
+  --ambra: #f2c230;
+  --ambra-scuro: #3b300d;
+  --errore: #f0603f;
+  --raggio: 0;
+
+  --primario: var(--ciano);
+  --secondario: var(--ambra);
+
+  --corpo: 'IBM Plex Sans', 'Avenir Next', system-ui, sans-serif;
+  --insegna: 'Saira Condensed', 'Avenir Next Condensed', system-ui, sans-serif;
+
+  color-scheme: dark;
+}
+
+/* i titoli sono etichette del terminale: maiuscolo spaziato */
+:root[data-tema='militech'] :is(h1, .titolo-in-modifica) {
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+/* angoli vivi anche dove il foglio di base disegna pillole e dischi */
+:root[data-tema='militech']
+  :is(
+    .barra-alta .ricerca,
+    button.scena,
+    .gruppo,
+    .segmenti,
+    .segmenti button,
+    .riquadro,
+    .pulsanti .play,
+    .play-grande,
+    .scheda-album .apri,
+    .interruttore input,
+    .interruttore input::after
+  ) {
+  border-radius: 0;
+}
+
+/* opaco: la sezione che suona non brilla, è accesa e basta */
+:root[data-tema='militech'] .sezione.corrente {
+  box-shadow: none;
+}
+
+/* l'onda dei tasti loop è un SVG con i colori del tema di base scritti dentro: qui i nostri */
+:root[data-tema='militech'] .vita-onda {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 14'%3E%3Cpath d='M0 7q7-6 14 0t14 0' fill='none' stroke='%236c735c' stroke-width='2'/%3E%3C/svg%3E");
+}
+
+:root[data-tema='militech'] .riquadro.acceso .vita-onda {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 14'%3E%3Cpath d='M0 7q7-6 14 0t14 0' fill='none' stroke='%239fc97f' stroke-width='2'/%3E%3C/svg%3E");
+}
+
+/* --- decorazioni: si spengono dalle Impostazioni (data-decorazioni="no") ------------------
+   Il vocabolario dell'equipaggiamento: nastro di pericolo, targhetta, tacche di mira. Ogni
+   segno sta su un bordo o in un angolo libero, mai sotto un testo o un dato. Nessun movimento. */
+:root[data-tema='militech']:not([data-decorazioni='no']) {
+  --mt-nastro: color-mix(in srgb, var(--ambra) 82%, var(--notte));
+  --mt-tacca: var(--linea-forte);
+}
+
+/* il lettore è la macchina: il suo bordo alto è nastro di pericolo giallo e nero, come la barra
+   dei titoli della knowledge base */
+:root[data-tema='militech']:not([data-decorazioni='no']) .player-bar {
+  border-top: 0;
+  padding-top: calc(0.75rem + 6px);
+  background-image: repeating-linear-gradient(
+    135deg,
+    var(--mt-nastro) 0 10px,
+    var(--notte) 10px 20px
+  );
+  background-repeat: no-repeat;
+  background-size: 100% 6px;
+  background-position: left top;
+}
+
+/* il titolo della pagina porta la targhetta gialla a sinistra, come le etichette dei terminali */
+:root[data-tema='militech']:not([data-decorazioni='no']) :is(h1, .imp-sezione h2) {
+  border-left: 0.3em solid var(--mt-nastro);
+  padding-left: 0.45em;
+}
+
+:root[data-tema='militech']:not([data-decorazioni='no']) .imp-sezione h2 {
+  border-left-width: 4px;
+}
+
+/* pannelli delle impostazioni e tasti della soundboard: tacche di mira agli angoli, dentro il
+   margine interno. Solo l'immagine: il colore di fondo degli stati (acceso, colpo) resta quello
+   del foglio di base */
+:root[data-tema='militech']:not([data-decorazioni='no']) :is(.imp-sezione, .riquadro) {
+  /* quattro angoli a L, 10 px per lato e 2 px di spessore: otto tratti. Dichiarato qui, così
+     prende la --mt-tacca dell'elemento (verde quando il suono è acceso) */
+  --mt-tratto: linear-gradient(var(--mt-tacca), var(--mt-tacca));
+  background-image:
+    var(--mt-tratto), var(--mt-tratto), var(--mt-tratto), var(--mt-tratto),
+    var(--mt-tratto), var(--mt-tratto), var(--mt-tratto), var(--mt-tratto);
+  background-repeat: no-repeat;
+  background-size:
+    10px 2px, 2px 10px, 10px 2px, 2px 10px,
+    10px 2px, 2px 10px, 10px 2px, 2px 10px;
+  background-position:
+    left top, left top, right top, right top,
+    left bottom, left bottom, right bottom, right bottom;
+}
+
+/* un suono acceso: le tacche prendono il verde della spia */
+:root[data-tema='militech']:not([data-decorazioni='no']) .riquadro.acceso {
+  --mt-tacca: var(--ciano);
+}
+
+/* la sezione che suona ha la spia verde in alto, piena */
+:root[data-tema='militech']:not([data-decorazioni='no']) .sezione.corrente {
+  box-shadow: inset 0 3px 0 var(--ciano);
+}
+
+/* l'onda dell'editor è lo schermo di puntamento: cornice più marcata */
+:root[data-tema='militech']:not([data-decorazioni='no']) .onda-scorri {
+  border-color: var(--linea-forte);
+}

@@ -1,0 +1,143 @@
+/* Brevetto: la tavola di una domanda di brevetto, su carta da disegno avorio. Inchiostro
+   seppia per testi e tratti, blu cianotipo per ciò che suona adesso, ottone scuro per ciò che
+   aspetta la battuta. È l'unico chiaro della famiglia di Ottone: stessi significati, stesso
+   corpo, ma il carattere è quello della tavola tecnica (filetti, cartiglio), non della lettera.
+
+   Contrasti (WCAG 2.x): testo/notte 14,1; testo/asfalto-alto 11,5; tenue/asfalto-alto 5,3;
+   primario/asfalto-alto 5,3; secondario/asfalto-alto 5,0; errore/asfalto-alto 5,1;
+   primario/primario-scuro 5,6; secondario/secondario-scuro 5,4; notte su primario 6,5;
+   onda/notte 3,6; linea-forte/notte 3,6. */
+@import '@fontsource/marcellus-sc/latin-400.css';
+@import '@fontsource/alegreya-sans/latin-400.css';
+@import '@fontsource/alegreya-sans/latin-500.css';
+@import '@fontsource/alegreya-sans/latin-700.css';
+
+/* :root più l'attributo, così il tema vince su :root qualunque sia l'ordine dei fogli.
+   In un tema chiaro i nomi dei token restano quelli del tema di base: --notte è il fondo
+   (qui la carta), --testo l'inchiostro, i --*-scuro sono le tinte tenui sotto un accento. */
+:root[data-tema='brevetto'] {
+  --notte: #f5f0e4;
+  --asfalto: #ece5d4;
+  --asfalto-alto: #e3dac6;
+  --linea: #d0c4aa;
+  --linea-forte: #8f7a5c;
+  --onda: #8c7b66;
+  --testo: #2b1f14;
+  --tenue: #66523d;
+  --ciano: #1d5a86;
+  --ciano-scuro: #d5e3ec;
+  --ambra: #765410;
+  --ambra-scuro: #f0e2bd;
+  --errore: #a8281f;
+  --raggio: 2px;
+
+  --primario: var(--ciano);
+  --secondario: var(--ambra);
+
+  --corpo: 'Alegreya Sans', 'Avenir Next', system-ui, sans-serif;
+  /* le maiuscole incise del cartiglio: un solo peso, mai ingrossato a forza */
+  --insegna: 'Marcellus SC', Georgia, serif;
+
+  color-scheme: light;
+  /* come Ottone: Alegreya ha la x bassa, e nei tempi servono le cifre allineate */
+  font-size-adjust: 0.49;
+  font-feature-settings: 'lnum' 1;
+  font-synthesis-weight: none;
+}
+
+/* Correzioni per la carta chiara, non decorazioni: restano anche a decorazioni spente.
+   La testa degli album prende il colore della copertina scurito per un testo bianco; qui il
+   testo è inchiostro, quindi la tinta entra solo in velatura sulla carta. */
+:root[data-tema='brevetto'] .intestazione {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--tinta) 24%, var(--notte)) 0%,
+    color-mix(in srgb, var(--tinta) 8%, var(--notte)) 70%,
+    var(--notte) 100%
+  );
+}
+
+/* il marchio ha i colori scritti nel componente (barra quasi bianca): sulla carta sparirebbe */
+:root[data-tema='brevetto'] .onda-attesa svg > rect {
+  fill: var(--testo);
+}
+
+:root[data-tema='brevetto'] .onda-attesa .cresta {
+  stroke: var(--ciano);
+}
+
+/* --- decorazioni: si spengono dalle Impostazioni (data-decorazioni="no") ------------------
+   Il vocabolario della tavola tecnica: filetto doppio (grosso e fine, come la cornice del
+   foglio) e timbro. Inchiostro seppia, nessuna texture di carta, nessun movimento. */
+:root[data-tema='brevetto']:not([data-decorazioni='no']) {
+  --brev-filetto: color-mix(in srgb, var(--testo) 78%, var(--notte));
+}
+
+/* il lettore sta sotto la cornice del foglio: filo grosso, spazio, filo fine
+   (in Ottone qui ci sono il filetto d'ottone e i rivetti, in Cianotipo la quota) */
+:root[data-tema='brevetto']:not([data-decorazioni='no']) .player-bar {
+  border-top: 0;
+  padding-top: calc(0.75rem + 4px);
+  background-image: linear-gradient(
+    to bottom,
+    var(--brev-filetto) 0 2px,
+    transparent 2px 4px,
+    var(--brev-filetto) 4px 5px,
+    transparent 5px
+  );
+  background-repeat: no-repeat;
+  background-size: 100% 5px;
+}
+
+/* la barra laterale è il margine della tavola: lo chiude lo stesso filetto, in verticale */
+:root[data-tema='brevetto']:not([data-decorazioni='no']) .sidebar {
+  border-right: 0;
+  background-image: linear-gradient(
+    to left,
+    var(--brev-filetto) 0 2px,
+    transparent 2px 4px,
+    var(--brev-filetto) 4px 5px,
+    transparent 5px
+  );
+  background-repeat: no-repeat;
+  background-size: 5px 100%;
+  background-position: right top;
+  background-attachment: local;
+}
+
+/* tasti della soundboard e sezioni delle impostazioni sono figure della tavola: la cornice
+   doppia sta dentro il bordo, nel margine libero */
+:root[data-tema='brevetto']:not([data-decorazioni='no']) :is(.riquadro, .imp-sezione) {
+  border-color: var(--linea-forte);
+  outline: 1px solid var(--linea);
+  outline-offset: -4px;
+}
+
+/* il timbro dell'ufficio brevetti attorno al marchio, dove compare grande o al posto del
+   play: un cerchio doppio a inchiostro blu, appena storto come un timbro vero */
+:root[data-tema='brevetto']:not([data-decorazioni='no'])
+  :is(.onda-attesa.grande, .play.in-caricamento .onda-attesa) {
+  aspect-ratio: 1;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px var(--ciano);
+  outline: 1px solid var(--ciano);
+  outline-offset: 2px;
+  transform: rotate(-8deg);
+}
+
+/* il marchio sta dentro il cerchio, con un po' d'aria, come l'impronta di un timbro */
+:root[data-tema='brevetto']:not([data-decorazioni='no']) .play.in-caricamento .onda-attesa {
+  width: 1.75rem;
+}
+
+:root[data-tema='brevetto']:not([data-decorazioni='no']) .onda-attesa.grande {
+  width: 5rem;
+}
+
+:root[data-tema='brevetto']:not([data-decorazioni='no'])
+  :is(.onda-attesa.grande, .play.in-caricamento .onda-attesa)
+  svg {
+  width: 74%;
+}

@@ -1,0 +1,120 @@
+/* Frontiera: le Badlands al tramonto, dal tema «west» della knowledge base della campagna.
+   Cuoio e polvere per le superfici, carta ingiallita per il testo; arancio del tramonto per ciò che
+   è attivo, salvia per sezioni e avvisi, oro brunito solo per i titoli; rosso cremisi per l'errore,
+   spostato verso il rosa perché non si confonda con l'arancio.
+
+   Segno: sopra il lettore corre l'orizzonte, mesa e saguaro in controluce con il sole che cala
+   dietro una mesa; i titoli hanno sotto la barra del tramonto (rosso, arancio, oro) del tema
+   Obsidian; i pannelli di cuoio sono cuciti a mano lungo il bordo.
+
+   Contrasti (WCAG 2.x):
+   testo/notte 13,9 · testo/asfalto-alto 10,9 · testo/ciano-scuro 10,6 · testo/ambra-scuro 10,5
+   tenue/notte 7,4 · tenue/asfalto-alto 5,8 · titoli oro/notte 8,8
+   primario/asfalto-alto 5,4 · secondario/asfalto-alto 7,1 · errore/asfalto-alto 5,6
+   primario/ciano-scuro 5,2 · secondario/ambra-scuro 6,8 · notte su primario 6,9
+   onda/notte 5,6 · linea-forte/notte 3,3 (--linea è un separatore senza informazione, come nel tema base)
+
+   Caratteri come nel tema Obsidian: Rye per i titoli, Bitter per il corpo. */
+
+@import '@fontsource/rye/400.css';
+@import '@fontsource/bitter/400.css';
+@import '@fontsource/bitter/600.css';
+@import '@fontsource/bitter/700.css';
+
+:root[data-tema='frontiera'] {
+  color-scheme: dark;
+
+  --notte: #1d1611;
+  --asfalto: #2a2018;
+  --asfalto-alto: #352a1f;
+  --linea: #4d3c2b;
+  --linea-forte: #7f6649;
+  --onda: #a68b6b;
+  --testo: #efe2c8;
+  --tenue: #b8a486;
+  --ciano: #e8893f;
+  --ciano-scuro: #45270f;
+  --ambra: #a3c196;
+  --ambra-scuro: #26321f;
+  --errore: #ff7a86;
+  --primario: var(--ciano);
+  --secondario: var(--ambra);
+  --ombra: #000;
+  --ombra-forza: 1;
+  --copertina-fine: #5a3a1c;
+  --raggio: 4px;
+
+  --corpo: 'Bitter', Georgia, serif;
+  --insegna: 'Rye', Georgia, serif;
+
+  /* Rye ha un solo peso: niente grassetto finto nei titoli */
+  font-synthesis-weight: none;
+}
+
+/* i titoli in oro brunito, come nel tema Obsidian */
+[data-tema='frontiera'] h1 {
+  color: #e3ad4a;
+}
+
+/* i box delle sezioni nella lista sono stretti: lì serve un carattere stretto, non l'insegna */
+[data-tema='frontiera'] .anteprima-sezioni .box {
+  font-family: 'Avenir Next Condensed', 'Arial Narrow', var(--corpo);
+}
+
+[data-tema='frontiera'] .barra-alta .ricerca {
+  border-radius: var(--raggio);
+}
+
+/* --- decorazioni ------------------------------------------------------------------------ */
+
+/* L'orizzonte: una striscia di sagome sopra il lettore, nello spazio che le si apre in alto.
+   Larga 1600 px e centrata: sugli schermi stretti si vede la parte di mezzo, col sole. */
+[data-tema='frontiera']:not([data-decorazioni='no']) .player-bar {
+  padding-top: calc(0.75rem + 22px);
+  background:
+    url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1600 24'><defs><linearGradient id='s' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='%23f3c766'/><stop offset='.7' stop-color='%23e0853b'/></linearGradient></defs><circle cx='880' cy='19' r='13' fill='url(%23s)'/><g fill='%23614b33'><path d='M0 24V17H36L44 10H118L126 17H158L164 20H228L234 24Z'/><path d='M296 24L302 15L308 6H348L352 15L360 24Z'/><path d='M520 24L530 18H598L606 12H658L668 24Z'/><path d='M826 24L836 16H902L910 11H948L958 24Z'/><path d='M1298 24V5Q1298 2.5 1301 2.5Q1304 2.5 1304 5V24ZM1298 15H1293.5Q1291 15 1291 12.5V8Q1291 6.5 1292.5 6.5Q1294 6.5 1294 8V12H1298ZM1304 12H1308V7Q1308 5.5 1309.5 5.5Q1311 5.5 1311 7V13.5Q1311 15.5 1309 15.5H1304Z'/><path d='M1420 24L1430 16H1500L1508 20H1600V24Z'/></g></svg>")
+      center top 10px / 1600px 24px no-repeat,
+    linear-gradient(rgb(224 133 59 / 0.12), transparent 34px),
+    var(--asfalto);
+}
+
+/* la barra del tramonto sotto i titoli delle pagine (dal tema Obsidian) */
+[data-tema='frontiera']:not([data-decorazioni='no']) :is(.vista-testa h1, .editor-titolo h1) {
+  padding-bottom: 0.15em;
+  border-bottom: 4px solid transparent;
+  border-image: linear-gradient(90deg, #c2452d, #e0853b 50%, #e3ad4a) 1;
+}
+
+/* il bagliore del tramonto in alto sul contenuto, come nelle note della campagna */
+[data-tema='frontiera']:not([data-decorazioni='no']) .contenuto {
+  background: radial-gradient(60rem 30rem at 70% -15%, rgb(224 133 59 / 0.1), transparent 70%) var(--notte);
+}
+
+/* Cucitura da sella: un punto a filo chiaro, 6 px dentro il bordo del cuoio */
+[data-tema='frontiera']:not([data-decorazioni='no']) .sidebar {
+  background:
+    repeating-linear-gradient(to bottom, rgb(184 164 134 / 0.4) 0 7px, transparent 7px 12px) right 6px top /
+      1.5px 100% no-repeat,
+    var(--asfalto);
+}
+
+[data-tema='frontiera']:not([data-decorazioni='no']) .imp-sezione {
+  --punto: rgb(184 164 134 / 0.35);
+  background-image:
+    repeating-linear-gradient(to right, var(--punto) 0 7px, transparent 7px 12px),
+    repeating-linear-gradient(to right, var(--punto) 0 7px, transparent 7px 12px),
+    repeating-linear-gradient(to bottom, var(--punto) 0 7px, transparent 7px 12px),
+    repeating-linear-gradient(to bottom, var(--punto) 0 7px, transparent 7px 12px);
+  background-position:
+    left 7px top 7px,
+    left 7px bottom 7px,
+    left 7px top 7px,
+    right 7px top 7px;
+  background-size:
+    calc(100% - 14px) 1.5px,
+    calc(100% - 14px) 1.5px,
+    1.5px calc(100% - 14px),
+    1.5px calc(100% - 14px);
+  background-repeat: no-repeat;
+  background-origin: border-box;
+}

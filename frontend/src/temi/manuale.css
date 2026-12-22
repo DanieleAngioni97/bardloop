@@ -1,0 +1,199 @@
+/* Manuale: le pagine del manuale base di Cyberpunk RED, dal tema Obsidian «manuale» di
+   kb-cyberpunk. Carta bianca, inchiostro nero, un solo rosso; angoli vivi, niente ombre.
+   Segno: la barra rossa sotto i titoli chiusa da un quadratino, il filo rosso sul bordo
+   sinistro della pagina, le intestazioni delle tabelle in rosso pieno.
+
+   Ruoli: primario (--ciano) = rosso del manuale #c0231a: attivo, adaptive, testina.
+            (il #d42a20 di Obsidian su --asfalto-alto fa 4,4:1, sotto la soglia: scurito)
+          secondario (--ambra) = evidenziatore: fondo giallo #ffe98a, inchiostro ocra #7a5200
+            per testo e bordi. La sezione in attesa si «evidenzia» come una riga del manuale.
+          errore = viola #8b1d8f: tinta lontana dal rosso (circa 60°) e più scura.
+
+   Contrasti WCAG 2.x (calcolati):
+     testo #1c1c1c   su notte 17,0 · asfalto 15,0 · asfalto-alto 13,1
+     tenue #555555   su notte 7,5 · asfalto 6,6 · asfalto-alto 5,7
+     primario        su notte 6,0 · asfalto-alto 4,6 · ciano-scuro 4,9
+     secondario      su notte 6,9 · asfalto-alto 5,3 · ambra-scuro 5,7
+     errore          su notte 7,9 · asfalto-alto 6,0
+     linea-forte #8a847e su notte 3,7 · onda #6f6a65 su notte 5,4
+     notte (bianco) su primario, testo dei pulsanti pieni e delle intestazioni 6,0
+
+   Carattere: quello del tema Obsidian. Black Ops One per i titoli di pagina e di sezione, al
+   posto di Industry Inc del manuale (a pagamento); Jost, gemello libero di Futura, per tutto
+   il resto, compresi i nomi brevi (sezioni, suoni) dove un carattere da titolo si leggerebbe male. */
+
+@import '@fontsource/black-ops-one/latin-400.css';
+@import '@fontsource/jost/latin-400.css';
+@import '@fontsource/jost/latin-500.css';
+@import '@fontsource/jost/latin-600.css';
+@import '@fontsource/jost/latin-700.css';
+@import '@fontsource/jost/latin-800.css';
+
+[data-tema='manuale'] {
+  color-scheme: light;
+
+  --notte: #ffffff;
+  --asfalto: #f2f0ee;
+  --asfalto-alto: #e4e1de;
+  --linea: #d4cfca;
+  --linea-forte: #8a847e;
+  --onda: #6f6a65;
+  --testo: #1c1c1c;
+  --tenue: #555555;
+  --ciano: #c0231a;
+  --ciano-scuro: #fde3dc;
+  --ambra: #7a5200;
+  --ambra-scuro: #ffe98a;
+  --errore: #8b1d8f;
+  --raggio: 0;
+
+  --primario: var(--ciano);
+  --secondario: var(--ambra);
+
+  --corpo: 'Jost', 'Futura', 'Century Gothic', system-ui, sans-serif;
+  --insegna: 'Jost', 'Futura', 'Century Gothic', sans-serif;
+  /* Black Ops One ha un solo peso: niente grassetto finto */
+  --manuale-titoli: 'Black Ops One', 'Jost', sans-serif;
+  font-synthesis-weight: none;
+}
+
+/* --- carattere e forma: titoli da manuale, niente pillole né ombre ---------------------- */
+
+[data-tema='manuale'] :is(h1, .imp-sezione h2) {
+  font-family: var(--manuale-titoli);
+  font-weight: 400;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+[data-tema='manuale'] .vista-testa h1 {
+  font-size: 2rem;
+  line-height: 1.05;
+}
+
+[data-tema='manuale'] .intestazione h1 {
+  line-height: 1.05;
+}
+
+/* sezioni della striscia e nomi dei suoni: Jost nerissimo, come le etichette del manuale */
+[data-tema='manuale'] :is(.sezione .nome, .riquadro-nome, .gruppo-suoni h2) {
+  font-weight: 800;
+}
+
+[data-tema='manuale']
+  :is(
+    .barra-alta .ricerca,
+    .pulsanti .play,
+    .play-grande,
+    button.icona.tonda,
+    button.scena,
+    .etichetta-stato,
+    .gruppo,
+    .segmenti,
+    .segmenti button
+  ) {
+  border-radius: 0;
+}
+
+[data-tema='manuale'] :is(.copertina.grande, .menu, .agg-dialogo, .pannello-clic) {
+  box-shadow: 0 0 0 1px var(--testo);
+}
+
+[data-tema='manuale'] .riquadro {
+  border-radius: 0;
+}
+
+/* la barra del lettore: su carta bianca il grigio chiaro e la linea comune (1,5:1) non la
+   staccano dalla pagina. Un filo d'inchiostro, come la cornice dei menu (≥ 3:1, anche senza
+   decorazioni) */
+[data-tema='manuale'] .player-bar {
+  border-top-color: var(--testo);
+}
+
+[data-tema='manuale'] button.primario {
+  color: var(--notte);
+}
+
+[data-tema='manuale'] ::selection {
+  background: var(--ambra-scuro);
+}
+
+/* la sezione corrente si legge come una casella rossa del manuale, non come un alone */
+[data-tema='manuale'] .sezione.corrente {
+  box-shadow: inset 0 0 0 1px var(--ciano);
+}
+
+/* l'onda dei loop nei riquadri: nel CSS comune ha i colori del tema di base scritti nel disegno */
+[data-tema='manuale'] .vita-onda {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 14'%3E%3Cpath d='M0 7q7-6 14 0t14 0' fill='none' stroke='%238a847e' stroke-width='2'/%3E%3C/svg%3E");
+}
+
+[data-tema='manuale'] .riquadro.acceso .vita-onda {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 14'%3E%3Cpath d='M0 7q7-6 14 0t14 0' fill='none' stroke='%23c0231a' stroke-width='2'/%3E%3C/svg%3E");
+}
+
+/* --- decorazioni ------------------------------------------------------------------------- */
+
+/* il filo rosso sul bordo sinistro della pagina */
+[data-tema='manuale']:not([data-decorazioni='no']) :is(.contenuto, .barra-alta) {
+  box-shadow: inset 4px 0 0 var(--ciano);
+}
+
+/* la barra rossa sotto il titolo di ogni pagina, chiusa a destra da un quadratino */
+[data-tema='manuale']:not([data-decorazioni='no']) .vista-testa {
+  position: relative;
+  padding-bottom: 0.9rem;
+  border-bottom: 3px solid var(--ciano);
+}
+
+[data-tema='manuale']:not([data-decorazioni='no']) .vista-testa::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  bottom: -7.5px;
+  width: 12px;
+  height: 12px;
+  background: var(--ciano);
+}
+
+/* le sezioni delle Impostazioni: stessa barra, più sottile */
+[data-tema='manuale']:not([data-decorazioni='no']) .imp-sezione h2 {
+  position: relative;
+  padding-bottom: 0.35rem;
+  border-bottom: 2px solid var(--ciano);
+}
+
+[data-tema='manuale']:not([data-decorazioni='no']) .imp-sezione h2::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  bottom: -5px;
+  width: 8px;
+  height: 8px;
+  background: var(--ciano);
+}
+
+/* sottotitoli tra due triangoli rossi, come «▶ Cultura di origine ◀» nel manuale */
+[data-tema='manuale']:not([data-decorazioni='no']) .imp-gruppo h3::before,
+[data-tema='manuale']:not([data-decorazioni='no']) .gruppo-suoni h2::before {
+  content: '';
+  flex: none;
+  width: 0.5em;
+  height: 0.6em;
+  background: var(--ciano);
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
+}
+
+[data-tema='manuale']:not([data-decorazioni='no']) .gruppo-suoni h2 {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+/* intestazione delle tabelle: banda rossa piena e testo bianco, come le tabelle del manuale */
+[data-tema='manuale']:not([data-decorazioni='no']) .elenco-brani .riga.testa,
+[data-tema='manuale']:not([data-decorazioni='no']) .sezioni-editor th {
+  background: var(--ciano);
+  color: var(--notte);
+  border-bottom-color: var(--ciano);
+}

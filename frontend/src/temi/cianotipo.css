@@ -1,0 +1,130 @@
+/* Cianotipo: il progetto di un ingegnere vittoriano, steso sul tavolo. Fondo blu di Prussia,
+   linee bianche da disegno tecnico, ottone per ciò che aspetta la battuta, luce celeste per ciò
+   che suona adesso. Parente di Ottone (stessi significati, stesso corpo), ma è un foglio, non
+   un banco: al posto di rivetti e cuciture ci sono quote, crocini e linee di costruzione.
+
+   Contrasti (WCAG 2.x): testo/notte 14,2; testo/asfalto-alto 10,5; tenue/asfalto-alto 6,1;
+   primario/asfalto-alto 7,3; secondario/asfalto-alto 6,1; errore/asfalto-alto 5,2;
+   primario/primario-scuro 6,5; secondario/secondario-scuro 6,6; onda/notte 4,4;
+   linea-forte/notte 4,2. */
+@import '@fontsource/marcellus-sc/latin-400.css';
+@import '@fontsource/alegreya-sans/latin-400.css';
+@import '@fontsource/alegreya-sans/latin-500.css';
+@import '@fontsource/alegreya-sans/latin-700.css';
+
+/* :root più l'attributo, così il tema vince su :root qualunque sia l'ordine dei fogli */
+:root[data-tema='cianotipo'] {
+  --notte: #0d2540;
+  --asfalto: #12304f;
+  --asfalto-alto: #183b60;
+  --linea: #29507a;
+  --linea-forte: #6488b0;
+  --onda: #6a8bb1;
+  --testo: #f1f5fa;
+  --tenue: #a8c0da;
+  --ciano: #7fdcef;
+  --ciano-scuro: #14465a;
+  --ambra: #e3b65a;
+  --ambra-scuro: #3d3318;
+  --errore: #ff8f80;
+  --raggio: 2px;
+
+  --primario: var(--ciano);
+  --secondario: var(--ambra);
+
+  --corpo: 'Alegreya Sans', 'Avenir Next', system-ui, sans-serif;
+  /* le lettere incise del cartiglio: un solo peso, mai ingrossato a forza */
+  --insegna: 'Marcellus SC', Georgia, serif;
+
+  color-scheme: dark;
+  /* come Ottone: Alegreya ha la x bassa, e nei tempi servono le cifre allineate */
+  font-size-adjust: 0.49;
+  font-feature-settings: 'lnum' 1;
+  font-synthesis-weight: none;
+}
+
+/* --- decorazioni: si spengono dalle Impostazioni (data-decorazioni="no") ------------------
+   Il vocabolario del disegno tecnico: griglia, quota, crocino, linea di costruzione. Righe
+   sottili e chiare, come il bianco che resta sulla carta cianotipica. Nessun movimento. */
+:root[data-tema='cianotipo']:not([data-decorazioni='no']) {
+  --cian-griglia-fine: color-mix(in srgb, var(--testo) 4%, transparent);
+  --cian-griglia: color-mix(in srgb, var(--testo) 8%, transparent);
+  --cian-crocino: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 11 11'%3E%3Cpath d='M5.5 0v11M0 5.5h11' stroke='%23a8c0da' stroke-width='1'/%3E%3Ccircle cx='5.5' cy='5.5' r='2.5' fill='none' stroke='%23a8c0da' stroke-width='1'/%3E%3C/svg%3E");
+}
+
+/* il foglio: carta millimetrata, una riga ogni 10 px e una più marcata ogni 50. Così fioca
+   che il contrasto dei testi resta quello del fondo pieno; fissata alla finestra anche sotto
+   la barra alta, che sta sopra al contenuto, così le righe non saltano */
+:root[data-tema='cianotipo']:not([data-decorazioni='no']) :is(.contenuto, .barra-alta) {
+  background-image:
+    linear-gradient(to right, var(--cian-griglia) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--cian-griglia) 1px, transparent 1px),
+    linear-gradient(to right, var(--cian-griglia-fine) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--cian-griglia-fine) 1px, transparent 1px);
+  background-size:
+    50px 50px,
+    50px 50px,
+    10px 10px,
+    10px 10px;
+  background-attachment: fixed;
+}
+
+/* il lettore è quotato: sopra il bordo corre una linea di quota, con le frecce e i due
+   segni di riferimento agli estremi (in Ottone qui ci sono il filetto e i rivetti) */
+:root[data-tema='cianotipo']:not([data-decorazioni='no']) .player-bar {
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 9'%3E%3Cpath d='M.5 0v9' stroke='%23a8c0da'/%3E%3Cpath d='M1 4.5 9 2v5z' fill='%23a8c0da'/%3E%3C/svg%3E"),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 9'%3E%3Cpath d='M11.5 0v9' stroke='%23a8c0da'/%3E%3Cpath d='M11 4.5 3 2v5z' fill='%23a8c0da'/%3E%3C/svg%3E"),
+    linear-gradient(var(--tenue), var(--tenue));
+  background-repeat: no-repeat;
+  background-size:
+    12px 9px,
+    12px 9px,
+    calc(100% - 1.5rem - 16px) 1px;
+  background-position:
+    left 0.75rem top 1px,
+    right 0.75rem top 1px,
+    center top 5px;
+}
+
+/* la barra laterale finisce su una linea di costruzione: tratto lungo, punto, tratto */
+:root[data-tema='cianotipo']:not([data-decorazioni='no']) .sidebar {
+  background-image: repeating-linear-gradient(
+    to bottom,
+    var(--linea-forte) 0 14px,
+    transparent 14px 18px,
+    var(--linea-forte) 18px 20px,
+    transparent 20px 24px
+  );
+  background-repeat: no-repeat;
+  background-size: 1px 100%;
+  background-position: right 5px top;
+  background-attachment: local;
+}
+
+/* crocini di riferimento agli angoli dei pannelli: i tasti della soundboard e le sezioni
+   delle impostazioni, negli angoli liberi */
+:root[data-tema='cianotipo']:not([data-decorazioni='no']) :is(.riquadro, .imp-sezione) {
+  background-image: var(--cian-crocino), var(--cian-crocino), var(--cian-crocino), var(--cian-crocino);
+  background-repeat: no-repeat;
+  background-size: 9px 9px;
+  background-position:
+    left 3px top 3px,
+    right 3px top 3px,
+    left 3px bottom 3px,
+    right 3px bottom 3px;
+}
+
+:root[data-tema='cianotipo']:not([data-decorazioni='no']) .imp-sezione {
+  background-size: 13px 13px;
+  background-position:
+    left 8px top 8px,
+    right 8px top 8px,
+    left 8px bottom 8px,
+    right 8px bottom 8px;
+}
+
+/* la finestra dell'onda ha il bordo di un riquadro di dettaglio: tratto pieno e chiaro */
+:root[data-tema='cianotipo']:not([data-decorazioni='no']) .onda-scorri {
+  border-color: var(--linea-forte);
+}

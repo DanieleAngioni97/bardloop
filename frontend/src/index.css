@@ -1,0 +1,5564 @@
+/* Notte di città piovosa: base indaco, due neon con un significato ciascuno.
+   ciano = adesso (brano e sezione correnti), ambra = in attesa della battuta.
+   :where() toglie la specificità al blocco base: ogni tema ([data-tema='…'], src/temi/) lo
+   supera qualunque sia l'ordine dei fogli di stile. */
+:where(:root) {
+  --notte: #12131f;
+  --asfalto: #1b1d2e;
+  --asfalto-alto: #23263a;
+  --linea: #2c2f47;
+  --linea-forte: #44486a;
+  --onda: #6c7196;
+  --testo: #e4e6f0;
+  --tenue: #8d91ad;
+  --ciano: #4fe3d6;
+  --ciano-scuro: #133a3d;
+  --ambra: #f2b33d;
+  --ambra-scuro: #3d2f12;
+  --errore: #ff6b81;
+  /* le ombre: un tema chiaro cambia il colore (un bruno al posto del nero) o abbassa la forza (0–1) */
+  --ombra: #000;
+  --ombra-forza: 1;
+  --raggio: 4px;
+
+  /* nomi semantici: i temi ridefiniscono ciano e ambra, questi li seguono */
+  --primario: var(--ciano);
+  --secondario: var(--ambra);
+
+  /* il logo che scorre nelle attese: nel tema base i colori del favicon */
+  --logo-onda: #5fc7c0;
+  --logo-barra: #e8e6e1;
+  /* la fine del gradiente della copertina «Brani preferiti» (l'inizio è --ciano-scuro) */
+  --copertina-fine: #2a2f6b;
+
+  --corpo: 'Avenir Next', 'Avenir', system-ui, sans-serif;
+  --insegna: 'Avenir Next Condensed', 'Avenir Next', system-ui, sans-serif;
+
+  color-scheme: dark;
+  font-family: var(--corpo);
+  font-size: 15px;
+  line-height: 1.45;
+  background: var(--notte);
+  color: var(--testo);
+}
+
+/* gli altri temi portano il logo nei loro colori, se il tema non sceglie altro */
+:where([data-tema]:not([data-tema='base'])) {
+  --logo-onda: var(--primario);
+  --logo-barra: var(--testo);
+  --copertina-fine: color-mix(in srgb, var(--linea-forte) 75%, var(--notte));
+}
+
+* {
+  box-sizing: border-box;
+}
+
+/* regola generale, per ogni tema: se il sistema chiede meno movimento, niente animazioni
+   né transizioni (lo stato cambia, il movimento no) */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+body {
+  margin: 0;
+}
+
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  background: var(--asfalto-alto);
+  border: 1px solid var(--linea);
+  border-radius: var(--raggio);
+  padding: 0.35rem 0.75rem;
+  cursor: pointer;
+}
+
+button:hover:not(:disabled) {
+  border-color: var(--tenue);
+}
+
+button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+:focus-visible {
+  outline: 2px solid var(--ciano);
+  outline-offset: 2px;
+}
+
+input[type='search'],
+input[type='password'],
+input:not([type]),
+select {
+  background: var(--notte);
+  border: 1px solid var(--linea);
+  border-radius: var(--raggio);
+  padding: 0.35rem 0.6rem;
+}
+
+input[type='range'] {
+  accent-color: var(--ciano);
+}
+
+h1,
+h2 {
+  font-family: var(--insegna);
+  font-weight: 600;
+  margin: 0;
+}
+
+h1 {
+  font-size: 1.9rem;
+  letter-spacing: 0.01em;
+}
+
+h2 {
+  font-size: 1.25rem;
+}
+
+.num,
+.tempo {
+  font-variant-numeric: tabular-nums;
+}
+
+/* --- impaginazione ------------------------------------------------------------------- */
+
+.app {
+  display: grid;
+  /* minmax(0, …): una riga che non va a capo (sezioni, soundboard) non allarga la finestra */
+  grid-template-columns: 16rem minmax(0, 1fr);
+  grid-template-rows: 1fr auto;
+  grid-template-areas:
+    'sidebar contenuto'
+    'player player';
+  height: 100vh;
+}
+
+.avvio {
+  display: grid;
+  place-items: center;
+  height: 100vh;
+  color: var(--tenue);
+}
+
+.sidebar {
+  grid-area: sidebar;
+  background: var(--asfalto);
+  border-right: 1px solid var(--linea);
+  padding: 1.25rem 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  overflow-y: auto;
+}
+
+.sidebar ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.voce {
+  width: 100%;
+  text-align: left;
+  background: none;
+  border: none;
+  border-left: 3px solid transparent;
+  border-radius: 0;
+  padding: 0.5rem 0.75rem;
+  color: var(--tenue);
+  display: flex;
+  justify-content: space-between;
+}
+
+.voce:hover:not(:disabled) {
+  color: var(--testo);
+}
+
+.voce.attiva {
+  color: var(--testo);
+  border-left-color: var(--ciano);
+}
+
+.conta {
+  color: var(--tenue);
+  font-variant-numeric: tabular-nums;
+}
+
+.scollegato {
+  color: var(--errore);
+  font-size: 0.85rem;
+  padding: 0 0.5rem;
+}
+
+.contenuto {
+  grid-area: contenuto;
+  overflow-y: auto;
+  padding: 1.5rem 2rem 2rem;
+}
+
+.vista-testa {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 1.25rem;
+  flex-wrap: wrap;
+}
+
+.vista-testa h1,
+.vista-testa h2 {
+  margin-right: auto;
+}
+
+.vista-testa form {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.vuoto,
+.artista,
+.spiega,
+.messaggio {
+  color: var(--tenue);
+}
+
+.spiega {
+  max-width: 62ch;
+}
+
+.banner {
+  border: 1px solid var(--linea);
+  border-left: 3px solid var(--errore);
+  background: var(--asfalto);
+  padding: 0.6rem 0.9rem;
+  border-radius: var(--raggio);
+  margin: 0 0 1.25rem;
+}
+
+/* --- elenchi ------------------------------------------------------------------------- */
+
+
+
+
+
+.brani-playlist li.corrente .link {
+  color: var(--ciano);
+}
+
+
+
+.num {
+  text-align: right;
+}
+
+.link {
+  background: none;
+  border: none;
+  padding: 0;
+  text-align: left;
+}
+
+.link:hover:not(:disabled) {
+  text-decoration: underline;
+}
+
+.link.attiva {
+  color: var(--ciano);
+}
+
+
+
+
+
+.brani-playlist {
+  margin: 0;
+  padding-left: 1.5rem;
+}
+
+.brani-playlist li {
+  display: grid;
+  grid-template-columns: 1fr 12rem 4rem auto;
+  gap: 0.75rem;
+  align-items: center;
+  padding: 0.35rem 0;
+  border-bottom: 1px solid var(--asfalto-alto);
+}
+
+.pericolo:hover:not(:disabled) {
+  border-color: var(--errore);
+  color: var(--errore);
+}
+
+/* --- impostazioni: indice a sinistra, sezioni a destra, una griglia etichetta | valore | azione */
+
+.impostazioni {
+  display: grid;
+  grid-template-columns: 9rem minmax(0, 56rem);
+  gap: 2.5rem;
+  align-items: start;
+}
+
+.imp-indice {
+  position: sticky;
+  /* sotto la barra in alto, che resta ferma sopra la pagina (come .ispettore) */
+  top: 4.6rem;
+}
+
+.imp-indice ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.imp-indice a {
+  display: block;
+  padding: 0.35rem 0.6rem;
+  border-left: 2px solid var(--linea);
+  color: var(--tenue);
+  text-decoration: none;
+}
+
+.imp-indice a:hover,
+.imp-indice a:focus-visible {
+  border-left-color: var(--ciano);
+  color: var(--testo);
+}
+
+.imp-sezioni {
+  display: flex;
+  flex-direction: column;
+  gap: 2.5rem;
+}
+
+.imp-sezione {
+  padding: 1.5rem 1.75rem 1.75rem;
+  background: var(--asfalto);
+  border: 1px solid var(--linea);
+  border-radius: calc(var(--raggio) * 2);
+  scroll-margin-top: 4.6rem;
+}
+
+.imp-sezione h2 {
+  margin: 0 0 1.25rem;
+  font-family: var(--insegna);
+  font-size: 1.35rem;
+}
+
+.imp-gruppo + .imp-gruppo,
+.imp-griglia + .imp-gruppo {
+  margin-top: 1.75rem;
+}
+
+.imp-gruppo h3 {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin: 0 0 0.75rem;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+/* le stesse tre colonne in ogni sezione: le etichette si allineano su tutta la pagina */
+.imp-griglia {
+  display: grid;
+  grid-template-columns: 12rem minmax(0, 1fr) auto;
+}
+
+.imp-riga {
+  display: contents;
+}
+
+.imp-riga > div {
+  padding: 0.7rem 0;
+  border-top: 1px solid var(--linea);
+}
+
+.imp-riga:first-child > div {
+  border-top: none;
+  padding-top: 0;
+}
+
+/* niente spazio tra le colonne, che spezzerebbe le linee tra le righe: lo fa il padding */
+.imp-riga > .imp-etichetta {
+  padding-right: 1.5rem;
+  color: var(--tenue);
+}
+
+.imp-riga > .imp-valore {
+  min-width: 0;
+  padding-right: 1.5rem;
+}
+
+/* il tasto sale di quanto è alto il suo bordo, così il testo sta sulla riga di etichetta e valore */
+.imp-riga > .imp-azione {
+  text-align: right;
+  padding-top: 0.4rem;
+}
+
+.imp-riga:first-child > .imp-azione {
+  margin-top: -0.3rem;
+}
+
+.imp-nota {
+  margin: 0.4rem 0 0;
+  max-width: 62ch;
+  color: var(--tenue);
+  font-size: 0.9em;
+}
+
+.imp-sezione > .imp-nota {
+  margin-top: 1rem;
+}
+
+/* Impostazioni → Temi: le schede dei temi per famiglia, i tre colori del tema Personale */
+.temi-elenco {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+  gap: 0.75rem;
+}
+
+button.tema-scheda {
+  display: grid;
+  align-content: start;
+  gap: 0.35rem;
+  padding: 0.8rem 0.9rem;
+  text-align: left;
+  background: var(--asfalto-alto);
+  border: 1px solid var(--linea);
+  border-radius: var(--raggio);
+  color: var(--testo);
+}
+
+button.tema-scheda[aria-pressed='true'] {
+  border-color: var(--primario);
+  box-shadow: inset 0 0 0 1px var(--primario);
+}
+
+@media (hover: hover) {
+  button.tema-scheda:hover:not([aria-pressed='true']) {
+    border-color: var(--linea-forte);
+  }
+}
+
+.tema-nome {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-weight: 600;
+}
+
+.tema-descrizione {
+  color: var(--tenue);
+  font-size: 0.88em;
+  line-height: 1.35;
+}
+
+/* i tre colori del tema, sovrapposti appena: il fondo, il primario, il secondario */
+.tema-pallini {
+  display: inline-flex;
+}
+
+.tema-pallini span {
+  width: 1.1rem;
+  height: 1.1rem;
+  margin-right: -0.3rem;
+  border: 1px solid var(--linea-forte);
+  border-radius: 50%;
+}
+
+.tema-pallini span:last-child {
+  margin-right: 0.3rem;
+}
+
+.tema-colori {
+  margin-top: 1rem;
+}
+
+.temi-decorazioni {
+  margin-top: 1.75rem;
+}
+
+input[type='color'].campo-colore {
+  width: 3.2rem;
+  height: 2rem;
+  padding: 0.15rem;
+  background: var(--asfalto-alto);
+  border: 1px solid var(--linea-forte);
+  border-radius: var(--raggio);
+  cursor: pointer;
+}
+
+.tema-usato {
+  display: inline-block;
+  width: 0.8rem;
+  height: 0.8rem;
+  vertical-align: -0.1rem;
+  border: 1px solid var(--linea-forte);
+  border-radius: 50%;
+}
+
+.avviso-colori {
+  grid-column: 1 / -1;
+  color: var(--secondario);
+}
+
+/* finestra stretta: l'indice va sopra, in riga; etichetta più stretta, valore e azione sotto */
+@media (max-width: 1100px) {
+  .impostazioni {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.25rem;
+  }
+
+  .imp-indice {
+    position: static;
+  }
+
+  .imp-indice ul {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+  }
+
+  .imp-indice a {
+    border-left: none;
+    border-bottom: 2px solid var(--linea);
+  }
+
+  .imp-indice a:hover,
+  .imp-indice a:focus-visible {
+    border-bottom-color: var(--ciano);
+  }
+
+  .imp-griglia {
+    grid-template-columns: 9rem minmax(0, 1fr) auto;
+  }
+
+  .imp-sezione {
+    scroll-margin-top: 4.6rem;
+    padding: 1.25rem;
+  }
+}
+
+.etichetta-stato {
+  display: inline-block;
+  padding: 0.1rem 0.55rem;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.etichetta-stato.ok {
+  color: var(--ciano);
+}
+
+.etichetta-stato.attesa {
+  color: var(--ambra);
+}
+
+.etichetta-stato.errore {
+  color: var(--errore);
+}
+
+.percorso {
+  overflow-wrap: anywhere;
+}
+
+/* Impostazioni → Diagnostica del motore: un blocco di testo da leggere e copiare */
+.diagnostica-azioni {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.8rem;
+}
+
+.diagnostica-errore {
+  color: var(--errore);
+}
+
+/* le tre frequenze una sotto l'altra, e cosa non va, prima del blocco di testo */
+.diagnostica-frequenze {
+  margin: 0.8rem 0 0;
+  padding: 0;
+  list-style: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.diagnostica-avvisi,
+.audio-pd-avviso {
+  margin-top: 0.8rem;
+  padding: 0.1rem 1rem;
+  max-width: 62ch;
+  background: var(--ambra-scuro);
+  border-left: 3px solid var(--ambra);
+  border-radius: var(--raggio);
+}
+
+/* Impostazioni → Avanzate → Audio di Pd: tre scelte spiegate, poi il pulsante che le applica */
+.audio-pd-buffer {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+/* la riga per chi conosce Pd si distingue da quella per tutti con un filetto, non con un altro colore */
+.audio-pd-pd {
+  padding-left: 0.7rem;
+  border-left: 2px solid var(--linea);
+}
+
+.audio-pd-pd code {
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, Menlo, monospace;
+  font-size: 0.95em;
+}
+
+/* mentre il motore riparte (o c'è una sola scelta) i controlli si vedono fermi */
+.audio-pd select:disabled,
+.audio-pd .campo input:disabled {
+  opacity: 0.55;
+}
+
+.audio-pd-avviso {
+  padding: 0.1rem 1rem;
+  max-width: 62ch;
+}
+
+.audio-pd-azioni {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+
+.audio-pd-stato {
+  margin: 0.6rem 0 0;
+  color: var(--ambra);
+}
+
+.audio-pd-errore {
+  margin: 0.6rem 0 0;
+  max-width: 62ch;
+  color: var(--errore);
+}
+
+.diagnostica-testo {
+  margin: 0.8rem 0 0;
+  padding: 0.8rem 1rem;
+  max-height: 24rem;
+  overflow: auto;
+  background: var(--notte);
+  border: 1px solid var(--linea);
+  border-radius: var(--raggio);
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, Menlo, monospace;
+  font-size: 0.82rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+kbd {
+  font: inherit;
+  font-size: 0.85rem;
+  padding: 0.1rem 0.45rem;
+  border: 1px solid var(--linea-forte);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+}
+
+.registro {
+  list-style: none;
+  margin: 0.6rem 0 0;
+  padding: 0;
+  max-height: 18rem;
+  overflow-y: auto;
+}
+
+.registro li {
+  display: grid;
+  grid-template-columns: 11rem 1fr auto;
+  gap: 1rem;
+  padding: 0.3rem 0;
+}
+
+/* --- barra del lettore --------------------------------------------------------------- */
+
+.player-bar {
+  grid-area: player;
+  background: var(--asfalto);
+  border-top: 1px solid var(--linea);
+  padding: 0.75rem 1.25rem 0.9rem;
+}
+
+.player-riga {
+  display: grid;
+  grid-template-columns: minmax(12rem, 1fr) minmax(20rem, 2fr) minmax(10rem, 1fr);
+  gap: 1.5rem;
+  align-items: center;
+}
+
+.brano-corrente,
+.brano-corrente-testi {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.brano-corrente-testi {
+  gap: 0.5rem;
+}
+
+.copertina-scheda {
+  flex: none;
+  cursor: pointer;
+}
+
+/* nella barra in basso il menu del brano si apre verso l'alto */
+.player-bar .menu:not(.al-puntatore) {
+  top: auto;
+  bottom: 100%;
+  right: auto;
+  left: 0;
+}
+
+.brano-corrente .testi {
+  display: grid;
+  min-width: 0;
+}
+
+.brano-corrente .titolo {
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.brano-corrente .artista {
+  font-size: 0.85rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.volume .modalita {
+  margin-right: 0.75rem;
+}
+
+/* selettore a due opzioni: la modalità in cui sei è piena, l'altra è solo testo */
+.modalita {
+  display: flex;
+  padding: 2px;
+  border: 1px solid var(--linea);
+  border-radius: var(--raggio);
+  background: var(--notte);
+}
+
+.modalita button {
+  border: none;
+  background: none;
+  color: var(--tenue);
+  padding: 0.25rem 0.65rem;
+  font-size: 0.85rem;
+}
+
+.modalita button:hover:not(:disabled) {
+  color: var(--testo);
+}
+
+.modalita button.attiva {
+  background: var(--ciano-scuro);
+  color: var(--ciano);
+  cursor: default;
+}
+
+.volume .attiva {
+  border-color: var(--ciano);
+  color: var(--ciano);
+}
+
+.trasporto {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.pulsanti {
+  display: flex;
+  justify-content: center;
+  gap: 0.5rem;
+}
+
+/* a destra di «Avanti» senza spostare il centro: non conta nella larghezza del gruppo
+   (la sua larghezza più lo spazio tra i pulsanti), così Play resta sotto il brano */
+.pulsanti .ripeti {
+  margin-right: -2.5rem;
+}
+
+.pulsanti .play {
+  width: 2.6rem;
+  height: 2.6rem;
+  border-radius: 50%;
+  background: var(--testo);
+  color: var(--notte);
+  border: none;
+  font-size: 0.95rem;
+}
+
+/* in caricamento il pulsante diventa la tessera del logo, con l'onda che scorre */
+.pulsanti .play.in-caricamento {
+  display: grid;
+  place-items: center;
+  background: var(--asfalto-alto);
+  opacity: 1;
+}
+
+.barra-posizione {
+  display: grid;
+  grid-template-columns: 4.5rem 1fr 4.5rem;
+  gap: 0.75rem;
+  align-items: center;
+}
+
+.barra-posizione .tempo {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--tenue);
+  text-align: center;
+}
+
+button.tempo:hover {
+  color: var(--testo);
+}
+
+.volume {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.volume input {
+  width: 8rem;
+}
+
+.volume .muto {
+  display: grid;
+  place-items: center;
+}
+
+.volume .muto.attiva {
+  color: var(--ambra);
+}
+
+/* sotto 1420 px i controlli di destra non stanno nel loro quarto di riga: la colonna si allarga
+   quanto serve e il resto si stringe, così non entrano nel trasporto */
+@media (min-width: 761px) and (max-width: 1420px) {
+  .player-riga {
+    grid-template-columns: minmax(12rem, 1fr) minmax(20rem, 2fr) minmax(max-content, 1fr);
+  }
+}
+
+/* sotto 1100 px nemmeno così: vanno su due righe, a coppie. Le due icone in colonna, il volume
+   sotto Plain/Adaptive e largo quanto lui */
+@media (min-width: 761px) and (max-width: 1100px) {
+  .volume {
+    display: grid;
+    grid-template-columns: auto auto;
+    justify-content: end;
+    gap: 0.4rem 0.5rem;
+  }
+
+  .volume .modalita {
+    margin-right: 0;
+  }
+
+  .volume input {
+    width: 100%;
+    margin-inline: 0;
+  }
+}
+
+/* La mappa del brano: l'elemento forte dell'interfaccia. Ogni sezione è larga quanto dura;
+   la pre-sezione è la parte tratteggiata a sinistra; la testina mostra dove siamo. */
+.sezioni {
+  margin-bottom: 0.75rem;
+}
+
+.striscia {
+  display: flex;
+  gap: 3px;
+  height: 3.1rem;
+}
+
+.sezione {
+  position: relative;
+  flex-basis: 0;
+  min-width: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.25rem;
+  padding: 0.35rem 0.5rem;
+  border-radius: 2px;
+  border: 1px solid var(--linea);
+  background:
+    repeating-linear-gradient(-45deg, var(--linea) 0 2px, transparent 2px 7px) left / var(--pre) 100%
+      no-repeat,
+    var(--notte);
+  color: var(--tenue);
+  overflow: hidden;
+}
+
+.sezione .nome {
+  font-family: var(--insegna);
+  font-weight: 600;
+  font-size: 1rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sezione .tipo {
+  font-size: 0.85rem;
+}
+
+.sezione.corrente {
+  border-color: var(--ciano);
+  color: var(--testo);
+  background:
+    repeating-linear-gradient(-45deg, var(--ciano-scuro) 0 2px, transparent 2px 7px) left / var(--pre)
+      100% no-repeat,
+    color-mix(in srgb, var(--ciano) 14%, var(--notte));
+  box-shadow: 0 0 12px color-mix(in srgb, var(--ciano) 35%, transparent);
+}
+
+.sezione.corrente .nome {
+  color: var(--ciano);
+}
+
+.sezione.in-attesa {
+  border-color: var(--ambra);
+  color: var(--ambra);
+  animation: attesa 1s ease-in-out infinite alternate;
+}
+
+.sezione.vuota {
+  border-style: dashed;
+}
+
+.testina {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--testo);
+  pointer-events: none;
+}
+
+.stato-attesa {
+  min-height: 1.3rem;
+  margin: 0.3rem 0 0;
+  color: var(--ambra);
+  font-size: 0.9rem;
+}
+
+@keyframes attesa {
+  from {
+    background-color: var(--notte);
+  }
+  to {
+    background-color: var(--ambra-scuro);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sezione.in-attesa {
+    animation: none;
+    background-color: var(--ambra-scuro);
+  }
+}
+
+.avviso {
+  position: fixed;
+  z-index: 10;
+  right: 1.25rem;
+  bottom: 9rem;
+  max-width: 28rem;
+  pointer-events: none;
+}
+
+.avviso:not(:empty) {
+  background: var(--asfalto-alto);
+  border: 1px solid var(--linea);
+  border-radius: var(--raggio);
+  padding: 0.6rem 0.9rem;
+}
+
+/* --- avviso di aggiornamento: una riga in cima al contenuto, la finestra solo mentre installa --- */
+
+.aggiornamento {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem 1.5rem;
+  margin: 0 0 1.25rem;
+  padding: 0.6rem 0.9rem;
+  background: var(--asfalto);
+  border: 1px solid var(--linea);
+  border-left: 3px solid var(--ciano);
+  border-radius: var(--raggio);
+}
+
+.aggiornamento.fallito {
+  border-left-color: var(--errore);
+}
+
+.aggiornamento p {
+  margin: 0;
+}
+
+.agg-testo {
+  display: grid;
+  gap: 0.15rem;
+  min-width: 0;
+  max-width: 62ch;
+}
+
+.agg-dettaglio {
+  color: var(--tenue);
+  font-size: 0.9em;
+}
+
+.aggiornamento .agg-errore {
+  color: var(--errore);
+}
+
+.aggiornamento a,
+.agg-dialogo a {
+  color: var(--ciano);
+  text-decoration: underline;
+}
+
+.agg-azioni {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.agg-velo {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--notte) 62%, transparent);
+  animation: agg-velo 0.18s ease-out;
+}
+
+@keyframes agg-velo {
+  from {
+    opacity: 0;
+  }
+}
+
+.agg-dialogo {
+  display: grid;
+  gap: 0.6rem;
+  width: min(26rem, calc(100vw - 2rem));
+  padding: 1.25rem 1.5rem;
+  background: var(--asfalto-alto);
+  border: 1px solid var(--linea-forte);
+  border-radius: calc(var(--raggio) * 1.5);
+  box-shadow: 0 0.75rem 2rem color-mix(in srgb, var(--ombra) calc(50% * var(--ombra-forza)), transparent);
+}
+
+.agg-dialogo:focus-visible {
+  outline: none;
+}
+
+.agg-dialogo p {
+  margin: 0;
+}
+
+.agg-dialogo .agg-peso {
+  color: var(--tenue);
+  font-variant-numeric: tabular-nums;
+}
+
+.agg-dialogo .agg-nota {
+  color: var(--tenue);
+  font-size: 0.9em;
+}
+
+.agg-barra {
+  height: 0.4rem;
+  overflow: hidden;
+  border-radius: var(--raggio);
+  background: var(--linea);
+}
+
+.agg-barra span {
+  display: block;
+  height: 100%;
+  background: var(--ciano);
+  transition: width 0.3s linear;
+}
+
+/* senza una misura (verifica, installazione, riavvio) la barra scorre: l'app non è ferma */
+.agg-barra.senza-misura span {
+  width: 35%;
+  animation: agg-scorre 1.4s ease-in-out infinite;
+}
+
+@keyframes agg-scorre {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(300%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .agg-velo {
+    animation: none;
+  }
+
+  .agg-barra span {
+    transition: none;
+  }
+
+  .agg-barra.senza-misura span {
+    animation: none;
+    width: 100%;
+    opacity: 0.45;
+  }
+}
+
+/* --- libreria come le app di streaming --------------------------------------------- */
+
+.raccolte {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  border-top: 1px solid var(--linea);
+  padding-top: 1rem;
+}
+
+.raccolte-testa {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 0.5rem 0.5rem;
+}
+
+.raccolte-testa h2 {
+  font-family: var(--corpo);
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--tenue);
+}
+
+.raccolta {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  text-align: left;
+  background: none;
+  border: none;
+  padding: 0.35rem 0.5rem;
+}
+
+.raccolta:hover:not(:disabled) {
+  background: var(--asfalto-alto);
+}
+
+.raccolta.attiva {
+  background: var(--asfalto-alto);
+}
+
+.raccolta.attiva .nome {
+  color: var(--ciano);
+}
+
+.raccolta > span:last-child,
+.scheda-album .apri {
+  display: grid;
+  min-width: 0;
+}
+
+.raccolta .nome,
+.scheda-album .nome {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.raccolta .sotto,
+.scheda-album .sotto {
+  font-size: 0.8rem;
+  color: var(--tenue);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* playlist della barra: "⋯" a destra, visibile al passaggio come nelle righe dei brani */
+.con-menu {
+  display: flex;
+  align-items: center;
+}
+
+.con-menu > .raccolta {
+  flex: 1;
+  min-width: 0;
+}
+
+/* lo sfondo copre anche il "⋯", e resta mentre la tendina è aperta */
+.con-menu:hover,
+.con-menu:has(> .raccolta.attiva),
+.con-menu:has([aria-expanded='true']) {
+  background: var(--asfalto-alto);
+}
+
+.con-menu > .raccolta:hover:not(:disabled),
+.con-menu > .raccolta.attiva {
+  background: none;
+}
+
+.con-menu .menu-azioni > .icona {
+  opacity: 0;
+  font-size: 1.1rem;
+}
+
+.con-menu:hover .menu-azioni > .icona,
+.con-menu .menu-azioni > .icona:focus-visible,
+.con-menu .menu-azioni > .icona[aria-expanded='true'] {
+  opacity: 1;
+}
+
+.nome-in-modifica {
+  flex: 1;
+  min-width: 0;
+}
+
+.nome-in-modifica input {
+  width: 100%;
+}
+
+.in-fondo {
+  border-top: 1px solid var(--linea);
+  padding-top: 0.75rem !important;
+}
+
+.barra-alta {
+  position: sticky;
+  top: -1.5rem;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: -1.5rem -2rem 1.25rem;
+  padding: 0.9rem 2rem;
+  background: color-mix(in srgb, var(--notte) 88%, transparent);
+  backdrop-filter: blur(8px);
+}
+
+.barra-alta .ricerca {
+  margin-left: 0.75rem;
+  width: min(24rem, 100%);
+  border-radius: 999px;
+  padding: 0.45rem 1rem;
+}
+
+button.icona {
+  background: none;
+  border: none;
+  padding: 0.25rem 0.45rem;
+  color: var(--tenue);
+  line-height: 1;
+}
+
+button.icona:hover:not(:disabled) {
+  color: var(--testo);
+}
+
+button.icona.tonda {
+  width: 2rem;
+  height: 2rem;
+  border-radius: 50%;
+  background: var(--asfalto);
+  font-size: 1.3rem;
+}
+
+/* copertine: quadrate e con angoli appena smussati; gli artisti sono tondi */
+.copertina {
+  display: block;
+  aspect-ratio: 1;
+  width: 100%;
+  object-fit: cover;
+  border-radius: var(--raggio);
+  background: var(--asfalto-alto);
+}
+
+.copertina.vuota {
+  display: grid;
+  place-items: center;
+  font-family: var(--insegna);
+  font-size: 2.5rem;
+  color: var(--onda);
+}
+
+.copertina.mini {
+  width: 2.5rem;
+  height: 2.5rem;
+  flex: none;
+  font-size: 1rem;
+}
+
+.copertina.piccola {
+  width: 3.5rem;
+  height: 3.5rem;
+  flex: none;
+  font-size: 1.3rem;
+}
+
+.copertina.grande {
+  width: 13rem;
+  height: 13rem;
+  flex: none;
+  box-shadow: 0 1rem 2.5rem color-mix(in srgb, var(--ombra) calc(45% * var(--ombra-forza)), transparent);
+  font-size: 5rem;
+}
+
+.copertina.tonda {
+  border-radius: 50%;
+}
+
+.copertina.mosaico {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  overflow: hidden;
+}
+
+.copertina.mosaico .copertina {
+  border-radius: 0;
+}
+
+.copertina.preferiti {
+  display: grid;
+  place-items: center;
+  background: linear-gradient(135deg, var(--ciano-scuro), var(--copertina-fine));
+  color: var(--ciano);
+}
+
+.griglia {
+  list-style: none;
+  margin: 0 0 2rem;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr));
+  gap: 1.25rem 1rem;
+}
+
+.scheda-album {
+  position: relative;
+}
+
+.scheda-album .apri {
+  width: 100%;
+  gap: 0.2rem;
+  text-align: left;
+  background: none;
+  border: none;
+  padding: 0.6rem;
+  border-radius: calc(var(--raggio) * 2);
+}
+
+.scheda-album .apri:hover {
+  background: var(--asfalto);
+}
+
+.scheda-album .copertina {
+  margin-bottom: 0.45rem;
+}
+
+.scheda-album.artista .apri {
+  text-align: center;
+}
+
+.play-grande {
+  width: 3.25rem;
+  height: 3.25rem;
+  border-radius: 50%;
+  border: none;
+  background: var(--ciano);
+  color: var(--notte);
+  font-size: 1.2rem;
+  padding: 0;
+}
+
+.play-grande:hover:not(:disabled) {
+  transform: scale(1.05);
+}
+
+.play-grande.sovrapposto {
+  position: absolute;
+  right: 1.1rem;
+  top: calc(100% - 7.25rem);
+  width: 2.75rem;
+  height: 2.75rem;
+  font-size: 1rem;
+  opacity: 0;
+  box-shadow: 0 0.5rem 1rem color-mix(in srgb, var(--ombra) calc(40% * var(--ombra-forza)), transparent);
+  transition: opacity 0.15s;
+}
+
+.scheda-album:hover .play-grande.sovrapposto,
+.play-grande.sovrapposto:focus-visible {
+  opacity: 1;
+}
+
+/* intestazione: il colore della copertina sfuma nella notte, come un'insegna sull'asfalto */
+.intestazione {
+  --tinta: var(--asfalto-alto);
+  margin: -1.25rem -2rem 1.5rem;
+  padding: 2.5rem 2rem 1.25rem;
+  background: linear-gradient(180deg, var(--tinta) 0%, color-mix(in srgb, var(--tinta) 35%, var(--notte)) 70%, var(--notte) 100%);
+  transition: background 0.4s;
+}
+
+.intestazione-corpo {
+  display: flex;
+  align-items: flex-end;
+  gap: 1.5rem;
+}
+
+.intestazione-testo {
+  min-width: 0;
+}
+
+.intestazione .tipo {
+  margin: 0 0 0.3rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.intestazione h1 {
+  font-size: clamp(2.5rem, 6vw, 4.75rem);
+  line-height: 1;
+  letter-spacing: -0.01em;
+  margin-bottom: 0.75rem;
+  overflow-wrap: anywhere;
+}
+
+.intestazione h1.lungo {
+  font-size: clamp(2rem, 4vw, 3rem);
+}
+
+.intestazione .dettagli {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.9rem;
+  color: color-mix(in srgb, var(--testo) 80%, transparent);
+  font-size: 0.9rem;
+}
+
+.link.forte {
+  font-weight: 600;
+  color: var(--testo);
+}
+
+.intestazione-azioni {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-top: 1.5rem;
+}
+
+.intestazione-azioni form {
+  display: flex;
+}
+
+.sezione-titolo {
+  margin: 1.75rem 0 0.75rem;
+}
+
+/* elenco dei brani: numero (play al passaggio), titolo e artista, album, cuore, durata, menu */
+.elenco-brani {
+  display: grid;
+}
+
+.elenco-brani .riga {
+  display: grid;
+  grid-template-columns: 2.5rem minmax(0, 1fr) 2.5rem 4rem 2.5rem;
+  gap: 0.75rem;
+  align-items: center;
+  padding: 0.35rem 0.5rem;
+  border-radius: var(--raggio);
+}
+
+.elenco-brani.con-album .riga {
+  /* il titolo ha più posto dell'album: sotto di lui vanno a capo i box delle sezioni */
+  grid-template-columns: 2.5rem minmax(0, 2.2fr) minmax(0, 1fr) 2.5rem 4rem 2.5rem;
+}
+
+.elenco-brani .riga.testa {
+  color: var(--tenue);
+  font-size: 0.85rem;
+  border-bottom: 1px solid var(--linea);
+  border-radius: 0;
+  margin-bottom: 0.4rem;
+}
+
+.elenco-brani .riga:not(.testa):hover,
+.elenco-brani .riga:focus-within {
+  background: var(--asfalto);
+}
+
+/* intestazioni che ordinano: il clic va da crescente a decrescente a ordine naturale; la freccia sta solo su quella attiva */
+.elenco-brani .testa-titolo {
+  display: flex;
+  gap: 1.1rem;
+  min-width: 0;
+}
+
+.elenco-brani .testa button.ordina {
+  background: none;
+  border: none;
+  padding: 0;
+  color: inherit;
+  font-size: inherit;
+  white-space: nowrap;
+}
+
+.elenco-brani .testa button.ordina:hover,
+.elenco-brani .testa button.ordina.attiva {
+  color: var(--testo);
+}
+
+.elenco-brani .testa .freccia {
+  margin-left: 0.3rem;
+  color: var(--ciano);
+}
+
+/* con un ordinamento attivo una playlist non si riordina a mano: lo dice, e offre la via d'uscita */
+.nota-ordine {
+  margin: 0 0 0.6rem;
+  font-size: 0.85rem;
+  color: var(--tenue);
+}
+
+.nota-ordine .link {
+  margin-left: 0.5rem;
+  color: var(--ciano);
+}
+
+/* durante il trascinamento di un brano, la playlist della barra sotto il puntatore è il bersaglio */
+.con-menu[data-bersaglio='si'] {
+  background: var(--asfalto-alto);
+  box-shadow: inset 0 0 0 2px var(--secondario);
+}
+
+.elenco-brani .posizione {
+  position: relative;
+  text-align: center;
+  color: var(--tenue);
+}
+
+.suona-riga {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+}
+
+.riga:hover .suona-riga,
+.suona-riga:focus-visible {
+  opacity: 1;
+  color: var(--testo) !important;
+}
+
+.riga:hover .numero {
+  visibility: hidden;
+}
+
+/* riordino a mano (playlist): la maniglia compare nel margine sinistro al passaggio del mouse, come su Spotify.
+   La riga presa si attenua, una linea ambra segna il posto, un fantasma col titolo segue il puntatore. */
+.elenco-brani.ordinabile .riga {
+  padding-left: 1.4rem;
+}
+
+.elenco-brani .maniglia {
+  position: absolute;
+  left: -1.15rem;
+  top: 50%;
+  box-sizing: content-box;
+  width: 0.6rem;
+  height: 1.1rem;
+  padding: 0.35rem 0.15rem;
+  transform: translateY(-50%);
+  opacity: 0;
+  cursor: grab;
+  touch-action: none;
+  color: var(--tenue);
+  background: radial-gradient(circle, currentColor 1.1px, transparent 1.6px) 0 0 / 0.3rem 0.37rem;
+  background-origin: content-box;
+  background-clip: content-box;
+}
+
+.riga:hover .maniglia {
+  opacity: 1;
+}
+
+.riga .maniglia:hover {
+  color: var(--testo);
+}
+
+.elenco-brani .riga.trascinata {
+  opacity: 0.4;
+}
+
+.elenco-brani .riga.rilascio-sopra {
+  box-shadow: 0 -2px 0 var(--secondario);
+}
+
+.elenco-brani .riga.rilascio-sotto {
+  box-shadow: 0 2px 0 var(--secondario);
+}
+
+.fantasma-riga {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 50;
+  max-width: 22rem;
+  padding: 0.35rem 0.75rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
+  background: var(--asfalto-alto);
+  border: 1px solid var(--secondario);
+  border-radius: var(--raggio);
+  box-shadow: 0 14px 30px color-mix(in srgb, var(--ombra) calc(55% * var(--ombra-forza)), transparent);
+  opacity: 0.95;
+}
+
+.titolo-cella {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.titolo-testo {
+  display: grid;
+  min-width: 0;
+}
+
+.titolo-testo .titolo {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-width: 0;
+}
+
+.titolo-nome {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Un brano con scheda ha una seconda riga, i box delle sezioni: la cella del titolo occupa le due
+   righe (subgrid) e le altre celle restano centrate su titolo e artista, come nei brani senza scheda. */
+.elenco-brani .riga.con-sezioni {
+  grid-template-rows: auto auto;
+  row-gap: 0.4rem;
+  padding-bottom: 0.55rem;
+}
+
+.elenco-brani .riga.con-sezioni > [role='cell'] {
+  grid-row: 1;
+}
+
+.elenco-brani .riga.con-sezioni > .titolo-cella {
+  grid-row: 1 / span 2;
+  display: grid;
+  grid-template-rows: subgrid;
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: 0.4rem;
+}
+
+.elenco-brani.con-album .riga.con-sezioni > .titolo-cella {
+  grid-template-columns: auto minmax(0, 1fr);
+}
+
+/* La mappa del brano in miniatura: un tasto per sezione, nell'ordine della scheda. Ogni box è largo
+   quanto il suo nome (almeno 3,25rem per colpirlo al volo, al più 9rem) e i box vanno a capo dentro
+   la colonna Titolo: con 15 sezioni o un nome lungo la riga si fa più alta, mai più larga. */
+.anteprima-sezioni {
+  grid-row: 2;
+  grid-column: -2;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.anteprima-sezioni .box {
+  flex: 0 0 auto;
+  min-width: 3.25rem;
+  max-width: 9rem;
+  height: 1.75rem;
+  padding: 0 0.6rem;
+  border: 1px solid var(--linea);
+  border-radius: var(--raggio);
+  background: var(--asfalto);
+  color: var(--tenue);
+  font-family: var(--insegna);
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* la riga sotto il mouse prende il colore dei box: questi salgono di un tono per restare tasti */
+.riga:hover .anteprima-sezioni .box:not(.corrente, .in-attesa) {
+  border-color: var(--linea-forte);
+  background: var(--asfalto-alto);
+  color: var(--testo);
+}
+
+.riga .anteprima-sezioni .box:not(.corrente, .in-attesa):hover {
+  border-color: var(--tenue);
+}
+
+.anteprima-sezioni .box.corrente {
+  border-color: var(--ciano);
+  color: var(--ciano);
+  background: var(--ciano-scuro);
+}
+
+.anteprima-sezioni .box.in-attesa {
+  border-color: var(--ambra);
+  color: var(--ambra);
+  animation: attesa 1s ease-in-out infinite alternate;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .anteprima-sezioni .box.in-attesa {
+    animation: none;
+    background-color: var(--ambra-scuro);
+  }
+}
+
+.riga .link.artista {
+  font-size: 0.85rem;
+  justify-self: start;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.riga.corrente .titolo {
+  color: var(--ciano);
+}
+
+.cuore {
+  font-size: 1.05rem;
+}
+
+.riga .cuore:not(.attivo) {
+  opacity: 0;
+}
+
+.riga:hover .cuore,
+.riga .cuore:focus-visible {
+  opacity: 1;
+}
+
+button.icona.cuore.attivo {
+  color: var(--ciano);
+}
+
+/* tre barre che salgono e scendono: il brano che suona adesso */
+.equalizzatore {
+  display: inline-block;
+  width: 0.9rem;
+  height: 0.8rem;
+  background: linear-gradient(var(--ciano), var(--ciano)) 0 100% / 3px 60% no-repeat,
+    linear-gradient(var(--ciano), var(--ciano)) 50% 100% / 3px 100% no-repeat,
+    linear-gradient(var(--ciano), var(--ciano)) 100% 100% / 3px 40% no-repeat;
+  animation: equalizza 0.9s ease-in-out infinite alternate;
+}
+
+@keyframes equalizza {
+  to {
+    background-size: 3px 30%, 3px 50%, 3px 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .equalizzatore {
+    animation: none;
+  }
+}
+
+.menu-azioni {
+  position: relative;
+}
+
+.riga .menu-azioni > .icona {
+  opacity: 0;
+  font-size: 1.1rem;
+}
+
+.riga:hover .menu-azioni > .icona,
+.menu-azioni > .icona:focus-visible,
+.menu-azioni > .icona[aria-expanded='true'] {
+  opacity: 1;
+}
+
+.menu {
+  position: absolute;
+  right: 0;
+  top: 100%;
+  z-index: 20;
+  min-width: 15rem;
+  max-height: 60vh;
+  overflow-y: auto;
+  display: grid;
+  padding: 0.35rem;
+  background: var(--asfalto-alto);
+  border: 1px solid var(--linea-forte);
+  border-radius: calc(var(--raggio) * 1.5);
+  box-shadow: 0 0.75rem 2rem color-mix(in srgb, var(--ombra) calc(50% * var(--ombra-forza)), transparent);
+}
+
+/* dal tasto destro: si apre dove punta il mouse */
+.menu.al-puntatore {
+  position: fixed;
+  right: auto;
+}
+
+.menu button {
+  background: none;
+  border: none;
+  text-align: left;
+  padding: 0.45rem 0.65rem;
+}
+
+.menu button:hover:not(:disabled):not([aria-disabled='true']) {
+  background: var(--linea);
+}
+
+/* spenta ma a fuoco: il motivo (title) si legge, l'azione non parte */
+.menu button[aria-disabled='true'] {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.menu hr {
+  width: 100%;
+  border: none;
+  border-top: 1px solid var(--linea);
+  margin: 0.3rem 0;
+}
+
+.menu-gruppo {
+  margin: 0.2rem 0.65rem;
+  font-size: 0.8rem;
+  color: var(--tenue);
+}
+
+/* la voce con una nota a destra (il menu dell'onda: dove agisce) */
+.menu button.con-dettaglio {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.5rem;
+  white-space: nowrap;
+}
+
+.menu .dettaglio {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  color: var(--tenue);
+  font-size: 0.8rem;
+}
+
+/* il tasto che fa la stessa cosa della voce, in fondo a destra */
+.menu .tasto-voce {
+  font: inherit;
+  font-size: 0.75rem;
+  padding: 0 0.35rem;
+  border: 1px solid var(--linea);
+  border-radius: 0.25rem;
+  color: var(--tenue);
+}
+
+@media (max-width: 760px) {
+  .app {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      'sidebar'
+      'contenuto'
+      'player';
+    grid-template-rows: auto 1fr auto;
+  }
+
+  .sidebar {
+    flex-direction: row;
+    align-items: center;
+    padding: 0.5rem;
+    border-right: none;
+    border-bottom: 1px solid var(--linea);
+  }
+
+  .sidebar ul {
+    display: flex;
+  }
+
+  .player-riga {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .contenuto {
+    padding: 1rem;
+  }
+
+  /* la barra alta esce dal contenuto quanto il suo padding, qui 1rem e non 2rem */
+  .barra-alta {
+    top: -1rem;
+    margin: -1rem -1rem 1rem;
+    padding: 0.75rem 1rem;
+  }
+
+  /* come la barra alta: l'intestazione dell'album arriva ai bordi del contenuto */
+  .intestazione {
+    margin: -1rem -1rem 1.5rem;
+    padding: 2rem 1rem 1.25rem;
+  }
+
+  .raccolte {
+    display: none;
+  }
+
+  .intestazione-corpo {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .elenco-brani.con-album .riga {
+    grid-template-columns: 2.5rem minmax(0, 1fr) 2.5rem 4rem 2.5rem;
+  }
+
+  .elenco-brani.con-album .riga > :nth-child(3) {
+    display: none;
+  }
+}
+
+/* --- editor della scheda: la forma d'onda è il piano di lavoro ------------------------- */
+
+.editor-titolo {
+  margin-right: auto;
+}
+
+.editor-titolo p {
+  margin: 0.1rem 0 0;
+}
+
+.non-salvata {
+  color: var(--ambra);
+  margin-left: 0.6rem;
+}
+
+/* un punto, non una barra: il segnale resta visibile senza spostare l'editor (Q12) */
+.non-salvata::before {
+  content: '';
+  display: inline-block;
+  width: 0.45rem;
+  height: 0.45rem;
+  border-radius: 50%;
+  background: var(--ambra);
+  margin-right: 0.35rem;
+  vertical-align: 0.1em;
+}
+
+.errori-scheda {
+  color: var(--errore);
+  margin: -0.5rem 0 1rem;
+}
+
+button.primario {
+  background: var(--ciano);
+  border-color: var(--ciano);
+  color: var(--notte);
+  font-weight: 600;
+}
+
+.lavoro {
+  color: var(--tenue);
+}
+
+/* attesa: l'onda del logo scorre di una lunghezza d'onda per giro, senza salti */
+.onda-attesa {
+  display: inline-flex;
+}
+
+.onda-attesa svg {
+  width: 1.6rem;
+  height: auto;
+}
+
+.onda-attesa.grande svg {
+  width: 4.5rem;
+}
+
+.onda-attesa .cresta {
+  stroke: var(--logo-onda);
+  animation: onda-scorre 1.1s linear infinite;
+}
+
+.onda-attesa .barra {
+  fill: var(--logo-barra);
+}
+
+@keyframes onda-scorre {
+  to {
+    transform: translateX(28px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .onda-attesa .cresta {
+    animation: none;
+  }
+}
+
+/* durante l'analisi il pulsante tiene la sua larghezza e mostra l'onda */
+button.in-analisi:disabled {
+  display: inline-grid;
+  place-items: center;
+  min-width: 5.5rem;
+  opacity: 1;
+}
+
+.attesa-centrata {
+  display: grid;
+  place-items: center;
+  min-height: 50vh;
+}
+
+/* comandi sopra l'onda: gruppi a pillola, un argomento ciascuno (griglia, dissolvenze, zoom) */
+.comandi-editor {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  margin-bottom: 0.4rem;
+}
+
+.gruppo {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.4rem;
+  padding: 0.2rem 0.45rem;
+  background: var(--asfalto);
+  border: 1px solid var(--linea);
+  border-radius: 999px;
+  color: var(--tenue);
+}
+
+.gruppo.zoom {
+  margin-left: auto;
+  gap: 0.15rem;
+}
+
+/* finestra stretta: un gruppo che non ci sta va a capo dentro di sé, e la pillola diventa riquadro */
+@media (max-width: 1100px) {
+  .comandi-editor .gruppo {
+    flex-wrap: wrap;
+    max-width: 100%;
+    border-radius: var(--raggio);
+  }
+}
+
+/* un numero con la sua unità accanto, senza le frecce native */
+.campo {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  color: var(--tenue);
+  font-size: 0.85rem;
+}
+
+.campo input[type='number'] {
+  width: 5.2rem;
+  background: var(--notte);
+  border: 1px solid var(--linea);
+  border-radius: var(--raggio);
+  padding: 0.25rem 0.45rem;
+  font-size: 0.95rem;
+  color: var(--testo);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  appearance: textfield;
+}
+
+.campo.stretto input[type='number'] {
+  width: 2.8rem;
+}
+
+.campo input[type='number']::-webkit-inner-spin-button,
+.campo input[type='number']::-webkit-outer-spin-button {
+  appearance: none;
+  margin: 0;
+}
+
+.campo input[type='number']:hover {
+  border-color: var(--linea-forte);
+}
+
+/* interruttore: la casella nativa ridisegnata come levetta; acceso = ciano */
+.interruttore {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: middle;
+  gap: 0.45rem;
+  color: var(--testo);
+  cursor: pointer;
+}
+
+.interruttore input {
+  appearance: none;
+  flex: none;
+  position: relative;
+  width: 2.1rem;
+  height: 1.2rem;
+  margin: 0;
+  border-radius: 999px;
+  background: var(--linea);
+  border: 1px solid var(--linea-forte);
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+}
+
+.interruttore input::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: calc(1.2rem - 6px);
+  height: calc(1.2rem - 6px);
+  border-radius: 50%;
+  background: var(--tenue);
+  transition: transform 0.15s, background 0.15s;
+}
+
+.interruttore input:checked {
+  background: var(--ciano-scuro);
+  border-color: var(--ciano);
+}
+
+.interruttore input:checked::after {
+  transform: translateX(0.9rem);
+  background: var(--ciano);
+}
+
+.interruttore input:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* pulsanti solo icona: tondi, il nome sta in aria-label e nel suggerimento */
+button.icona {
+  display: inline-grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  border-radius: 50%;
+  background: transparent;
+  border-color: transparent;
+  color: var(--tenue);
+}
+
+button.icona:hover:not(:disabled) {
+  background: var(--asfalto-alto);
+  border-color: var(--linea);
+  color: var(--testo);
+}
+
+button.icona[aria-pressed='true'] {
+  color: var(--ciano);
+  background: var(--ciano-scuro);
+}
+
+button.icona.pericolo:hover:not(:disabled) {
+  color: var(--errore);
+}
+
+button.con-icona {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.onda-scorri {
+  overflow-x: auto;
+  border: 1px solid var(--linea);
+  border-radius: var(--raggio);
+  background: var(--notte);
+  padding-top: 1.6rem;
+}
+
+.onda-piano {
+  position: relative;
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.onda-piano canvas {
+  display: block;
+}
+
+/* l'onda è fatta di tessere affiancate (un canvas ciascuna): ognuna sta alla sua x */
+.onda-piano .tessera-onda {
+  position: absolute;
+  top: 0;
+}
+
+.fascia-pre {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: repeating-linear-gradient(
+    -45deg,
+    color-mix(in srgb, var(--ciano) 22%, transparent) 0 2px,
+    transparent 2px 8px
+  );
+  border-left: 1px dashed var(--ciano);
+}
+
+.maniglia-pre {
+  position: absolute;
+  left: -6px;
+  bottom: 0;
+  width: 12px;
+  height: 18px;
+  background: var(--ciano-scuro);
+  border: 1px solid var(--ciano);
+  border-radius: 2px;
+  cursor: ew-resize;
+}
+
+/* Quattro linee che non si confondono, come in Reaper: segnaposti grigi (ciano se scelti),
+   cursore di modifica ambra tratteggiato, testina bianca con la punta. */
+.segnaposto {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--tenue);
+  cursor: ew-resize;
+}
+
+.segnaposto::before {
+  content: '';
+  position: absolute;
+  inset: 0 -6px;
+}
+
+.segnaposto .bandierina {
+  position: absolute;
+  top: -1.5rem;
+  left: 0;
+  white-space: nowrap;
+  font-family: var(--insegna);
+  font-weight: 600;
+  font-size: 0.85rem;
+  background: var(--asfalto-alto);
+  border: 1px solid var(--linea);
+  border-radius: 2px;
+  padding: 0 0.35rem;
+}
+
+.segnaposto.scelto {
+  background: var(--ambra);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--ambra) 50%, transparent);
+}
+
+.segnaposto .campo-bandierina {
+  width: 9rem;
+  color: var(--testo);
+  border-color: var(--ambra);
+  outline: none;
+  line-height: inherit;
+}
+
+.segnaposto.scelto .bandierina {
+  border-color: var(--ambra);
+  background: var(--ambra-scuro);
+}
+
+.segnaposto.suona .bandierina {
+  color: var(--ciano);
+}
+
+/* un triangolo di riproduzione davanti al nome della sezione che suona */
+.segnaposto.suona span.bandierina::before {
+  content: '';
+  display: inline-block;
+  border-left: 0.4rem solid var(--ciano);
+  border-top: 0.25rem solid transparent;
+  border-bottom: 0.25rem solid transparent;
+  margin-right: 0.3rem;
+}
+
+.segnaposto.fine {
+  background: var(--tenue);
+}
+
+.segnaposto.fine .bandierina {
+  left: auto;
+  right: 0;
+}
+
+.cursore {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 0;
+  border-left: 1px dashed var(--ambra);
+  pointer-events: none;
+}
+
+.testina-onda {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--testo);
+  pointer-events: none;
+}
+
+.testina-onda::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: -5px;
+  border: 6px solid transparent;
+  border-top-color: var(--testo);
+}
+
+/* barra di scorrimento sempre visibile (macOS la nasconde finché non si scorre).
+   Chrome ignora ::-webkit-scrollbar se c'è scrollbar-color: questa vale solo per gli altri. */
+@supports not selector(::-webkit-scrollbar) {
+  .onda-scorri {
+    scrollbar-color: var(--linea-forte) var(--asfalto);
+  }
+}
+
+.onda-scorri::-webkit-scrollbar {
+  height: 12px;
+}
+
+.onda-scorri::-webkit-scrollbar-track {
+  background: var(--asfalto);
+}
+
+.onda-scorri::-webkit-scrollbar-thumb {
+  background: var(--linea-forte);
+  border-radius: 6px;
+  border: 2px solid var(--asfalto);
+}
+
+.suggerimento {
+  color: var(--tenue);
+  font-size: 0.85rem;
+  margin: 0 0 0.6rem 0.6rem;
+}
+
+/* una griglia proposta è in attesa del tuo orecchio: ambra, come tutto ciò che aspetta */
+.suggerimento.proposta {
+  color: var(--ambra);
+}
+
+.cursore-azioni {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  margin: 0.6rem 0 1.25rem;
+}
+
+.lettura-cursore {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.6rem;
+  margin-right: 0.4rem;
+  padding: 0.2rem 0.7rem;
+  border: 1px dashed var(--ambra);
+  border-radius: var(--raggio);
+}
+
+.lettura-cursore .tempo {
+  color: var(--ambra);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Play/Pausa del brano della scheda: pieno come quello della barra del lettore, un po' più piccolo */
+button.icona.play-editor {
+  width: 2.2rem;
+  height: 2.2rem;
+  margin-right: 0.35rem;
+  background: var(--testo);
+  color: var(--notte);
+}
+
+button.icona.play-editor:hover:not(:disabled) {
+  background: var(--testo);
+  color: var(--notte);
+  filter: brightness(0.88);
+}
+
+/* in caricamento è la tessera del logo con l'onda che scorre, come nella barra */
+button.icona.play-editor.in-caricamento {
+  background: var(--asfalto-alto);
+  opacity: 1;
+}
+
+/* finestra stretta: la tabella scorre da sola, come un foglio di calcolo, non la pagina */
+.sezioni-scorri {
+  overflow-x: auto;
+}
+
+.sezioni-editor {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.sezioni-editor th {
+  text-align: left;
+  font-weight: 500;
+  font-size: 0.85rem;
+  color: var(--tenue);
+  border-bottom: 1px solid var(--linea);
+  padding: 0.4rem 0.5rem;
+}
+
+.sezioni-editor td {
+  padding: 0.35rem 0.5rem;
+  border-bottom: 1px solid var(--asfalto-alto);
+  vertical-align: middle;
+}
+
+.sezioni-editor tbody tr:hover td {
+  background: var(--asfalto);
+}
+
+/* due evidenziazioni (Q14): ambra = la sezione su cui lavori, ciano = quella che suona,
+   come nella barra del lettore; se coincidono si vedono tutte e due */
+.sezioni-editor tr.scelta td {
+  background: var(--asfalto-alto);
+}
+
+.sezioni-editor tr.scelta td:first-child {
+  box-shadow: inset 3px 0 0 var(--ambra);
+}
+
+.sezioni-editor tr.suona td:first-child {
+  box-shadow: inset 3px 0 0 var(--ciano);
+}
+
+.sezioni-editor tr.scelta.suona td:first-child {
+  box-shadow:
+    inset 3px 0 0 var(--ambra),
+    inset 6px 0 0 var(--ciano);
+}
+
+.sezioni-editor tr.suona input.nome {
+  color: var(--ciano);
+}
+
+.in-riproduzione {
+  display: inline-flex;
+  color: var(--ciano);
+  margin-right: 0.25rem;
+  vertical-align: middle;
+}
+
+/* il nome si legge come testo e diventa un campo solo quando lo tocchi */
+.sezioni-editor input.nome {
+  width: 11rem;
+  background: transparent;
+  border: 1px solid transparent;
+  font-family: var(--insegna);
+  font-weight: 600;
+  font-size: 1.05rem;
+  letter-spacing: 0.02em;
+}
+
+.sezioni-editor input.nome:hover {
+  border-color: var(--linea);
+}
+
+.sezioni-editor input.nome:focus {
+  background: var(--notte);
+  border-color: var(--linea-forte);
+}
+
+.sezioni-editor .battuta {
+  margin-left: 0.5rem;
+  color: var(--tenue);
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.sezioni-editor .pre {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+/* si ripete / prosegue: due scelte che si vedono entrambe, quella attiva in ciano */
+.segmenti {
+  display: inline-flex;
+  padding: 2px;
+  background: var(--notte);
+  border: 1px solid var(--linea);
+  border-radius: 999px;
+}
+
+.segmenti button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.2rem 0.7rem;
+  background: transparent;
+  border: 0;
+  border-radius: 999px;
+  color: var(--tenue);
+  font-size: 0.85rem;
+}
+
+.segmenti button:hover {
+  color: var(--testo);
+}
+
+.segmenti button[aria-checked='true'] {
+  background: var(--ciano-scuro);
+  color: var(--ciano);
+}
+
+.sezioni-editor .azioni {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.sezioni-editor .azioni > * + * {
+  margin-left: 0.2rem;
+}
+
+.sezioni-editor tr.fine td {
+  border-bottom: 0;
+}
+
+/* pannello «avanzate» di una sezione: chiuso di default, sotto la sua riga (Q22, Q23).
+   Il pulsante resta ciano quando la sezione ha una transizione o un giro suoi. */
+.sezioni-editor .avanzate-apri[aria-expanded='true'],
+.sezioni-editor .avanzate-apri.con-valori {
+  color: var(--ciano);
+}
+
+.sezioni-editor tr.avanzate td {
+  padding-top: 0.15rem;
+  padding-bottom: 0.6rem;
+}
+
+.avanzate-corpo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem 2rem;
+  padding-left: 0.5rem;
+}
+
+.avanzate-gruppo {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.avanzate-nome {
+  color: var(--tenue);
+  font-size: 0.85rem;
+}
+
+.nome-fine {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding-left: 0.45rem;
+  font-family: var(--insegna);
+  font-weight: 600;
+  color: var(--tenue);
+}
+
+.avviso-vuota {
+  margin-left: 0.5rem;
+  color: var(--ambra);
+  font-size: 0.85rem;
+}
+
+/* maniglia sotto la forma d'onda: si trascina su o giù per cambiarne l'altezza */
+.maniglia-altezza {
+  height: 10px;
+  margin-top: 2px;
+  cursor: ns-resize;
+  touch-action: none;
+  display: grid;
+  place-items: center;
+  border-radius: var(--raggio);
+}
+
+.maniglia-altezza::before {
+  content: '';
+  width: 2.5rem;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--linea-forte);
+}
+
+.maniglia-altezza:hover::before,
+.maniglia-altezza:focus-visible::before {
+  background: var(--ciano);
+}
+
+/* metronomo nella griglia: icona che accende, punta che apre volume e suono */
+.metronomo {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.metronomo button.icona.apri {
+  width: 1.2rem;
+  margin-left: -0.2rem;
+}
+
+.pannello-clic {
+  position: absolute;
+  top: calc(100% + 0.4rem);
+  right: 0;
+  z-index: 20;
+  display: grid;
+  gap: 0.6rem;
+  width: 14rem;
+  padding: 0.7rem;
+  background: var(--asfalto-alto);
+  border: 1px solid var(--linea-forte);
+  border-radius: calc(var(--raggio) * 1.5);
+  box-shadow: 0 0.75rem 2rem color-mix(in srgb, var(--ombra) calc(50% * var(--ombra-forza)), transparent);
+  color: var(--tenue);
+  font-size: 0.85rem;
+}
+
+.riga-pannello {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.suoni-clic {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  border: 1px solid var(--linea);
+  border-radius: var(--raggio);
+  overflow: hidden;
+}
+
+.suoni-clic button {
+  padding: 0.3rem 0;
+  border: none;
+  border-radius: 0;
+  background: var(--notte);
+  color: var(--tenue);
+  font-size: 0.85rem;
+}
+
+.suoni-clic button + button {
+  border-left: 1px solid var(--linea);
+}
+
+.suoni-clic button:hover {
+  color: var(--testo);
+}
+
+.suoni-clic button[aria-checked='true'] {
+  background: var(--ciano-scuro);
+  color: var(--ciano);
+}
+
+/* netto o sfumato al volo, accanto a Plain/Adaptive: ciano quando vale al posto delle schede */
+.dissolvenza-al-volo {
+  position: relative;
+}
+
+.dissolvenza-al-volo button.icona.forzata {
+  color: var(--ciano);
+  background: var(--ciano-scuro);
+}
+
+.menu.sopra {
+  top: auto;
+  bottom: calc(100% + 0.4rem);
+  min-width: 11rem;
+}
+
+.menu button[role='menuitemradio'] {
+  display: flex;
+  white-space: nowrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.menu button[aria-checked='true'] {
+  color: var(--ciano);
+}
+
+.menu .senza-simbolo {
+  width: 18px;
+}
+
+/* --- soundboard ---------------------------------------------------------------------- */
+
+/* icona: una griglia di 3 × 3 tasti, come i riquadri della pagina */
+.segno-griglia {
+  display: inline-block;
+  flex: none;
+  width: 0.95rem;
+  height: 0.95rem;
+  background: radial-gradient(circle, currentColor 1.5px, transparent 1.9px) 0 0 / 33.333% 33.333%;
+}
+
+.copertina.soundboard {
+  display: grid;
+  place-items: center;
+  color: var(--onda);
+}
+
+.copertina.soundboard.suona {
+  background: var(--ciano-scuro);
+  color: var(--ciano);
+}
+
+.pagina-soundboard {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0 1.5rem;
+  align-items: start;
+}
+
+.pagina-soundboard.con-ispettore {
+  grid-template-columns: minmax(0, 1fr) 19.5rem;
+}
+
+/* la testa, la barra dei gesti e le scene stanno sopra tutte e due le colonne: l'Ispettore parte sotto */
+.soundboard-alto {
+  grid-column: 1 / -1;
+}
+
+.ispettore input[type='text'],
+.ispettore input[type='number'] {
+  padding: 0.3rem 0.6rem;
+  background: var(--notte);
+  border: 1px solid var(--linea);
+  border-radius: var(--raggio);
+  color: var(--testo);
+}
+
+/* testa della pagina: titolo a sinistra, a destra gli strumenti e l'interruttore dei due momenti */
+.testa-soundboard {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  margin-bottom: 0.75rem;
+}
+
+.testa-titolo {
+  min-width: 0;
+}
+
+.testa-titolo h1 {
+  margin: 0;
+  overflow: hidden;
+  font-family: var(--insegna);
+  font-size: 1.9rem;
+  font-weight: 600;
+  line-height: 1.1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.testa-titolo .sotto {
+  margin-top: 0.1rem;
+  color: var(--tenue);
+  font-size: 0.85rem;
+}
+
+.testa-soundboard .spazio,
+.barra-gesti .spazio {
+  flex: 1;
+}
+
+.testa-soundboard button {
+  white-space: nowrap;
+}
+
+.testa-soundboard .interruttore {
+  color: var(--tenue);
+  font-size: 0.85rem;
+}
+
+button.con-icona {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+svg.ic {
+  width: 1rem;
+  height: 1rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* l'interruttore dei due momenti: sempre visibile, sempre nello stesso posto. Ciano = suona, ambra = in attesa */
+.momento {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  background: var(--notte);
+  border: 1px solid var(--linea-forte);
+  border-radius: var(--raggio);
+}
+
+.momento button {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.35rem 0.85rem;
+  background: none;
+  border: 0;
+  border-radius: 2px;
+  color: var(--tenue);
+  font-weight: 600;
+}
+
+.momento button[aria-pressed='true'][data-momento='suona'] {
+  background: var(--ciano-scuro);
+  color: var(--ciano);
+}
+
+.momento button[aria-pressed='true'][data-momento='modifica'] {
+  background: var(--ambra-scuro);
+  color: var(--ambra);
+}
+
+.momento kbd {
+  min-width: 0;
+  padding: 0.12rem 0.3rem;
+  background: transparent;
+  border-color: currentColor;
+  color: inherit;
+  font-size: 0.68rem;
+  opacity: 0.7;
+}
+
+.momento button[aria-pressed='false'] kbd {
+  display: none;
+}
+
+/* barra dei gesti: compare solo in Modifica */
+.barra-gesti {
+  display: flex;
+  align-items: center;
+  gap: 1.1rem;
+  margin-bottom: 0.7rem;
+  padding: 0.4rem 0.5rem 0.4rem 0.8rem;
+  background: var(--ambra-scuro);
+  border: 1px solid color-mix(in srgb, var(--ambra) 35%, transparent);
+  border-radius: var(--raggio);
+  color: color-mix(in srgb, var(--testo) 82%, var(--ambra));
+  font-size: 0.82rem;
+}
+
+.barra-gesti strong {
+  color: var(--ambra);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.barra-gesti .gesto {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  white-space: nowrap;
+}
+
+.barra-gesti .gesto kbd {
+  background: color-mix(in srgb, var(--notte) 70%, var(--ambra-scuro));
+}
+
+button.icona-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+}
+
+.barra-gesti .icona-btn {
+  width: 1.8rem;
+  height: 1.8rem;
+  background: transparent;
+  border-color: color-mix(in srgb, var(--ambra) 30%, transparent);
+  color: var(--ambra);
+}
+
+@media (max-width: 1240px) {
+  .barra-gesti .gesto.facoltativo {
+    display: none;
+  }
+}
+
+@media (max-width: 1180px) {
+  .testa-soundboard .testo-musica {
+    display: none;
+  }
+}
+
+/* scene: una sola accesa */
+.scene {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.1rem;
+  margin-bottom: 0.9rem;
+}
+
+.scene .etichetta {
+  margin-right: 0.2rem;
+  color: var(--tenue);
+  font-size: 0.85rem;
+}
+
+.scena-voce {
+  display: inline-flex;
+  align-items: center;
+}
+
+button.scena {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  background: var(--asfalto);
+  font-size: 0.9rem;
+}
+
+button.scena small {
+  color: var(--tenue);
+  font-size: 0.75rem;
+}
+
+button.scena.attiva {
+  background: var(--ciano-scuro);
+  border-color: var(--ciano);
+  color: var(--ciano);
+}
+
+button.scena.attiva small {
+  color: inherit;
+  opacity: 0.8;
+}
+
+button.scena.salva-scena {
+  background: none;
+  border-style: dashed;
+  color: var(--tenue);
+  font-size: 0.88rem;
+}
+
+.scena-voce .campo-rinomina {
+  width: 9rem;
+}
+
+/* un nome che si scrive sul posto: gruppo o scena */
+.campo-rinomina {
+  padding: 0.1rem 0.35rem;
+  background: var(--notte);
+  border: 1px solid var(--ciano);
+  border-radius: var(--raggio);
+  box-shadow: 0 0 0 1px var(--ciano);
+  color: var(--testo);
+  outline: none;
+}
+
+.gruppo-suoni {
+  margin-bottom: 1.75rem;
+  border-radius: 8px;
+}
+
+.gruppo-suoni.sopra {
+  outline: 2px dashed var(--ciano);
+  outline-offset: 6px;
+}
+
+.gruppo-testa {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
+  margin-bottom: 0.4rem;
+}
+
+.gruppo-testa h2 {
+  margin: 0;
+  font-family: var(--insegna);
+  font-size: 1rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  line-height: 1.3;
+}
+
+.in-modifica .gruppo-testa h2 {
+  cursor: text;
+}
+
+.gruppo-testa small {
+  color: var(--tenue);
+  font-size: 0.78rem;
+}
+
+.gruppo-testa .campo-rinomina {
+  width: 14rem;
+  font-family: var(--insegna);
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+button.togli-gruppo {
+  margin-left: auto;
+  opacity: 0;
+}
+
+.gruppo-testa:hover button.togli-gruppo,
+button.togli-gruppo:focus-visible {
+  opacity: 1;
+}
+
+button.nuovo-gruppo {
+  background: none;
+  border-style: dashed;
+  color: var(--tenue);
+}
+
+/* Tavolozza dei suoni: il colore di un riquadro fa da fondo al suo gettone, con l'icona in
+   inchiostro scuro sopra. Il contrasto sta tutto dentro il gettone (inchiostro su colore ≥ 7:1),
+   quindi regge su temi scuri e chiari; un tema può ridefinire questi token. Le chiavi sono quelle
+   del server (`colore` del suono). Nessun colore ricalca ciano e ambra, che dicono lo stato.
+   :where() come il blocco base: un tema che li ridefinisce vince sempre. */
+:where(:root) {
+  --suono-rosso: #ff8577;
+  --suono-arancio: #ffa552;
+  --suono-giallo: #f2d04b;
+  --suono-verde: #7fd67a;
+  --suono-azzurro: #63c7f2;
+  --suono-blu: #99a4ff;
+  --suono-viola: #c99af5;
+  --suono-rosa: #f792c6;
+  --suono-inchiostro: #14151f;
+}
+
+/* ---- griglia della soundboard ----
+   Ogni gruppo è una griglia a cinque colonne fisse, come le righe dei tasti; tutti i riquadri hanno la
+   stessa altezza, anche con icona o immagine. Sotto: il trascinamento, le celle vuote, le intestazioni. */
+.griglia-suoni {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.6rem;
+}
+
+/* riquadro: un tasto da premere. La riga in basso dice cosa sta facendo il suono */
+.riquadro {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 7.5rem;
+  background: var(--asfalto);
+  border: 1px solid var(--linea);
+  border-radius: 6px;
+  overflow: hidden;
+  /* accendere e spegnere segue la dissolvenza del suono */
+  transition:
+    background var(--dissolvenza, 0.3s) ease,
+    border-color var(--dissolvenza, 0.3s) ease;
+}
+
+.riquadro:hover {
+  border-color: var(--linea-forte);
+}
+
+.riquadro-tocco {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  width: 100%;
+  padding: 0.55rem 0.7rem 0.4rem;
+  text-align: left;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* il centro del riquadro: il nome, col gettone a sinistra se c'è */
+.riquadro-medio {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+
+.riquadro.con-gettone .riquadro-medio {
+  align-items: center;
+}
+
+.riquadro-testa {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+kbd {
+  display: inline-block;
+  min-width: 1.4rem;
+  padding: 0.18rem 0.35rem;
+  background: var(--notte);
+  border: 1px solid var(--linea-forte);
+  border-bottom-width: 2px;
+  border-radius: 3px;
+  color: var(--testo);
+  font: 600 0.75rem/1 var(--corpo);
+  text-align: center;
+}
+
+.riquadro-tipo {
+  color: var(--tenue);
+  font-size: 0.72rem;
+}
+
+.riquadro-varianti {
+  font-variant-numeric: tabular-nums;
+}
+
+.riquadro-nome {
+  flex: 1;
+  min-width: 0;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  font-family: var(--insegna);
+  font-size: 1.05rem;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.riquadro-nome-campo {
+  width: calc(100% + 0.6rem);
+  margin: -0.1rem -0.3rem;
+  padding: 0.05rem 0.25rem;
+  background: var(--notte);
+  border: 1px solid var(--ambra);
+  border-radius: 3px;
+  color: var(--testo);
+  font: inherit;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+/* gettone: l'icona o l'immagine del suono, a sinistra del nome; piccolo, così il riquadro
+   non diventa più alto di quelli senza */
+.gettone {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 2.5rem;
+  height: 2.5rem;
+  background: var(--asfalto-alto);
+  border-radius: 8px;
+  color: var(--testo);
+  overflow: hidden;
+}
+
+.gettone.colorato {
+  background: var(--suono);
+  color: var(--suono-inchiostro);
+}
+
+.gettone.con-immagine {
+  border-radius: 4px;
+}
+
+.gettone img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* col colore, l'immagine porta una cornice del colore del suono */
+.gettone.con-immagine.colorato {
+  padding: 3px;
+}
+
+.gettone.con-immagine.colorato img {
+  border-radius: 2px;
+}
+
+.maschera-icona {
+  display: block;
+  width: 74%;
+  height: 74%;
+  background: currentColor;
+  mask: center / contain no-repeat;
+  -webkit-mask: center / contain no-repeat;
+}
+
+/* il colore di un suono senza icona né immagine: una fascia in cima al riquadro */
+.riquadro.colorato:not(.con-gettone) {
+  box-shadow: inset 0 3px 0 var(--suono);
+}
+
+.riquadro.non-pronto .gettone {
+  opacity: 0.55;
+}
+
+.riquadro-vita {
+  position: relative;
+  display: block;
+  height: 14px;
+  margin-top: auto;
+}
+
+/* suono non ancora nel motore, o con il file che manca: il riquadro lo dice al posto del disegno */
+.riquadro-stato {
+  display: block;
+  color: var(--tenue);
+  font-size: 0.72rem;
+  line-height: 14px;
+}
+
+.riquadro.non-pronto .riquadro-nome {
+  opacity: 0.55;
+}
+
+.riquadro.errore .riquadro-stato {
+  color: var(--errore);
+}
+
+/* loop: un'onda, ferma da spento, che scorre da acceso. Il disegno è una maschera, il colore
+   viene dai token: così segue il tema (nel disegno conta solo la trasparenza) */
+.vita-onda {
+  position: absolute;
+  inset: 0;
+  background: var(--linea-forte);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 14'%3E%3Cpath d='M0 7q7-6 14 0t14 0' fill='none' stroke='black' stroke-width='2'/%3E%3C/svg%3E")
+    0 0 / 28px 14px repeat-x;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 14'%3E%3Cpath d='M0 7q7-6 14 0t14 0' fill='none' stroke='black' stroke-width='2'/%3E%3C/svg%3E")
+    0 0 / 28px 14px repeat-x;
+}
+
+.riquadro.acceso .vita-onda {
+  background: var(--ciano);
+  animation: vita-onda-scorre 1.4s linear infinite;
+}
+
+@keyframes vita-onda-scorre {
+  to {
+    -webkit-mask-position-x: 28px;
+    mask-position-x: 28px;
+  }
+}
+
+/* colpo: una linea che si svuota per la durata del suono */
+.tipo-colpo .riquadro-vita::before {
+  content: '';
+  position: absolute;
+  inset: 6px 0;
+  background: var(--linea);
+  border-radius: 1px;
+}
+
+.vita-scorre {
+  position: absolute;
+  inset: 5px 0;
+  background: var(--ambra);
+  border-radius: 2px;
+  transform-origin: right;
+  animation: colpo-svuota linear forwards;
+}
+
+@keyframes colpo-svuota {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
+.vita-quanti {
+  position: absolute;
+  right: 0;
+  top: -0.35rem;
+  padding: 0 0.3rem;
+  background: var(--ambra);
+  border-radius: 999px;
+  color: var(--notte);
+  font-size: 0.7rem;
+  font-weight: 700;
+  line-height: 1.1rem;
+}
+
+/* sparso: puntini radi, che si accendono quando il suono torna */
+.vita-punti {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 100%;
+}
+
+.vita-punti span {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--linea-forte);
+  transition: background 0.3s;
+}
+
+.riquadro.acceso .vita-punti span {
+  background: var(--onda);
+}
+
+.riquadro.acceso.suona .vita-punti span {
+  background: var(--ciano);
+  animation: punto 0.9s ease-in-out infinite alternate;
+}
+
+.riquadro.acceso.suona .vita-punti span:nth-child(2n) {
+  animation-delay: 0.3s;
+}
+
+@keyframes punto {
+  to {
+    transform: scale(1.6);
+  }
+}
+
+.riquadro.acceso {
+  background: var(--ciano-scuro);
+  border-color: var(--ciano);
+}
+
+.riquadro.tipo-sparso.acceso {
+  background: var(--asfalto);
+}
+
+.riquadro.tipo-sparso.acceso.suona {
+  background: var(--ciano-scuro);
+}
+
+.riquadro.tipo-colpo.suona {
+  background: var(--ambra-scuro);
+  border-color: var(--ambra);
+  transition: none;
+}
+
+.riquadro.selezionato {
+  border-color: var(--ambra);
+  box-shadow: 0 0 0 1px var(--ambra);
+}
+
+.riquadro.selezionato.colorato:not(.con-gettone) {
+  box-shadow:
+    0 0 0 1px var(--ambra),
+    inset 0 3px 0 var(--suono);
+}
+
+.riquadro-volume {
+  width: auto;
+  height: 4px;
+  margin: 0 0.7rem 0.6rem;
+}
+
+/* in Modifica il volume è una barra ferma, alta come il cursore di Suona: i riquadri non cambiano misura */
+.riquadro-volume-fermo {
+  display: block;
+  position: relative;
+  height: 4px;
+  margin: 0 0.7rem 0.6rem;
+  background: var(--linea);
+  border-radius: 2px;
+}
+
+.riquadro-volume-fermo > span {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--onda);
+  border-radius: 2px;
+}
+
+.riquadro.aggiungi {
+  justify-content: center;
+  align-items: center;
+  gap: 0.2rem;
+  background: none;
+  border: 1px dashed var(--linea-forte);
+  color: var(--tenue);
+  cursor: pointer;
+}
+
+.riquadro.aggiungi:hover {
+  color: var(--testo);
+}
+
+/* i campi file si aprono dalla loro etichetta: il controllo nativo resta nascosto */
+.riquadro.aggiungi input,
+.strada input,
+.pulsante-file input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.riquadro.aggiungi:focus-within,
+.pulsante-file:focus-within,
+.strada:focus-within {
+  outline: 2px solid var(--ciano);
+  outline-offset: 2px;
+}
+
+.pulsante-file {
+  position: relative;
+  display: inline-block;
+  padding: 0.35rem 0.75rem;
+  background: var(--asfalto-alto);
+  border: 1px solid var(--linea);
+  border-radius: var(--raggio);
+  color: var(--testo);
+  cursor: pointer;
+}
+
+/* la soundboard vuota: tre strade per riempirla, le stesse del dialogo di creazione */
+.vuota {
+  margin-top: 0.4rem;
+  padding: 2.4rem 2rem 2.2rem;
+  border: 1.5px dashed var(--linea-forte);
+  border-radius: 8px;
+  text-align: center;
+}
+
+.vuota.sopra {
+  border-color: var(--ciano);
+  background: var(--ciano-scuro);
+}
+
+/* gruppi: l'intestazione è anche un bersaglio (un riquadro lasciato lì va in fondo al gruppo) */
+.gruppo-soundboard {
+  margin-bottom: 1.25rem;
+}
+
+.gruppo-testa {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
+  padding: 0.25rem 0.4rem;
+  margin: 0 -0.4rem 0.4rem;
+  border: 1px dashed transparent;
+  border-radius: var(--raggio);
+}
+
+.gruppo-testa h2 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: 0.01em;
+}
+
+.gruppo-testa small {
+  color: var(--tenue);
+  font-size: 0.78rem;
+}
+
+.gruppo-testa .arrivo {
+  margin-left: auto;
+  color: var(--ambra);
+  font-size: 0.8rem;
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+
+.gruppo-testa.bersaglio {
+  border-color: var(--ambra);
+  background: var(--ambra-scuro);
+}
+
+.gruppo-testa.bersaglio .arrivo {
+  opacity: 1;
+}
+
+/* celle vuote: il resto della riga, tratteggiato in Modifica; la prima aggiunge suoni */
+.cella-vuota {
+  height: 7.5rem;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  background: none;
+  border: 1px dashed var(--linea-forte);
+  border-radius: 6px;
+  color: var(--tenue);
+  font-size: 0.8rem;
+  text-align: center;
+}
+
+.cella-vuota.aggiungi b {
+  display: block;
+  color: var(--testo);
+  font-size: 0.88rem;
+  font-weight: 500;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .cella-vuota.aggiungi:hover:not(:disabled) {
+    border-color: var(--tenue);
+    color: var(--testo);
+  }
+}
+
+.cella-vuota.bersaglio {
+  border-style: solid;
+  border-color: var(--ambra);
+  background: var(--ambra-scuro);
+  color: var(--ambra);
+}
+
+/* Modifica: il riquadro si prende e si sposta. Suona: nessuna maniglia, il clic lancia */
+.riquadro.in-modifica .riquadro-tocco {
+  cursor: grab;
+}
+
+.riquadro-presa {
+  display: inline-flex;
+  margin-left: 0.3rem;
+  color: var(--tenue);
+  opacity: 0.5;
+}
+
+.riquadro-presa svg {
+  width: 0.7rem;
+  height: 0.9rem;
+  fill: currentColor;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .riquadro.in-modifica:hover .riquadro-presa {
+    opacity: 1;
+  }
+}
+
+.riquadro-tocco:focus-visible {
+  outline-offset: -3px;
+}
+
+/* trascinamento: il riquadro preso lascia un buco, il vicino scivola, il fantasma segue il puntatore */
+body.trascina,
+body.trascina * {
+  cursor: grabbing !important;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.riquadro.buco {
+  opacity: 0.25;
+  border-style: dashed;
+}
+
+.riquadro.buco.copia {
+  opacity: 1;
+  border-style: solid;
+}
+
+.riquadro.buco.coperto {
+  visibility: hidden;
+}
+
+.riquadro.scosta {
+  transition: transform 180ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.riquadro.bersaglio-scambio {
+  border-color: var(--ambra);
+  border-style: dashed;
+  opacity: 0.45;
+}
+
+.riquadro.sopra-file {
+  border-color: var(--ciano);
+  background: var(--ciano-scuro);
+}
+
+.riquadro.fantasma {
+  position: fixed;
+  z-index: 50;
+  margin: 0;
+  pointer-events: none;
+  border-color: var(--ambra);
+  box-shadow:
+    0 14px 30px color-mix(in srgb, var(--ombra) calc(55% * var(--ombra-forza)), transparent),
+    0 0 0 1px var(--ambra);
+  opacity: 0.9;
+}
+
+.riquadro.fantasma.anteprima-scambio {
+  z-index: 45;
+  border: 1px dashed var(--ambra);
+  box-shadow: none;
+}
+
+.etichetta-gesto {
+  position: fixed;
+  z-index: 51;
+  padding: 0.12rem 0.45rem;
+  background: var(--ambra);
+  border-radius: 3px;
+  color: var(--notte);
+  font-size: 0.72rem;
+  font-weight: 700;
+  white-space: nowrap;
+  pointer-events: none;
+  transform: translateX(-50%);
+}
+
+.segno-inserisci {
+  position: fixed;
+  z-index: 40;
+  width: 3px;
+  background: var(--ambra);
+  border-radius: 2px;
+  pointer-events: none;
+}
+
+/* il testo che i lettori di schermo leggono senza che si veda: gli spostamenti da tastiera */
+.solo-lettori {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .riquadro.scosta {
+    transition: none;
+  }
+}
+
+.vuota h2 {
+  margin: 0;
+  font-family: var(--insegna);
+  font-size: 1.45rem;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.vuota p {
+  max-width: 44ch;
+  margin: 0.4rem auto 0;
+  color: var(--tenue);
+  font-size: 0.92rem;
+}
+
+.strade {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 13.5rem));
+  gap: 0.8rem;
+  justify-content: center;
+  margin-top: 1.5rem;
+}
+
+.strada {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 1rem 0.8rem;
+  background: var(--asfalto);
+  border: 1px solid var(--linea);
+  border-radius: 6px;
+  color: var(--testo);
+  text-align: center;
+  cursor: pointer;
+}
+
+.strada svg.ic {
+  width: 1.4rem;
+  height: 1.4rem;
+  color: var(--ciano);
+}
+
+.strada b {
+  font-size: 0.92rem;
+  font-weight: 600;
+}
+
+.strada small {
+  color: var(--tenue);
+  font-size: 0.78rem;
+  line-height: 1.35;
+}
+
+.strada.non-pulsante {
+  background: none;
+  border-style: dashed;
+  border-color: var(--linea-forte);
+  cursor: default;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  button.strada:hover,
+  label.strada:hover {
+    border-color: var(--linea-forte);
+  }
+}
+
+button.elimina {
+  background: none;
+  color: var(--errore);
+}
+
+/* impostazioni di un suono, accanto alla griglia */
+.ispettore {
+  position: sticky;
+  /* sotto la barra in alto, che resta ferma sopra la pagina */
+  top: 3.6rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.1rem;
+  max-height: calc(100vh - 11rem);
+  overflow-y: auto;
+  padding: 1rem;
+  background: var(--asfalto);
+  border: 1px solid var(--linea);
+  border-radius: 6px;
+}
+
+/* l'Ispettore di un suono o della soundboard: intestazione, corpo che scorre, azioni sempre in vista */
+.ispettore.con-corpo {
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
+.isp-testa {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.75rem 0.6rem 0.7rem 0.85rem;
+  border-bottom: 1px solid var(--linea);
+}
+
+.isp-colore {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 1.9rem;
+  height: 1.9rem;
+  background: var(--asfalto-alto);
+  border: 1px solid var(--linea-forte);
+  border-radius: 6px;
+}
+
+.isp-colore.colorato {
+  background: var(--suono);
+  border-color: var(--suono);
+}
+
+.isp-colore kbd {
+  min-width: 0;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  color: var(--testo);
+  font-size: 0.8rem;
+}
+
+.isp-colore.colorato kbd {
+  color: var(--suono-inchiostro);
+}
+
+.isp-titolo {
+  min-width: 0;
+}
+
+.isp-titolo h3 {
+  margin: 0;
+  overflow: hidden;
+  font-family: var(--insegna);
+  font-size: 1.15rem;
+  font-weight: 600;
+  line-height: 1.15;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.isp-titolo .stato {
+  color: var(--tenue);
+  font-size: 0.75rem;
+}
+
+.isp-titolo .stato.salvato {
+  color: var(--ciano);
+}
+
+.isp-testa .chiudi {
+  margin-left: auto;
+}
+
+.nota-ritocco {
+  margin: 0.6rem 0.85rem 0;
+  padding: 0.45rem 0.6rem;
+  background: var(--ciano-scuro);
+  border-radius: var(--raggio);
+  color: color-mix(in srgb, var(--testo) 80%, var(--ciano));
+  font-size: 0.8rem;
+}
+
+.isp-corpo {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 1rem;
+  min-height: 0;
+  padding: 0.85rem 0.85rem 0.8rem;
+  overflow-y: auto;
+}
+
+.isp-azioni {
+  display: flex;
+  gap: 0.5rem;
+  padding: 0.7rem 0.85rem;
+  border-top: 1px solid var(--linea);
+}
+
+.isp-azioni button {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  font-size: 0.88rem;
+}
+
+.isp-azioni kbd {
+  min-width: 0;
+  font-size: 0.66rem;
+  opacity: 0.8;
+}
+
+button.pericolo {
+  color: var(--errore);
+}
+
+.riga-cursore {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin-top: 0.35rem;
+}
+
+.riga-cursore input {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  accent-color: var(--ciano);
+}
+
+.ispettore-campo .riga-cursore .valore {
+  float: none;
+  width: 2.8rem;
+  text-align: right;
+}
+
+button.largo {
+  display: block;
+  width: 100%;
+  margin-top: 0.35rem;
+}
+
+/* il tasto del suono: un clic e si preme quello nuovo */
+.tasto-btn {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  width: 100%;
+  margin-top: 0.35rem;
+  padding: 0.35rem 0.5rem;
+  background: var(--notte);
+  border-color: var(--linea-forte);
+  color: var(--testo);
+  text-align: left;
+}
+
+.tasto-btn kbd {
+  min-width: 1.7rem;
+  font-size: 0.85rem;
+}
+
+.tasto-btn span {
+  color: var(--tenue);
+  font-size: 0.82rem;
+}
+
+.tasto-btn.ascolta {
+  border-color: var(--ambra);
+  box-shadow: 0 0 0 1px var(--ambra);
+}
+
+.tasto-btn.ascolta span {
+  color: var(--ambra);
+}
+
+.conflitto {
+  margin-top: 0.45rem;
+  padding: 0.55rem 0.6rem;
+  background: var(--ambra-scuro);
+  border-radius: var(--raggio);
+  color: var(--testo);
+  font-size: 0.84rem;
+}
+
+.conflitto .riga {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.45rem;
+}
+
+.conflitto button {
+  padding: 0.25rem 0.6rem;
+  font-size: 0.82rem;
+}
+
+button.collegamento {
+  display: block;
+  margin-top: 0.35rem;
+  padding: 0;
+  background: none;
+  border: 0;
+  color: var(--tenue);
+  font-size: 0.78rem;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+button.collegamento:hover {
+  color: var(--testo);
+}
+
+/* l'aspetto (colore, icona, immagine) sta in fondo e si apre solo quando serve */
+details.aspetto {
+  border-top: 1px solid var(--linea);
+}
+
+details.aspetto > summary {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.6rem 0 0.4rem;
+  font-size: 0.9rem;
+  list-style: none;
+  cursor: pointer;
+}
+
+details.aspetto > summary::-webkit-details-marker {
+  display: none;
+}
+
+details.aspetto > summary small {
+  margin-left: auto;
+  color: var(--tenue);
+  font-size: 0.76rem;
+}
+
+.freccia-aspetto {
+  width: 0.45rem;
+  height: 0.45rem;
+  border-right: 1.7px solid currentColor;
+  border-bottom: 1.7px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+details.aspetto[open] > summary .freccia-aspetto {
+  transform: rotate(45deg);
+}
+
+details.aspetto > .ispettore-campo {
+  margin-top: 0.7rem;
+}
+
+/* avviso con Annulla: in basso a sinistra, sopra la striscia della soundboard */
+.avvisi-pagina {
+  position: fixed;
+  bottom: 9.6rem;
+  left: calc(16rem + 2rem);
+  z-index: 60;
+  pointer-events: none;
+}
+
+.avviso-pagina {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  padding: 0.5rem 0.55rem 0.5rem 0.95rem;
+  background: var(--testo);
+  border-radius: 6px;
+  box-shadow: 0 0.6rem 1.75rem color-mix(in srgb, var(--ombra) calc(50% * var(--ombra-forza)), transparent);
+  color: var(--notte);
+  font-size: 0.92rem;
+  pointer-events: auto;
+  animation: avviso-entra 200ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.avviso-pagina button {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.28rem 0.7rem;
+  background: var(--notte);
+  border-color: var(--notte);
+  color: var(--testo);
+  font-size: 0.86rem;
+  font-weight: 600;
+}
+
+.avviso-pagina kbd {
+  min-width: 0;
+  background: transparent;
+  border-color: var(--linea-forte);
+  color: var(--tenue);
+  font-size: 0.66rem;
+}
+
+@keyframes avviso-entra {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .avviso-pagina {
+    animation: none;
+  }
+}
+
+.ispettore-testa {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.ispettore-testa h2 {
+  font-size: 1.05rem;
+}
+
+.ispettore-campo {
+  display: block;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: none;
+  color: var(--tenue);
+  font-size: 0.85rem;
+}
+
+.ispettore-campo legend {
+  padding: 0;
+  margin-bottom: 0.4rem;
+}
+
+.ispettore-campo > input,
+.ispettore-campo > select {
+  display: block;
+  width: 100%;
+  margin-top: 0.35rem;
+}
+
+.ispettore-campo .valore {
+  float: right;
+  color: var(--testo);
+  font-variant-numeric: tabular-nums;
+}
+
+.segmenti {
+  display: flex;
+  border: 1px solid var(--linea);
+  border-radius: var(--raggio);
+  overflow: hidden;
+}
+
+.segmenti label {
+  flex: 1;
+  padding: 0.35rem 0;
+  color: var(--tenue);
+  text-align: center;
+  cursor: pointer;
+}
+
+.segmenti label + label {
+  border-left: 1px solid var(--linea);
+}
+
+.segmenti label.scelto {
+  background: var(--ciano-scuro);
+  color: var(--ciano);
+}
+
+.segmenti label:has(input:focus-visible) {
+  outline: 2px solid var(--ciano);
+  outline-offset: -2px;
+}
+
+.segmenti input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+
+.aiuto {
+  margin: 0.4rem 0 0;
+  color: var(--tenue);
+  font-size: 0.78rem;
+}
+
+/* aspetto del suono nell'ispettore: icone, tavolozza, immagine */
+.ispettore input.cerca-icona {
+  display: block;
+  width: 100%;
+  margin-bottom: 0.5rem;
+  padding: 0.3rem 0.6rem;
+  background: var(--notte);
+  border: 1px solid var(--linea);
+  border-radius: var(--raggio);
+  color: var(--testo);
+}
+
+.griglia-icone {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 0.25rem;
+}
+
+.griglia-icone.tutte {
+  max-height: 12.5rem;
+  overflow-y: auto;
+  padding: 0.25rem;
+  background: var(--notte);
+  border-radius: var(--raggio);
+}
+
+.icone-suggerite {
+  margin-bottom: 0.5rem;
+}
+
+.ispettore-campo legend.con-valore {
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+}
+
+.icone-suggerite .aiuto {
+  display: block;
+  margin: 0 0 0.25rem;
+}
+
+.icona-scelta,
+.campione {
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  border-radius: var(--raggio);
+  cursor: pointer;
+}
+
+.icona-scelta {
+  color: var(--tenue);
+}
+
+.icona-scelta .maschera-icona {
+  width: 70%;
+  height: 70%;
+}
+
+.icona-scelta input,
+.campione input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.icona-scelta.scelta {
+  background: var(--asfalto-alto);
+  color: var(--testo);
+  outline: 2px solid var(--ambra);
+  outline-offset: -2px;
+}
+
+.icona-scelta:has(input:focus-visible),
+.campione:has(input:focus-visible) {
+  outline: 2px solid var(--ciano);
+  outline-offset: 1px;
+}
+
+@media (hover: hover) {
+  .icona-scelta:hover {
+    background: var(--asfalto-alto);
+    color: var(--testo);
+  }
+}
+
+.tavolozza {
+  display: grid;
+  grid-template-columns: repeat(9, minmax(0, 1fr));
+  gap: 0.3rem;
+}
+
+.campione {
+  background: var(--suono);
+  border: 1px solid var(--linea);
+}
+
+.campione.nessuno {
+  background: linear-gradient(to top right, transparent 46%, var(--linea-forte) 46% 54%, transparent 54%), var(--notte);
+}
+
+.campione.scelto {
+  outline: 2px solid var(--testo);
+  outline-offset: 2px;
+}
+
+.immagine-scelta {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+  color: var(--testo);
+}
+
+.immagine-scelta img {
+  width: 3rem;
+  height: 3rem;
+  object-fit: cover;
+  border-radius: var(--raggio);
+}
+
+.immagine-azioni {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+button.togli {
+  margin-top: 0.45rem;
+  padding: 0.2rem 0;
+  background: none;
+  border: none;
+  color: var(--tenue);
+  font-size: 0.8rem;
+  text-decoration: underline;
+}
+
+.immagine-azioni button.togli {
+  margin-top: 0;
+}
+
+button.togli:hover {
+  color: var(--testo);
+}
+
+.aiuto.credito {
+  font-size: 0.7rem;
+}
+
+.intervallo {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.ispettore .intervallo input {
+  width: 4rem;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.varianti {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin: 0 0 0.6rem;
+  padding: 0;
+  list-style: none;
+}
+
+.varianti li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.25rem 0.25rem 0.25rem 0.55rem;
+  background: var(--notte);
+  border-radius: var(--raggio);
+  color: var(--testo);
+}
+
+.variante-file {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.82rem;
+}
+
+.variante-durata {
+  color: var(--tenue);
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* striscia sopra la barra del lettore: la soundboard attiva, da ogni pagina */
+.striscia-soundboard {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  margin-bottom: 0.65rem;
+  padding-bottom: 0.65rem;
+  border-bottom: 1px solid var(--linea);
+  font-size: 0.85rem;
+}
+
+button.striscia-nome {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0;
+  background: none;
+  border: none;
+  min-width: 0;
+  color: var(--ciano);
+  font-family: var(--insegna);
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.striscia-titolo {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.striscia-accesi {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--tenue);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.striscia-colpi {
+  margin-left: 0.6rem;
+  color: var(--ambra);
+}
+
+.striscia-ducking {
+  padding: 0.1rem 0.55rem;
+  background: var(--ambra-scuro);
+  border-radius: 999px;
+  color: var(--ambra);
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+
+.striscia-soundboard kbd {
+  margin-left: 0.35rem;
+  font-size: 0.65rem;
+}
+
+.striscia-volume {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--tenue);
+  white-space: nowrap;
+}
+
+.striscia-volume input {
+  width: 6rem;
+}
+
+/* finestra stretta: due righe. Sopra cosa suona e come chiuderla, sotto i comandi;
+   il volume prende lo spazio che resta */
+@media (max-width: 760px) {
+  .striscia-soundboard {
+    display: grid;
+    grid-template-columns: minmax(0, max-content) minmax(0, 1fr) auto auto;
+    grid-template-areas:
+      'nome accesi ducking chiudi'
+      'sfuma volume volume volume';
+    gap: 0.5rem 0.75rem;
+  }
+
+  .striscia-nome {
+    grid-area: nome;
+  }
+
+  .striscia-accesi {
+    grid-area: accesi;
+  }
+
+  .striscia-ducking {
+    grid-area: ducking;
+  }
+
+  /* un bersaglio da dito, non solo la × */
+  .striscia-chiudi {
+    grid-area: chiudi;
+    min-width: 2rem;
+    min-height: 2rem;
+    font-size: 1.1rem;
+  }
+
+  .striscia-sfuma {
+    grid-area: sfuma;
+    white-space: nowrap;
+  }
+
+  .striscia-volume {
+    grid-area: volume;
+    min-width: 0;
+  }
+
+  .striscia-volume span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .striscia-volume input {
+    flex: 1;
+    width: auto;
+    min-width: 4rem;
+  }
+}
+
+/* senza tastiera fisica il tasto Esc non dice niente */
+@media (hover: none) {
+  .striscia-soundboard kbd {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .riquadro.acceso .vita-onda,
+  .riquadro.acceso.suona .vita-punti span {
+    animation: none;
+  }
+}
+
+/* pagina di tutte le soundboard: una sezione per ambientazione, le card vanno a capo e restano in finestra */
+.gruppo-soundboard h2 {
+  margin: 0 0 0.6rem;
+  font-size: 1.15rem;
+}
+
+.elenco-sb {
+  list-style: none;
+  margin: 0 0 2rem;
+  padding: 0;
+  display: grid;
+  /* min(100%, …): in una finestra stretta la colonna non supera mai la pagina */
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));
+  gap: 0.9rem;
+}
+
+.card-sb {
+  position: relative;
+  min-width: 0;
+  display: grid;
+  align-content: start;
+  background: var(--asfalto);
+  border: 1px solid var(--linea);
+  border-radius: calc(var(--raggio) * 2);
+  transition: border-color 120ms ease-out;
+}
+
+.card-sb:hover,
+.card-sb:focus-within,
+.card-sb:has([aria-expanded='true']) {
+  border-color: var(--linea-forte);
+}
+
+.card-sb.attiva {
+  border-color: color-mix(in srgb, var(--ciano) 55%, var(--linea));
+}
+
+.card-sb .apri {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0.9rem;
+  width: 100%;
+  min-width: 0;
+  /* a destra resta il posto del «⋯», che non copre il nome */
+  padding: 0.75rem 2.4rem 0.75rem 0.75rem;
+  text-align: left;
+  background: none;
+  border: none;
+  border-radius: inherit;
+}
+
+.card-sb button.apri:hover {
+  background: var(--asfalto-alto);
+}
+
+.card-sb .testi {
+  display: grid;
+  gap: 0.2rem;
+  min-width: 0;
+}
+
+.card-sb .nome {
+  font: 600 1.1rem/1.2 var(--insegna);
+  /* i nomi lunghi vanno a capo su due righe al massimo, poi si tagliano */
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.card-sb .sotto {
+  font-size: 0.85rem;
+  color: var(--tenue);
+}
+
+.card-sb .sotto.suona-ora {
+  color: var(--ciano);
+}
+
+.card-sb .nome-in-modifica {
+  width: 100%;
+  min-width: 0;
+}
+
+/* il «⋯» in alto a destra: compare al passaggio e con la tastiera, resta mentre la tendina è aperta */
+.card-menu {
+  position: absolute;
+  top: 0.4rem;
+  right: 0.35rem;
+}
+
+.card-menu .menu-azioni > .icona {
+  opacity: 0;
+  font-size: 1.2rem;
+}
+
+.card-sb:hover .card-menu .menu-azioni > .icona,
+.card-sb:focus-within .card-menu .menu-azioni > .icona,
+.card-menu .menu-azioni > .icona[aria-expanded='true'] {
+  opacity: 1;
+}
+
+.card-sb .nome-doppio {
+  margin: 0;
+  padding: 0 0.75rem 0.7rem;
+  font-size: 0.82rem;
+  color: var(--ambra);
+}
+
+.nome-doppio button {
+  padding: 0;
+  background: none;
+  border: none;
+  color: var(--testo);
+  text-decoration: underline;
+}
+
+.finestra-nuova .nome-doppio {
+  margin: -0.25rem 0 0.5rem;
+  font-size: 0.82rem;
+  color: var(--ambra);
+}
+
+.menu button.pericolo:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--errore) 18%, transparent);
+  border-color: transparent;
+}
+
+/* la soundboard in piccolo: 3 × 3 riquadri, ognuno col colore e l'icona del suo suono */
+.miniatura-sb {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 3px;
+  width: 5.5rem;
+  aspect-ratio: 1;
+  padding: 5px;
+  background: var(--notte);
+  border-radius: calc(var(--raggio) * 1.5);
+}
+
+.miniatura-sb.suona {
+  box-shadow: 0 0 0 1px var(--ciano);
+}
+
+.miniatura-sb .cella {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  border-radius: 3px;
+  color: var(--testo);
+}
+
+.miniatura-sb .cella.colorata {
+  background: var(--suono);
+  color: var(--suono-inchiostro);
+}
+
+.miniatura-sb .cella.piena {
+  background: var(--linea-forte);
+}
+
+.miniatura-sb .cella.vuota {
+  border: 1px dashed var(--linea);
+}
+
+.miniatura-sb .maschera-icona {
+  width: 70%;
+  height: 70%;
+}
+
+/* l'avviso con «Annulla» dopo l'eliminazione: resta qualche secondo, poi sparisce */
+.avviso-annulla {
+  position: fixed;
+  right: 1.25rem;
+  bottom: 9rem;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  max-width: 28rem;
+  padding: 0.6rem 0.9rem;
+  background: var(--asfalto-alto);
+  border: 1px solid var(--linea-forte);
+  border-radius: var(--raggio);
+  box-shadow: 0 0.75rem 2rem color-mix(in srgb, var(--ombra) calc(50% * var(--ombra-forza)), transparent);
+}
+
+.avviso-annulla span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.avviso-annulla button {
+  padding: 0;
+  background: none;
+  border: none;
+  color: var(--ciano);
+  font-weight: 600;
+}
+
+/* l'ambientazione sotto il titolo: porta alla pagina di tutte le soundboard */
+.link-ambientazione {
+  align-self: flex-start;
+  padding: 0;
+  background: none;
+  border: none;
+  color: var(--tenue);
+}
+
+.link-ambientazione:hover {
+  color: var(--testo);
+  text-decoration: underline;
+}
+
+/* Cerca suoni: pannello a tutta finestra sopra il contenuto, tra la barra laterale e il lettore.
+   Due colonne: a sinistra filtri e risultati, a destra la scheda del suono scelto. */
+.cerca-suoni {
+  grid-area: contenuto;
+  position: relative;
+  z-index: 5;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--notte);
+  overflow: hidden;
+  animation: cerca-entra 200ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+@keyframes cerca-entra {
+  from {
+    opacity: 0;
+    transform: scale(0.99);
+  }
+}
+
+.cerca-suoni .ric-testa {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  flex-wrap: wrap;
+  padding: 0.9rem 1.5rem 0.7rem;
+  border-bottom: 1px solid var(--linea);
+}
+
+.cerca-suoni .ric-testa h2 {
+  margin-right: auto;
+  font-size: 1.45rem;
+  line-height: 1.1;
+}
+
+.cerca-suoni .ric-testa h2 small {
+  display: block;
+  margin-top: 0.15rem;
+  font: 400 0.8rem/1.3 var(--corpo);
+  color: var(--tenue);
+}
+
+.cerca-suoni .arrivo-gruppo {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.86rem;
+  color: var(--tenue);
+}
+
+.cerca-suoni .arrivo-gruppo select {
+  min-width: 10rem;
+  color: var(--testo);
+}
+
+.cerca-suoni .ric-filtri {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.7rem 1.5rem;
+  border-bottom: 1px solid var(--linea);
+}
+
+.cerca-suoni .campo-cerca {
+  position: relative;
+  flex: 0 1 24rem;
+  margin: 0;
+}
+
+.cerca-suoni .campo-cerca svg {
+  position: absolute;
+  left: 0.6rem;
+  top: 50%;
+  width: 1rem;
+  height: 1rem;
+  transform: translateY(-50%);
+  fill: none;
+  stroke: var(--tenue);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  pointer-events: none;
+}
+
+.cerca-suoni .campo-cerca input {
+  width: 100%;
+  padding-left: 2rem;
+}
+
+.cerca-suoni .conta-risultati {
+  margin-left: auto;
+  color: var(--tenue);
+  font-size: 0.84rem;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* tipo come interruttori, nello stile dei menu accanto */
+.cerca-suoni .scelta-tipo {
+  display: inline-flex;
+  flex: none;
+  border: 1px solid var(--linea-forte);
+  border-radius: var(--raggio);
+  overflow: hidden;
+}
+
+.cerca-suoni .scelta-tipo button {
+  border: none;
+  border-radius: 0;
+  padding: 0.32rem 0.7rem;
+  background: none;
+}
+
+.cerca-suoni .scelta-tipo button + button {
+  border-left: 1px solid var(--linea-forte);
+}
+
+.cerca-suoni .scelta-tipo button.attivo {
+  background: var(--ciano-scuro);
+  color: var(--ciano);
+}
+
+.cerca-suoni .avviso-accesso {
+  margin: 0;
+  padding: 0.5rem 1.5rem;
+  border-bottom: 1px solid var(--linea);
+}
+
+.cerca-suoni .cerca-avviso {
+  padding: 1.5rem;
+}
+
+.cerca-suoni .ric-corpo {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(20rem, 0.95fr) minmax(0, 1.25fr);
+}
+
+.cerca-suoni .ric-colonna {
+  overflow: auto;
+  border-right: 1px solid var(--linea);
+  padding: 0.4rem 0;
+}
+
+.cerca-suoni .ric-colonna[aria-busy='true'] .risultati {
+  opacity: 0.55;
+}
+
+.cerca-suoni .vuoto,
+.cerca-suoni .simili-a {
+  margin: 0;
+  padding: 0.7rem 1.2rem;
+  color: var(--tenue);
+  font-size: 0.9rem;
+}
+
+.cerca-suoni .risultati {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.cerca-suoni .risultato {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 0.25rem 0.7rem;
+  align-items: center;
+  padding: 0.55rem 1rem 0.55rem 1.2rem;
+  border-left: 3px solid transparent;
+  cursor: pointer;
+}
+
+.cerca-suoni .risultato.scelto {
+  background: var(--asfalto);
+  border-left-color: var(--ciano);
+}
+
+.cerca-suoni .risultato:focus-visible {
+  outline-offset: -2px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .cerca-suoni .risultato:hover {
+    background: var(--asfalto);
+  }
+}
+
+.cerca-suoni .risultato .ascolta {
+  width: 1.9rem;
+  height: 1.9rem;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+}
+
+.cerca-suoni .risultato .ascolta svg {
+  width: 0.75rem;
+  height: 0.75rem;
+  fill: currentColor;
+}
+
+.cerca-suoni .risultato .ascolta[aria-pressed='true'] {
+  color: var(--ciano);
+  border-color: var(--ciano);
+}
+
+.cerca-suoni .risultato-testo {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.cerca-suoni .risultato .nome {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+  font-size: 0.92rem;
+}
+
+.cerca-suoni .risultato .meta {
+  display: flex;
+  gap: 0.75rem;
+  overflow: hidden;
+  white-space: nowrap;
+  color: var(--tenue);
+  font-size: 0.78rem;
+}
+
+.cerca-suoni .risultato .meta .tipo {
+  color: var(--testo);
+}
+
+.cerca-suoni .risultato .meta .tag-riga {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cerca-suoni .risultato .aggiungi {
+  font-size: 0.82rem;
+  padding: 0.25rem 0.65rem;
+}
+
+.cerca-suoni .risultato .aggiunto {
+  padding: 0 0.3rem;
+  color: var(--ciano);
+  font-size: 0.8rem;
+}
+
+.cerca-suoni .altri {
+  display: block;
+  margin: 0.6rem 1.2rem 0.8rem;
+}
+
+.cerca-suoni .scheda-vuota {
+  display: grid;
+  place-items: center;
+  padding: 2rem;
+  color: var(--tenue);
+  text-align: center;
+}
+
+/* la scheda del suono */
+.cerca-suoni .scheda-suono {
+  min-width: 0;
+  overflow: auto;
+  padding: 1.1rem 1.6rem 1.2rem;
+  display: flex;
+  flex-direction: column;
+}
+
+.cerca-suoni .scheda-testa {
+  display: flex;
+  align-items: flex-start;
+  gap: 1rem;
+}
+
+.cerca-suoni .scheda-titolo {
+  flex: 1;
+  min-width: 0;
+}
+
+.cerca-suoni .scheda-suono h3 {
+  margin: 0;
+  font: 600 1.55rem/1.15 var(--insegna);
+  overflow-wrap: anywhere;
+}
+
+.cerca-suoni .scheda-suono .autore {
+  margin: 0.2rem 0 0;
+  color: var(--tenue);
+  font-size: 0.86rem;
+}
+
+.cerca-suoni .scheda-suono .autore a {
+  color: var(--testo);
+}
+
+.cerca-suoni .scheda-aggiungi {
+  flex: none;
+  margin-top: 0.2rem;
+}
+
+.cerca-suoni .scheda-scarico,
+.cerca-suoni .scheda-errore {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.6rem;
+  margin: 0.5rem 0 0;
+  font-size: 0.82rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.cerca-suoni .scheda-errore {
+  color: var(--errore);
+}
+
+.cerca-suoni .scheda-scarico progress {
+  width: 10rem;
+  height: 0.35rem;
+  appearance: none;
+  border: none;
+  border-radius: var(--raggio);
+  background: var(--linea);
+  overflow: hidden;
+}
+
+.cerca-suoni .scheda-scarico progress::-webkit-progress-bar {
+  background: var(--linea);
+}
+
+.cerca-suoni .scheda-scarico progress::-webkit-progress-value {
+  background: var(--ciano);
+  transition: width 0.3s linear;
+}
+
+.cerca-suoni .onda-grande {
+  position: relative;
+  margin-top: 0.9rem;
+  padding: 0.6rem 0.7rem 0.5rem 3.4rem;
+  background: var(--asfalto);
+  border: 1px solid var(--linea);
+  border-radius: 6px;
+}
+
+.cerca-suoni .onda-grande .play {
+  position: absolute;
+  left: 0.7rem;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 2.2rem;
+  height: 2.2rem;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: var(--testo);
+  color: var(--notte);
+}
+
+.cerca-suoni .onda-grande .play svg {
+  width: 0.85rem;
+  height: 0.85rem;
+  fill: currentColor;
+}
+
+/* l'immagine di Freesound ha il fondo nero e l'onda colorata: in grigio e in screen resta solo
+   l'onda, nei toni di quelle dell'app */
+.cerca-suoni .onda-immagine {
+  display: block;
+  width: 100%;
+  height: 5.2rem;
+  object-fit: fill;
+  mix-blend-mode: screen;
+  filter: grayscale(1) brightness(1.3);
+  opacity: 0.75;
+}
+
+.cerca-suoni .senza-immagine {
+  margin: 0;
+  padding: 1.6rem 0;
+  color: var(--tenue);
+  font-size: 0.85rem;
+}
+
+.cerca-suoni .spettro {
+  display: block;
+  width: 100%;
+  height: 2.6rem;
+  margin-top: 0.35rem;
+  border-radius: 3px;
+  object-fit: fill;
+  /* i colori pieni di Freesound stonano con l'app: più smorzati, restano leggibili */
+  filter: saturate(0.55) brightness(0.85);
+}
+
+.cerca-suoni .tempi {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 0.3rem;
+  color: var(--tenue);
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.cerca-suoni .dati {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.7rem 1rem;
+  margin: 1rem 0 0;
+}
+
+.cerca-suoni .dati dt {
+  color: var(--tenue);
+  font-size: 0.74rem;
+}
+
+.cerca-suoni .dati dd {
+  margin: 0.1rem 0 0;
+  font-size: 0.92rem;
+}
+
+.cerca-suoni .dati .nota {
+  color: var(--tenue);
+  font-size: 0.8rem;
+}
+
+.cerca-suoni .licenza {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.cerca-suoni .licenza b {
+  padding: 0 0.3rem;
+  background: var(--asfalto-alto);
+  border: 1px solid var(--linea-forte);
+  border-radius: 3px;
+  font-size: 0.78rem;
+}
+
+.cerca-suoni .etichette {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-top: 0.9rem;
+}
+
+.cerca-suoni .etichette span {
+  padding: 0.08rem 0.45rem;
+  background: var(--asfalto);
+  border: 1px solid var(--linea);
+  border-radius: 3px;
+  color: color-mix(in srgb, var(--testo) 80%, var(--tenue));
+  font-size: 0.78rem;
+}
+
+.cerca-suoni .descrizione {
+  max-width: 62ch;
+  margin: 0.9rem 0 0;
+  color: color-mix(in srgb, var(--testo) 85%, var(--tenue));
+  font-size: 0.88rem;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.cerca-suoni .scheda-piede {
+  padding: 0.9rem 0 0.2rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cerca-suoni {
+    animation: none;
+  }
+}
+
+.cerca-avviso {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  align-items: flex-start;
+}
+
+button.link {
+  padding: 0;
+  background: none;
+  border: none;
+  color: var(--testo);
+  text-decoration: underline;
+}
+
+.campi-freesound {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: flex-end;
+  margin-top: 0.75rem;
+}
+
+.campi-freesound label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  color: var(--tenue);
+}
+
+/* la striscia dei numeri di battuta, in fondo all'onda: si trascina per spostare la griglia */
+.striscia-battute {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 14px;
+  cursor: ew-resize;
+}
+
+.striscia-battute:hover {
+  background: color-mix(in srgb, var(--linea-forte) 35%, transparent);
+}
+
+.sposta-griglia {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+
+.sposta-griglia button {
+  padding: 0.2rem 0.55rem;
+  font-size: 0.85em;
+}
+
+/* le frecce della griglia sono icone: il titolo dice di quanto spostano */
+.sposta-griglia button.icona {
+  width: 1.8rem;
+  height: 1.8rem;
+  padding: 0;
+}
+
+.editor .vista-testa {
+  position: relative;
+}
+
+/* registro e scorciatoie: un pannello che si apre sotto la testata, sopra l'editor */
+.pannello-editor {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  z-index: 5;
+  width: min(34rem, 90vw);
+  max-height: 60vh;
+  overflow-y: auto;
+  background: var(--asfalto-alto);
+  border: 1px solid var(--linea-forte);
+  border-radius: var(--raggio);
+  padding: 0.4rem;
+  box-shadow: 0 8px 24px color-mix(in srgb, var(--ombra) calc(35% * var(--ombra-forza)), transparent);
+}
+
+.registro {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.registro li {
+  display: block;
+}
+
+.registro button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  background: none;
+  border: none;
+  border-radius: 2px;
+  padding: 0.3rem 0.5rem;
+  color: var(--testo);
+}
+
+.registro button:hover {
+  background: var(--asfalto);
+}
+
+.registro button.attuale {
+  color: var(--ambra);
+  font-weight: 600;
+}
+
+/* le modifiche annullate restano nel registro finché non ne fai una nuova: si possono ripetere */
+.registro button.annullata {
+  color: var(--tenue);
+  text-decoration: line-through;
+}
+
+/* guida al tempo: il titolo della ricetta a sinistra, cosa fare a destra, una ricetta per riga */
+.pannello-guida {
+  width: min(46rem, 92vw);
+  padding: 0.7rem 0.9rem;
+}
+
+.guida-tempo h2 {
+  margin: 0 0 0.5rem;
+  font-size: 0.95rem;
+}
+
+.guida-tempo ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.guida-tempo li {
+  display: grid;
+  grid-template-columns: 11rem minmax(0, 1fr);
+  gap: 0.9rem;
+  padding: 0.4rem 0;
+  border-top: 1px solid var(--linea);
+  font-size: 0.85rem;
+  line-height: 1.4;
+}
+
+.guida-tempo li strong {
+  font-weight: 600;
+  color: var(--testo);
+}
+
+.guida-tempo li span {
+  color: var(--tenue);
+}
+
+button.icona.aiuto {
+  font-weight: 700;
+  font-size: 1rem;
+}
+
+/* come la riga di stato di Reaper: dice cosa fa il punto sotto il mouse */
+.riga-aiuto {
+  position: sticky;
+  bottom: -1.5rem;
+  margin: 1rem 0 0;
+  padding: 0.4rem 0.6rem;
+  background: var(--notte);
+  border-top: 1px solid var(--linea);
+  color: var(--tenue);
+  font-size: 0.85rem;
+  /* altezza fissa di due righe, qualunque frase: se crescesse sotto il mouse coprirebbe la
+     striscia delle battute e il puntatore salterebbe dall'una all'altra a ogni movimento */
+  line-height: 1.4;
+  height: calc(2.8em + 0.8rem + 1px);
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+/* un marcatore di tempo: un rombo sulla striscia dei numeri, con il BPM accanto */
+.ancora {
+  position: absolute;
+  bottom: 9px;
+  width: 9px;
+  height: 9px;
+  margin-left: -4px;
+  background: var(--ambra);
+  transform: rotate(45deg);
+  /* il rombo prende i clic per intero, anche dove esce dalla striscia: clic per sceglierlo, Alt+clic o
+     doppio clic per toglierlo, trascinare per spostare la battuta */
+  cursor: ew-resize;
+}
+
+/* il marcatore che mostra il pannello: bordo chiaro, come una cosa presa in mano */
+.ancora.scelto {
+  outline: 2px solid var(--testo);
+  outline-offset: 1px;
+}
+
+/* il marcatore scelto con un clic, quello che Canc toglie: pieno e più grande, con un anello ambra */
+.ancora.selezionato {
+  background: var(--testo);
+  outline: 2px solid var(--ambra);
+  outline-offset: 2px;
+  transform: rotate(45deg) scale(1.25);
+}
+
+/* da tastiera il rombo si vede a fuoco: anello ciano, diverso dall'ambra della scelta */
+.ancora:focus-visible {
+  outline: 2px solid var(--ciano);
+  outline-offset: 3px;
+}
+
+.ancora-bpm {
+  position: absolute;
+  bottom: 16px;
+  margin-left: 7px;
+  padding: 0 0.25rem;
+  font-size: 0.7rem;
+  line-height: 1.3;
+  white-space: nowrap;
+  color: var(--ambra);
+  background: color-mix(in srgb, var(--notte) 80%, transparent);
+  border-radius: var(--raggio);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+/* il tratto selezionato trascinando sull'onda: ambra come il cursore, cioè dove si lavora */
+.tratto {
+  position: absolute;
+  top: 0;
+  bottom: 14px;
+  background: color-mix(in srgb, var(--ambra) 13%, transparent);
+  border-left: 1px solid var(--ambra);
+  border-right: 1px solid var(--ambra);
+  pointer-events: none;
+}
+
+/* un punto da controllare: un segno sotto le bandierine; i cambi di tempo chiari, i dubbi rosa */
+.sospetto {
+  position: absolute;
+  top: 22px;
+  height: 7px;
+  min-width: 6px;
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--errore) 75%, transparent);
+  cursor: pointer;
+}
+
+.sospetto.cambio {
+  background: color-mix(in srgb, var(--testo) 70%, transparent);
+}
+
+.sospetto:hover,
+.sospetto:focus-visible {
+  outline: 2px solid var(--testo);
+  outline-offset: 1px;
+}
+
+.tratto-azioni {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-left: 1rem;
+}
+
+/* il perché una rampa non si può fare: su una riga sua, sotto i campi del tratto */
+.tratto-azioni .avviso-rampa {
+  flex-basis: 100%;
+  color: var(--errore);
+  font-size: 0.85rem;
+}
+
+.marcatore-tempo .etichetta-marcatore {
+  color: var(--tenue);
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* cosa ha misurato il tap tempo: larga quanto la frase più lunga, così i tocchi non spostano i pulsanti */
+.marcatore-tempo .misura-tap {
+  min-width: 12rem;
+  color: var(--tenue);
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* finestra Nuova soundboard: al centro, sopra la pagina scurita */
+.finestra-nuova {
+  width: min(26rem, calc(100vw - 2rem));
+  padding: 1.4rem;
+  color: var(--testo);
+  background: var(--asfalto);
+  border: 1px solid var(--linea-forte);
+  border-radius: 6px;
+}
+
+.finestra-nuova::backdrop {
+  background: color-mix(in srgb, var(--notte) 70%, transparent);
+}
+
+.finestra-nuova form {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.finestra-nuova h2 {
+  margin: 0;
+  font-family: var(--insegna);
+  font-size: 1.3rem;
+}
+
+.finestra-nuova .spiega {
+  margin: 0;
+  font-size: 0.86rem;
+}
+
+.finestra-tasti .annulla {
+  margin-right: auto;
+  background: none;
+  border-color: transparent;
+  color: var(--tenue);
+}
+
+.finestra-tasti {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
