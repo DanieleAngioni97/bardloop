@@ -4,7 +4,8 @@ import type { Pagina } from './lib/navigazione'
 
 /** Quello che ogni vista può chiedere all'app: suonare, andare a una pagina, aprire una scheda. */
 export type Comandi = {
-  azione: (nome: string, corpo?: unknown) => void
+  /** Chi ha bisogno dell'ordine (più brani in coda) aspetta la risposta; gli errori sono già mostrati come avviso. */
+  azione: (nome: string, corpo?: unknown) => void | Promise<void>
   vai: (pagina: Pagina) => void
   apriScheda: (id: string) => void
   avviso: (testo: string) => void

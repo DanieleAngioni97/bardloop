@@ -30,7 +30,7 @@ Le schede si preparano con l'editor: vedi [Preparare un brano adattivo](schede.m
 ## Suona la tua musica
 
 - **Suonare un brano**: doppio clic sulla sua riga.
-- **Menu del brano**: il pulsante «⋯» sulla riga, oppure clic destro. Contiene Metti in coda, Crea (o Modifica) scheda adaptive, Aggiungi a playlist, Vai all'album, Vai all'artista. Esc lo chiude.
+- **Menu del brano**: il pulsante «⋯» sulla riga, oppure clic destro. Contiene Riproduci dopo, Metti in coda, Crea (o Modifica) scheda adaptive, Aggiungi alla playlist, Vai all'album, Vai all'artista. **Aggiungi alla playlist** apre un sottomenu a lato (col mouse, col clic o con →): «Crea una nuova playlist», poi le playlist usate di recente e tutte le altre; quelle che hanno già il brano sono spente («Già presente»). ← o Esc chiudono il sottomenu; Esc dal menu lo chiude tutto.
 - **Preferiti**: il cuore nella barra del lettore aggiunge o toglie il brano da Brani preferiti.
 - **Copertine**: Bardloop usa quella nei tag del file, oppure `cover.jpg` o `folder.jpg` nella cartella del brano.
 
@@ -278,8 +278,8 @@ Le scorciatoie dell'editor della scheda sono in [Preparare un brano adattivo](sc
 
 ## Playlist e coda
 
-- **Nuova playlist**: il «+» accanto a «Le tue playlist», oppure dal menu di un brano **Nuova playlist con questo brano**.
-- **Aggiungere un brano**: menu del brano → Aggiungi a playlist.
+- **Nuova playlist**: il «+» accanto a «Le tue playlist», oppure dal menu di un brano **Aggiungi alla playlist → Crea una nuova playlist**.
+- **Aggiungere un brano**: menu del brano → Aggiungi alla playlist → la playlist.
 - **Togliere un brano**: dalla pagina della playlist, menu del brano → Togli da questa playlist.
 - **Rinominare o eliminare** una playlist: clic destro sul suo nome nella barra a sinistra.
 - **Coda**: menu del brano → Metti in coda. La pagina Coda mostra l'ordine; un clic su un titolo lo fa partire.

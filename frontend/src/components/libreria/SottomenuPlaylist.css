@@ -1,0 +1,79 @@
+/* Il sottomenu «Aggiungi alla playlist» del menu di un brano (SottomenuPlaylist.tsx). Sopra la base `.menu` di index.css:
+   la tendina del brano non scorre, perché il sottomenu si apre di lato e deve poter uscire dal suo bordo;
+   scorre invece il sottomenu, che con molte playlist è lungo. */
+
+.menu.menu-brano {
+  max-height: none;
+  overflow: visible;
+}
+
+.menu-brano .voce-con-sotto {
+  position: relative;
+  display: grid;
+}
+
+.menu-brano .menu-sotto {
+  position: absolute;
+  top: -0.35rem;
+  right: auto;
+  z-index: 1;
+  min-width: 15rem;
+  max-width: 22rem;
+  /* con molte playlist scorre: più basso della base (60vh), per non finire sotto la barra del lettore */
+  max-height: min(60vh, 20rem);
+  /* una sola colonna che può restringersi: i nomi lunghi si accorciano invece di uscire dal bordo */
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.menu-brano .menu-sotto.a-destra {
+  left: calc(100% + 0.25rem);
+}
+
+.menu-brano .menu-sotto.a-sinistra {
+  left: auto;
+  right: calc(100% + 0.25rem);
+}
+
+.menu-brano .freccia {
+  flex: none;
+}
+
+.menu-brano .menu-sotto button {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  width: 100%;
+  white-space: nowrap;
+}
+
+.menu-brano .menu-sotto button:focus-visible {
+  outline: none;
+  background: var(--linea);
+  box-shadow: inset 0 0 0 2px var(--ciano);
+}
+
+.menu-brano .voce-con-sotto > button[aria-expanded='true'] {
+  background: var(--linea);
+}
+
+/* i nomi lunghi si accorciano con i puntini: la nota «Già presente» resta sempre intera */
+.menu-brano .nome-playlist {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.menu-brano .menu-sotto .segno-piu {
+  flex: none;
+  width: 1rem;
+  text-align: center;
+  color: var(--tenue);
+}
+
+.menu-brano .menu-sotto [role='group'] > .menu-gruppo {
+  margin-top: 0.4rem;
+}
+
+.menu-brano .menu-sotto hr:first-of-type {
+  margin-bottom: 0;
+}

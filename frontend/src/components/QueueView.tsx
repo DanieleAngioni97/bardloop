@@ -5,6 +5,7 @@ import { sezioniCoda, vociFisse, type VoceDellaCoda } from '../lib/coda'
 import type { StatoLento } from '../lib/player-store'
 import { formatMinutiSecondi } from '../lib/tempo'
 import { MenuAzioni, type Apertura } from './MenuAzioni'
+import { aggiungiAPlaylist } from './libreria/azioniPlaylist'
 import { useRiordinoRighe } from './libreria/useRiordinoRighe'
 
 type Riordino = { su: boolean; giu: boolean; sposta: (verso: -1 | 1) => void }
@@ -104,13 +105,12 @@ export function QueueView({ stato }: { stato: StatoLento }) {
     if (da < fisse || a < fisse) return
     azione('sposta-in-coda', { da: prossimi[da].indice, a: prossimi[a].indice })
   }
-  // lasciare una voce su una playlist della barra la aggiunge in fondo, come dagli elenchi di brani
+  // lasciare una voce su una playlist della barra la aggiunge in fondo (se non c'è già), come dagli elenchi di brani
   const suPlaylist = async (da: number, id: string) => {
     const bersaglio = playlist.find((p) => p.id === id)
     if (!bersaglio || !prossimi[da]) return
     try {
-      await salvaPlaylist({ ...bersaglio, brani: [...bersaglio.brani, prossimi[da].voce.id] })
-      avviso(`Aggiunto a ${bersaglio.nome}`)
+      await aggiungiAPlaylist(bersaglio, [prossimi[da].voce.id], salvaPlaylist, avviso)
     } catch (e) {
       avviso((e as Error).message)
     }

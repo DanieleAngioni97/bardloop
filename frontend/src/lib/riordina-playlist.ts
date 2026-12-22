@@ -53,3 +53,47 @@ export function playlistSpostata(p: Playlist, visibili: string[], da: number, a:
   const brani = sposta(p.brani, reali[da], reali[a])
   return brani === p.brani ? null : { ...p, brani }
 }
+
+/**
+ * Le righe `indici` (in ordine crescente) portate insieme nel `posto` di rilascio (prima della riga `posto` dell'elenco
+ * di partenza), una dopo l'altra nell'ordine relativo che avevano. `indici` restituiti sono le nuove posizioni del gruppo.
+ */
+export function spostaGruppo<T>(lista: T[], indici: number[], posto: number): { lista: T[]; indici: number[] } {
+  const scelte = new Set(indici)
+  const restanti = lista.filter((_, i) => !scelte.has(i))
+  const sotto = indici.filter((i) => i < posto).length
+  const inizio = Math.min(Math.max(posto - sotto, 0), restanti.length)
+  const preso = indici.map((i) => lista[i])
+  return {
+    lista: [...restanti.slice(0, inizio), ...preso, ...restanti.slice(inizio)],
+    indici: preso.map((_, k) => inizio + k),
+  }
+}
+
+/** Il rilascio del gruppo cambia davvero l'ordine? Falso se il gruppo è già compatto e lo si lascia dov'è. */
+export function gruppoCambia(righe: number, indici: number[], posto: number): boolean {
+  const ordine = Array.from({ length: righe }, (_, i) => i)
+  return spostaGruppo(ordine, indici, posto).lista.some((v, i) => v !== i)
+}
+
+/**
+ * La playlist dopo lo spostamento del gruppo di righe visibili `indici` nel `posto` visibile; null se non cambia niente.
+ * Come per `playlistSpostata`, i brani non più in libreria restano nella playlist, ognuno dov'era rispetto ai vicini.
+ */
+export function playlistGruppoSpostata(p: Playlist, visibili: string[], indici: number[], posto: number): Playlist | null {
+  const reali = indiciReali(p.brani, visibili)
+  if (reali.length !== visibili.length || indici.length === 0 || !indici.every((i) => i in reali)) return null
+  if (!gruppoCambia(visibili.length, indici, posto)) return null
+  const scelte = new Set(indici.map((i) => reali[i]))
+  const presi = [...scelte].sort((a, b) => a - b).map((k) => p.brani[k])
+  const restanti = p.brani.map((_, k) => k).filter((k) => !scelte.has(k))
+  const visibiliRestanti = reali.filter((k) => !scelte.has(k))
+  if (visibiliRestanti.length === 0) return null
+  // il gruppo va prima della prima riga visibile che resta a partire dal posto; in fondo, dopo l'ultima che resta
+  const v = posto - indici.filter((i) => i < posto).length
+  const dopo = v >= visibiliRestanti.length
+  const ancora = restanti.indexOf(visibiliRestanti[dopo ? visibiliRestanti.length - 1 : v])
+  const inizio = dopo ? ancora + 1 : ancora
+  const sciolti = restanti.map((k) => p.brani[k])
+  return { ...p, brani: [...sciolti.slice(0, inizio), ...presi, ...sciolti.slice(inizio)] }
+}

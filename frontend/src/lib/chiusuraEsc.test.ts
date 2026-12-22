@@ -42,4 +42,22 @@ describe('chiusura con Esc', () => {
     toglie()
     expect(pannelloAperto()).toBe(false)
   })
+
+  it('una chiusura senza blocco prende Esc ma non ferma i tasti dei riquadri', () => {
+    const chiudi = vi.fn()
+    const toglie = registraChiusuraEsc(chiudi, { bloccaTasti: false })
+    expect(pannelloAperto()).toBe(false)
+    expect(chiudiConEsc()).toBe(true)
+    expect(chiudi).toHaveBeenCalledTimes(1)
+    toglie()
+  })
+
+  it('con un pannello e una chiusura senza blocco i tasti restano fermi finché c\'è il pannello', () => {
+    const togliPannello = registraChiusuraEsc(() => {})
+    const togliModifica = registraChiusuraEsc(() => {}, { bloccaTasti: false })
+    expect(pannelloAperto()).toBe(true)
+    togliPannello()
+    expect(pannelloAperto()).toBe(false)
+    togliModifica()
+  })
 })

@@ -1,13 +1,16 @@
-import { useState } from 'react'
-import type { Album, Brano } from '../../api'
+import { useEffect, useRef, useState } from 'react'
+import type { Album, Brano, Playlist } from '../../api'
 import { useComandi } from '../../comandi'
 import { useLibreria } from '../../libreria-contesto'
+import { registraChiusuraEsc } from '../../lib/chiusuraEsc'
 import { artisti, cerca, conteggio, durataTotale } from '../../lib/libreria'
 import { useAzioniPlaylist } from './azioniPlaylist'
 import { CampoNome } from './CampoNome'
 import { Copertina, Mosaico } from './Copertina'
 import { ElencoBrani } from './ElencoBrani'
 import { Intestazione } from './Intestazione'
+import { MenuPlaylist } from './MenuPlaylist'
+import type { Apertura } from '../MenuAzioni'
 
 function PulsantePlay({ brani, etichetta }: { brani: Brano[]; etichetta: string }) {
   const { azione } = useComandi()
@@ -233,12 +236,35 @@ export function PaginaPreferiti() {
   )
 }
 
+/** Ogni playlist riparte fuori da «Modifica»: lo stato non si ricorda, né passando da una playlist all'altra. */
 export function PaginaPlaylist({ id }: { id: string }) {
+  return <PaginaPlaylistAperta key={id} id={id} />
+}
+
+function PaginaPlaylistAperta({ id }: { id: string }) {
   const libreria = useLibreria()
   const { vai } = useComandi()
-  const { rinomina, elimina } = useAzioniPlaylist()
+  const { rinomina } = useAzioniPlaylist()
   const p = libreria.playlist.find((x) => x.id === id)
+  // «Modifica» sblocca il riordino dei brani; la rinomina è un campo a parte, aperto anche dal menu «⋯»
   const [inModifica, setInModifica] = useState(false)
+  const [inRinomina, setInRinomina] = useState(false)
+  const rinominando = useRef(false)
+  useEffect(() => {
+    rinominando.current = inRinomina
+  })
+  const [menu, setMenu] = useState<Apertura>(null)
+  // Esc esce dalla modifica, prima di sfumare i suoni; un menu o il campo del nome aperti lo hanno già per sé
+  useEffect(() => {
+    if (!inModifica) return
+    return registraChiusuraEsc(
+      () => {
+        if (rinominando.current || document.querySelector('[role="menu"]')) return
+        setInModifica(false)
+      },
+      { bloccaTasti: false },
+    )
+  }, [inModifica])
   if (!p) return <Vuoto testo="Questa playlist non esiste più." />
   const brani = p.brani.flatMap((b) => libreria.perId.get(b) ?? [])
   const mancanti = p.brani.length - brani.length
@@ -260,29 +286,126 @@ export function PaginaPlaylist({ id }: { id: string }) {
         }
       >
         <PulsantePlay brani={brani} etichetta={`Suona ${p.nome}`} />
-        {inModifica ? (
+        {inRinomina ? (
           <CampoNome
             iniziale={p.nome}
             onFine={(nome) => {
-              setInModifica(false)
+              setInRinomina(false)
               if (nome !== null) rinomina(p, nome)
             }}
           />
         ) : (
-          <button onClick={() => setInModifica(true)}>Rinomina</button>
+          inModifica && <button onClick={() => setInRinomina(true)}>Rinomina</button>
         )}
         <button
-          className="pericolo"
-          onClick={async () => {
-            if (await elimina(p)) vai({ tipo: 'album' })
-          }}
+          title={inModifica ? undefined : 'Riordina i brani e rinomina la playlist'}
+          onClick={() => setInModifica(!inModifica)}
         >
-          Elimina playlist
+          {inModifica ? 'Fine' : 'Modifica'}
         </button>
+        <MenuPlaylist
+          playlist={p}
+          apertura={menu}
+          onApertura={setMenu}
+          onRinomina={() => setInRinomina(true)}
+          dopoElimina={() => vai({ tipo: 'album' })}
+        />
       </Intestazione>
-      <ElencoBrani brani={brani} conAlbum playlist={p} vista={`playlist:${p.id}`} />
+      <ElencoBrani brani={brani} conAlbum playlist={p} vista={`playlist:${p.id}`} inModifica={inModifica} />
       {brani.length === 0 && (
         <Vuoto testo={'Vuota: aggiungi brani dal menu "⋯" accanto a ogni brano, alla voce Aggiungi a playlist.'} />
+      )}
+    </section>
+  )
+}
+
+/** Le copertine del mosaico: un brano per album, come nella barra laterale e nella pagina della playlist. */
+function copertineDi(p: Playlist, perId: Map<string, Brano>): string[] {
+  const brani = p.brani.flatMap((id) => perId.get(id) ?? [])
+  return [...new Set(brani.map((b) => b.album_id))].flatMap((a) => brani.find((b) => b.album_id === a)?.id ?? [])
+}
+
+function SchedaPlaylist({ p }: { p: Playlist }) {
+  const { vai, azione } = useComandi()
+  const { perId } = useLibreria()
+  const { rinomina } = useAzioniPlaylist()
+  const [menu, setMenu] = useState<Apertura>(null)
+  const [inRinomina, setInRinomina] = useState(false)
+  const copertine = copertineDi(p, perId)
+  const ids = p.brani.filter((id) => perId.has(id))
+  const copertina = copertine.length ? (
+    <Mosaico ids={copertine} titolo={p.nome} />
+  ) : (
+    <Copertina id={null} titolo={p.nome} />
+  )
+  return (
+    <li
+      className="scheda-album"
+      data-playlist-id={p.id}
+      onContextMenu={(e) => {
+        e.preventDefault()
+        setMenu({ x: e.clientX, y: e.clientY })
+      }}
+    >
+      {inRinomina ? (
+        <div className="apri">
+          {copertina}
+          <CampoNome
+            iniziale={p.nome}
+            className="nome-in-modifica"
+            onFine={(nome) => {
+              setInRinomina(false)
+              if (nome !== null) rinomina(p, nome)
+            }}
+          />
+          <span className="sotto">{conteggio(p.brani.length)}</span>
+        </div>
+      ) : (
+        <button className="apri" onClick={() => vai({ tipo: 'playlist', id: p.id })}>
+          {copertina}
+          <span className="nome">{p.nome}</span>
+          <span className="sotto">{conteggio(p.brani.length)}</span>
+        </button>
+      )}
+      <button
+        className="play-grande sovrapposto"
+        aria-label={`Suona ${p.nome}`}
+        disabled={ids.length === 0}
+        onClick={() => azione('suona-coda', { ids, indice: 0 })}
+      >
+        ▶
+      </button>
+      <div className="card-menu">
+        <MenuPlaylist
+          playlist={p}
+          apertura={menu}
+          onApertura={setMenu}
+          onRinomina={() => setInRinomina(true)}
+          dopoElimina={() => {}}
+        />
+      </div>
+    </li>
+  )
+}
+
+/** Tutte le playlist in griglia, come gli album; stesso ordine della barra laterale. */
+export function PaginaPlaylistTutte() {
+  const { playlist, caricata } = useLibreria()
+  const { nuova } = useAzioniPlaylist()
+  return (
+    <section className="vista">
+      <Testa titolo="Playlist">
+        <button onClick={nuova} title="Crea una playlist vuota">
+          Nuova playlist
+        </button>
+      </Testa>
+      <ul className="griglia">
+        {playlist.map((p) => (
+          <SchedaPlaylist key={p.id} p={p} />
+        ))}
+      </ul>
+      {caricata && playlist.length === 0 && (
+        <Vuoto testo={'Nessuna playlist. Premi "Nuova playlist" per crearne una, poi aggiungi brani dal menu "⋯" accanto a ogni brano.'} />
       )}
     </section>
   )

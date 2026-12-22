@@ -147,6 +147,12 @@ export const SCORCIATOIE: VoceScorciatoia[] = [
   { gruppo: 'navigazione', tasti: ['?'], descrizione: 'Nell\'editor della scheda: apre queste scorciatoie', comando: 'aiuto' },
 
   // elenchi e menu
+  {
+    gruppo: 'elenchi',
+    tasti: ['Mod+Maiusc+E'],
+    descrizione: 'Mostra o nasconde le sezioni sotto i brani adaptive, in tutti gli elenchi',
+    azione: 'sezioni-elenchi',
+  },
   { gruppo: 'elenchi', tasti: ['Doppio clic'], descrizione: 'Su un brano dell\'elenco: lo suona' },
   { gruppo: 'elenchi', tasti: ['Clic destro'], descrizione: 'Su un brano, un album o una playlist: apre il menu delle azioni' },
   { gruppo: 'elenchi', tasti: ['Doppio clic'], descrizione: 'Sulla copertina del brano che suona, in basso: apre la sua scheda, o la crea' },
@@ -163,6 +169,18 @@ export const SCORCIATOIE: VoceScorciatoia[] = [
     contesto: 'menu',
   },
   { gruppo: 'elenchi', tasti: ['Home', 'Fine'], descrizione: 'In un menu aperto: prima o ultima voce', contesto: 'menu' },
+  {
+    gruppo: 'elenchi',
+    tasti: ['→'],
+    descrizione: 'Su una voce con il segno «›» (Aggiungi alla playlist): apre il sottomenu, a fuoco sulla prima scelta',
+    contesto: 'menu',
+  },
+  {
+    gruppo: 'elenchi',
+    tasti: ['←'],
+    descrizione: 'In un sottomenu: lo chiude e torna alla voce (Esc fa lo stesso, e chiude solo il sottomenu)',
+    contesto: 'menu',
+  },
   { gruppo: 'elenchi', tasti: ['Invio', 'Spazio'], descrizione: 'In un menu aperto: attiva la voce a fuoco', contesto: 'menu' },
 
   // soundboard: i tasti dei riquadri e Esc sono di soundboard.tsx, il resto di gestoreTastiSoundboard

@@ -6,7 +6,8 @@ import type { Pagina } from '../lib/navigazione'
 import { useAzioniPlaylist } from './libreria/azioniPlaylist'
 import { CampoNome } from './libreria/CampoNome'
 import { Copertina, Mosaico } from './libreria/Copertina'
-import { MenuAzioni, type Apertura } from './MenuAzioni'
+import { MenuPlaylist } from './libreria/MenuPlaylist'
+import type { Apertura } from './MenuAzioni'
 
 type Voce = { pagina: Pagina; nome: string }
 
@@ -14,6 +15,7 @@ const LIBRERIA: Voce[] = [
   { pagina: { tipo: 'album' }, nome: 'Album' },
   { pagina: { tipo: 'artisti' }, nome: 'Artisti' },
   { pagina: { tipo: 'brani' }, nome: 'Brani' },
+  { pagina: { tipo: 'playlist-tutte' }, nome: 'Playlist' },
   { pagina: { tipo: 'soundboard-tutte' }, nome: 'Soundboard' },
 ]
 
@@ -32,9 +34,9 @@ const stessa = (a: Pagina | null, b: Pagina) =>
   (a?.tipo === 'impostazioni' && b.tipo === 'impostazioni')
 
 export function Sidebar({ pagina, inCoda, collegato, esci }: Props) {
-  const { vai, avviso } = useComandi()
+  const { vai } = useComandi()
   const libreria = useLibreria()
-  const { rinomina, elimina } = useAzioniPlaylist()
+  const { nuova, rinomina } = useAzioniPlaylist()
   const [menu, setMenu] = useState<{ id: string; apertura: Apertura } | null>(null)
   const [inModifica, setInModifica] = useState<string | null>(null)
 
@@ -50,15 +52,6 @@ export function Sidebar({ pagina, inCoda, collegato, esci }: Props) {
       </button>
     </li>
   )
-
-  const nuova = async () => {
-    try {
-      const p = await libreria.creaPlaylist(`Playlist ${libreria.playlist.length + 1}`)
-      vai({ tipo: 'playlist', id: p.id })
-    } catch (e) {
-      avviso((e as Error).message)
-    }
-  }
 
   return (
     <nav className="sidebar" aria-label="Sezioni dell'app">
@@ -130,23 +123,15 @@ export function Sidebar({ pagina, inCoda, collegato, esci }: Props) {
                     <span className="sotto">{conteggio(p.brani.length)}</span>
                   </span>
                 </button>
-                <MenuAzioni
-                  etichetta={`Altre azioni per ${p.nome}`}
+                <MenuPlaylist
+                  playlist={p}
                   apertura={menu?.id === p.id ? menu.apertura : null}
                   onApertura={(apertura) => setMenu(apertura ? { id: p.id, apertura } : null)}
-                >
-                  <button role="menuitem" onClick={() => setInModifica(p.id)}>
-                    Rinomina
-                  </button>
-                  <button
-                    role="menuitem"
-                    onClick={async () => {
-                      if ((await elimina(p)) && attiva) vai({ tipo: 'album' })
-                    }}
-                  >
-                    Elimina
-                  </button>
-                </MenuAzioni>
+                  onRinomina={() => setInModifica(p.id)}
+                  dopoElimina={() => {
+                    if (attiva) vai({ tipo: 'album' })
+                  }}
+                />
               </li>
             )
           })}

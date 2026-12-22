@@ -1443,6 +1443,26 @@ button.icona.tonda {
   opacity: 1;
 }
 
+/* il «⋯» della playlist sulla scheda: in alto a destra sulla copertina, compare al passaggio e con la tastiera */
+.scheda-album > .card-menu {
+  top: 0.9rem;
+  right: 0.9rem;
+}
+
+.scheda-album > .card-menu .menu-azioni > .icona {
+  background: color-mix(in srgb, var(--notte) 70%, transparent);
+  border-radius: 50%;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+}
+
+.scheda-album:hover > .card-menu .menu-azioni > .icona,
+.scheda-album:focus-within > .card-menu .menu-azioni > .icona,
+.scheda-album > .card-menu .menu-azioni > .icona[aria-expanded='true'] {
+  opacity: 1;
+}
+
 /* intestazione: il colore della copertina sfuma nella notte, come un'insegna sull'asfalto */
 .intestazione {
   --tinta: var(--asfalto-alto);
@@ -1553,6 +1573,16 @@ button.icona.tonda {
   background: var(--asfalto);
 }
 
+/* righe selezionate (clic, Cmd/Ctrl+clic, Maiusc+clic): una tinta del colore primario del tema sul fondo, più marcata
+   di quella al passaggio; il brano che suona si riconosce dal titolo e dall'equalizzatore, non dallo sfondo */
+.elenco-brani .riga.selezionata:not(.testa) {
+  background: color-mix(in srgb, var(--primario) 16%, var(--asfalto));
+}
+
+.elenco-brani .riga.selezionata:not(.testa):hover {
+  background: color-mix(in srgb, var(--primario) 22%, var(--asfalto));
+}
+
 /* intestazioni che ordinano: il clic va da crescente a decrescente a ordine naturale; la freccia sta solo su quella attiva */
 .elenco-brani .testa-titolo {
   display: flex;
@@ -1577,6 +1607,31 @@ button.icona.tonda {
 .elenco-brani .testa .freccia {
   margin-left: 0.3rem;
   color: var(--ciano);
+}
+
+/* «Sezioni»: un button.icona.con-icona come casuale e ripeti. Acceso (sezioni visibili) ciano su ciano scuro, da
+   button.icona[aria-pressed]; spento testo tenue. Il bordo lo distingue da Titolo e Artista, che sono testo; l'altezza
+   negativa non fa crescere la riga dell'intestazione. */
+.elenco-brani .testa-titolo button.mostra-sezioni {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  width: auto;
+  height: 1.6rem;
+  margin: -0.3rem 0 -0.3rem 0.35rem;
+  padding: 0 0.5rem 0 0.35rem;
+  border: 1px solid var(--linea);
+  border-radius: var(--raggio);
+  font-size: inherit;
+  white-space: nowrap;
+}
+
+.elenco-brani .testa-titolo button.mostra-sezioni[aria-pressed='true'] {
+  border-color: color-mix(in srgb, var(--ciano) 45%, var(--linea));
+}
+
+.elenco-brani .testa-titolo button.mostra-sezioni svg {
+  flex: 0 0 auto;
 }
 
 /* con un ordinamento attivo una playlist non si riordina a mano: lo dice, e offre la via d'uscita */
@@ -1788,6 +1843,34 @@ button.icona.tonda {
     animation: none;
     background-color: var(--ambra-scuro);
   }
+}
+
+/* Con le sezioni nascoste resta la mappa in miniatura: una tacca per sezione dopo il titolo. A riposo tacche basse nel
+   colore tenue (quello dell'artista: contrasto pieno in ogni tema). La sezione che suona e quella in attesa hanno tacche
+   alte, ciano e ambra come i box: l'altezza le distingue anche dove i due colori sono vicini o non si vedono. */
+.sezioni-mini {
+  display: inline-flex;
+  flex: 0 0 auto;
+  gap: 2px;
+  align-items: center;
+  height: 0.85rem;
+}
+
+.sezioni-mini i {
+  width: 5px;
+  height: 55%;
+  border-radius: 1px;
+  background: var(--tenue);
+}
+
+.sezioni-mini i.corrente {
+  height: 100%;
+  background: var(--ciano);
+}
+
+.sezioni-mini i.in-attesa {
+  height: 100%;
+  background: var(--ambra);
 }
 
 .riga .link.artista {

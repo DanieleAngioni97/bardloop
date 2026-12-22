@@ -9,6 +9,7 @@ export type Pagina =
   | { tipo: 'brani' }
   | { tipo: 'cerca' }
   | { tipo: 'preferiti' }
+  | { tipo: 'playlist-tutte' }
   | { tipo: 'playlist'; id: string }
   | { tipo: 'soundboard-tutte' }
   | { tipo: 'soundboard'; id: string; nuova?: boolean; cerca?: boolean }

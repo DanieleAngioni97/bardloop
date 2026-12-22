@@ -304,3 +304,35 @@ describe('App: le scorciatoie standard, come Spotify', () => {
     expect(chiamate()).toEqual([])
   })
 })
+
+describe('App: motore audio in errore', () => {
+  const inErrore = () => stato({ motore: { stato: 'errore', messaggio: 'Pd è uscito' } })
+  const chiamateRiavvio = () => vi.mocked(fetch).mock.calls.filter(([url]) => url === '/api/motore/riavvia')
+  const ritorna = async () => {
+    await act(async () => void window.dispatchEvent(new Event('focus')))
+    await attendi()
+  }
+
+  it('al ritorno nella finestra riavvia da solo, una volta sola per errore', async () => {
+    await invia(inErrore())
+    expect(chiamateRiavvio()).toHaveLength(0)
+    await ritorna()
+    expect(chiamateRiavvio()).toHaveLength(1)
+    expect(chiamateRiavvio()[0][1]).toMatchObject({ method: 'POST' })
+    await ritorna()
+    await ritorna()
+    expect(chiamateRiavvio()).toHaveLength(1)
+  })
+
+  it('il banner dice che il riavvio automatico è già stato provato', async () => {
+    await invia(inErrore())
+    expect(testo('.banner.errore')).not.toContain('già provato')
+    await ritorna()
+    expect(testo('.banner.errore')).toContain('già provato')
+  })
+
+  it('con il motore attivo il ritorno nella finestra non riavvia niente', async () => {
+    await ritorna()
+    expect(chiamateRiavvio()).toHaveLength(0)
+  })
+})

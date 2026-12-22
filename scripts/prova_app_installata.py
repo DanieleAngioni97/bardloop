@@ -636,7 +636,10 @@ def prova_doppio_clic(pagina: Page, cartella: Path, base: str, titolo: str) -> E
 def prova_playlist(pagina: Page, base: str) -> Esito:
     """Crea una playlist dalla barra, la elimina dal suo menu, controlla che sia sparita."""
     pagina.get_by_role("button", name="Nuova playlist").click()
-    pagina.get_by_role("button", name="Elimina playlist").wait_for(timeout=ATTESA_S * 1000)
+    # la pagina della playlist è aperta quando l'intestazione ha il pulsante «⋯»
+    pagina.locator(".intestazione-azioni").get_by_role("button", name="Altre azioni per").wait_for(
+        timeout=ATTESA_S * 1000
+    )
     nome = pagina.locator("h1").first.inner_text()
     playlist = leggi(f"{base}/api/playlist")
     nuova = next((p for p in playlist if p["nome"] == nome), None)  # type: ignore[union-attr,index]
@@ -655,14 +658,49 @@ def prova_playlist(pagina: Page, base: str) -> Esito:
     return ("playlist", False, f"{nome} non eliminata")
 
 
+def prova_griglia_playlist(pagina: Page, base: str, brani: list[dict]) -> Esito:
+    """La voce «Playlist» della barra apre la griglia: una scheda per playlist, nell'ordine
+    del server, con il mosaico; un clic sulla scheda apre la playlist."""
+    nome = f"Prova griglia {int(time.time())}"
+    richiesta = urllib.request.Request(
+        f"{base}/api/playlist",
+        data=json.dumps({"nome": nome, "brani": [b["id"] for b in brani[:2]]}).encode(),
+        headers={"Content-Type": "application/json"},
+    )
+    with urllib.request.urlopen(richiesta, timeout=5) as r:
+        creata = json.load(r)["id"]
+    PROVA_PLAYLIST.add(creata)
+    try:
+        pagina.locator("nav.sidebar").get_by_role("button", name="Playlist", exact=True).click()
+        scheda = pagina.locator(f'li.scheda-album[data-playlist-id="{creata}"]')
+        scheda.wait_for(timeout=ATTESA_S * 1000)
+        attese = [p["nome"] for p in leggi(f"{base}/api/playlist")]  # type: ignore[union-attr,index]
+        viste = pagina.locator("li.scheda-album[data-playlist-id] .nome").all_inner_texts()
+        if viste != attese:
+            return ("griglia playlist", False, f"schede {viste}, server {attese}")
+        if brani and scheda.locator(".mosaico, img").count() == 0:
+            return ("griglia playlist", False, f"{nome}: nessuna copertina sulla scheda")
+        scheda.locator("button.apri").click()
+        titolo = pagina.locator("h1").first
+        titolo.wait_for(timeout=ATTESA_S * 1000)
+        if titolo.inner_text() != nome:
+            return ("griglia playlist", False, f"il clic apre «{titolo.inner_text()}»")
+        return (
+            "griglia playlist",
+            True,
+            f"{len(viste)} schede come sul server, {nome} aperta dalla griglia",
+        )
+    except PlaywrightTimeout as exc:
+        return ("griglia playlist", False, exc.message.splitlines()[0])
+
+
 def prova_riordina_playlist(pagina: Page, cartella: Path, base: str, brani: list[dict]) -> Esito:
-    """Riordino a mano: trascinamento e «Sposta su» salvano l'ordine (con un brano doppio), che
-    resta dopo il ricaricamento, mentre la playlist suona."""
+    """Riordino a mano: fuori da «Modifica» non si sposta niente; dentro, trascinamento e
+    «Sposta su» salvano l'ordine, che resta dopo il ricaricamento, mentre la playlist suona."""
     nome = f"Prova riordino {int(time.time())}"
     if len(brani) < 3:
         return ("riordina playlist", True, "saltata: servono almeno 3 brani")
     ids = [b["id"] for b in brani[:3]]
-    ids.append(ids[0])  # un brano doppio: si sposta la riga presa, non la prima uguale
     richiesta = urllib.request.Request(
         f"{base}/api/playlist",
         data=json.dumps({"nome": nome, "brani": ids}).encode(),
@@ -697,6 +735,38 @@ def prova_riordina_playlist(pagina: Page, cartella: Path, base: str, brani: list
         pagina.locator(".con-menu").filter(has_text=nome).get_by_role("button").first.click()
         pagina.locator("h1", has_text=nome).wait_for(timeout=ATTESA_S * 1000)
         righe.nth(len(ids) - 1).wait_for(timeout=ATTESA_S * 1000)
+        # fuori da «Modifica» l'ordine non si sposta: niente maniglia,
+        # il trascinamento non salva, il menu non ha «Sposta su»
+        if righe.locator(".maniglia").count() != 0:
+            pagina.screenshot(path=cartella / "riordina-playlist.png")
+            return ("riordina playlist", False, "fuori da «Modifica» c'è la maniglia")
+        titolo_prima = righe.first.locator(".titolo-nome").bounding_box()
+        ultima_prima = righe.last.bounding_box()
+        assert titolo_prima is not None and ultima_prima is not None
+        pagina.mouse.move(titolo_prima["x"] + 4, titolo_prima["y"] + titolo_prima["height"] / 2)
+        pagina.mouse.down()
+        pagina.mouse.move(
+            titolo_prima["x"] + 40, ultima_prima["y"] + ultima_prima["height"] * 0.9, steps=12
+        )
+        pagina.mouse.up()
+        pagina.wait_for_timeout(800)
+        if salvata() != ids:
+            pagina.screenshot(path=cartella / "riordina-playlist.png")
+            return (
+                "riordina playlist",
+                False,
+                f"fuori da «Modifica» il trascinamento ha riordinato: {salvata()}",
+            )
+        righe.nth(2).get_by_role("button", name="Altre azioni per", exact=False).click()
+        pagina.get_by_role("menuitem", name="Togli da questa playlist").wait_for(
+            timeout=ATTESA_S * 1000
+        )
+        if pagina.get_by_role("menuitem", name="Sposta su", exact=True).count() != 0:
+            pagina.screenshot(path=cartella / "riordina-playlist.png")
+            return ("riordina playlist", False, "fuori da «Modifica» il menu ha «Sposta su»")
+        pagina.keyboard.press("Escape")
+        pagina.get_by_role("button", name="Modifica", exact=True).click()
+        pagina.get_by_role("button", name="Fine", exact=True).wait_for(timeout=ATTESA_S * 1000)
         # la maniglia compare al passaggio del mouse
         righe.first.hover()
         maniglia = righe.first.locator(".maniglia")
@@ -718,7 +788,7 @@ def prova_riordina_playlist(pagina: Page, cartella: Path, base: str, brani: list
         # «Sposta su» dal menu della terza riga
         righe.nth(2).get_by_role("button", name="Altre azioni per", exact=False).click()
         pagina.get_by_role("menuitem", name="Sposta su", exact=True).click()
-        con_menu = [trascinato[0], trascinato[2], trascinato[1], trascinato[3]]
+        con_menu = [trascinato[0], trascinato[2], trascinato[1]]
         if not aspetta_ordine(con_menu):
             pagina.screenshot(path=cartella / "riordina-playlist.png")
             return ("riordina playlist", False, f"dopo «Sposta su»: {salvata()}")
@@ -743,7 +813,7 @@ def prova_riordina_playlist(pagina: Page, cartella: Path, base: str, brani: list
     return (
         "riordina playlist",
         True,
-        "trascinamento e «Sposta su» salvano l'ordine, anche con un doppione",
+        "fuori da «Modifica» niente riordino; dentro, trascinamento e «Sposta su» salvano l'ordine",
     )
 
 
@@ -856,6 +926,359 @@ def prova_ordina_e_trascina(pagina: Page, cartella: Path, base: str, brani: list
         "ordina e trascina",
         True,
         "le intestazioni ordinano e ricordano la scelta, il brano trascinato entra nella playlist",
+    )
+
+
+def _aspetta_preferenza(pagina: Page, chiave: str, valore: str) -> bool:
+    """Le preferenze arrivano al server con un po' di ritardo: aspetta che ci sia `valore`."""
+    scadenza = time.monotonic() + ATTESA_S
+    while time.monotonic() < scadenza:
+        if _preferenze(pagina).get(chiave) == valore:
+            return True
+        time.sleep(0.2)
+    return False
+
+
+def prova_sezioni_elenchi(pagina: Page, cartella: Path, base: str, brani: list[dict]) -> Esito:
+    """Il pulsante «Sezioni» dell'intestazione e Mod+Maiusc+E mostrano e nascondono i riquadri
+    sotto i brani adaptive: nascosti restano le tacche in miniatura, le righe sono alte come le
+    altre, la prima riga visibile non si sposta, la scelta resta dopo una ricarica. Alla fine
+    rimette la scelta che c'era."""
+    adaptive = [b for b in brani if b["sezioni"]]
+    if not adaptive:
+        return ("sezioni negli elenchi", True, "saltata: nessun brano adaptive")
+    chiave = "sezioni-elenchi"
+    iniziale = _preferenze(pagina).get(chiave, "si")
+    righe = pagina.locator(".elenco-brani .riga:not(.testa)")
+    pulsante = pagina.locator(".elenco-brani .testa-titolo button.mostra-sezioni")
+
+    def vista() -> dict:
+        return pagina.evaluate(
+            """(() => {
+                const p = document.querySelector('.testa-titolo button.mostra-sezioni')
+                const altezze = [...document.querySelectorAll('.elenco-brani .riga:not(.testa)')]
+                    .map(r => r.getBoundingClientRect().height)
+                return {
+                    premuto: p?.getAttribute('aria-pressed'),
+                    titolo: p?.title,
+                    riquadri: document.querySelectorAll('.riga .anteprima-sezioni').length,
+                    mini: [...document.querySelectorAll('.riga .sezioni-mini')]
+                        .map(m => [m.getAttribute('aria-label'), m.querySelectorAll('i').length]),
+                    scarto: altezze.length ? Math.max(...altezze) - Math.min(...altezze) : 0,
+                }
+            })()"""
+        )
+
+    def aspetta(visibili: bool) -> dict | None:
+        scadenza = time.monotonic() + ATTESA_S
+        while time.monotonic() < scadenza:
+            v = vista()
+            if v["premuto"] == str(visibili).lower() and (v["riquadri"] > 0) == visibili:
+                return v
+            time.sleep(0.1)
+        return None
+
+    def apri_brani() -> None:
+        pagina.get_by_role("button", name="Brani", exact=True).click()
+        righe.first.wait_for(timeout=ATTESA_S * 1000)
+
+    def porta_a(visibili: bool) -> None:
+        if vista()["premuto"] != str(visibili).lower():
+            pulsante.click()
+        if aspetta(visibili) is None:
+            raise AssertionError(
+                f"le sezioni non diventano {'visibili' if visibili else 'nascoste'}"
+            )
+
+    def fallita(dettaglio: str) -> Esito:
+        pagina.screenshot(path=cartella / "sezioni-elenchi.png")
+        return ("sezioni negli elenchi", False, f"{dettaglio}; stato: {vista()}")
+
+    try:
+        apri_brani()
+        porta_a(True)
+        v = vista()
+        if v["mini"] or v["riquadri"] != len(adaptive):
+            return fallita(
+                f"con le sezioni visibili: tacche in più o {len(adaptive)} riquadri attesi"
+            )
+        if not v["titolo"].startswith("Nascondi le sezioni (") or "+Maiusc+E)" not in v["titolo"]:
+            return fallita("il tooltip del pulsante acceso non dice «Nascondi le sezioni (…)»")
+        # clic: nascoste, con la mappa in miniatura e righe alte come le altre
+        pulsante.click()
+        v = aspetta(False)
+        if v is None:
+            return fallita("il clic non nasconde i riquadri")
+        attese = sorted(f"Adaptive, {len(b['sezioni'])} sezioni" for b in adaptive)
+        trovate = sorted(etichetta for etichetta, _ in v["mini"])
+        if trovate != attese or any(f"{n} sezioni" not in e for e, n in v["mini"]):
+            return fallita(f"le mappe in miniatura sono {trovate}, attese {attese}")
+        if v["scarto"] > 2:
+            return fallita(f"le righe adaptive non sono alte come le altre ({v['scarto']:.0f} px)")
+        if not v["titolo"].startswith("Mostra le sezioni ("):
+            return fallita("il tooltip del pulsante spento non dice «Mostra le sezioni (…)»")
+        pagina.screenshot(path=cartella / "sezioni-elenchi-nascoste.png")
+        # Mod+Maiusc+E: mostra, nasconde, mostra
+        for visibili in (True, False, True):
+            pagina.keyboard.press("ControlOrMeta+Shift+E")
+            if aspetta(visibili) is None:
+                return fallita(f"Mod+Maiusc+E non porta le sezioni a visibili={visibili}")
+        # la scelta resta dopo una ricarica (e sta sul server)
+        pulsante.click()
+        if aspetta(False) is None or not _aspetta_preferenza(pagina, chiave, "no"):
+            return fallita("la scelta «nascoste» non arriva alle preferenze del server")
+        pagina.reload()
+        pagina.wait_for_load_state("networkidle")
+        apri_brani()
+        if aspetta(False) is None or vista()["mini"] == []:
+            return fallita("dopo la ricarica le sezioni non sono più nascoste")
+        porta_a(True)
+        scorrimento = _prova_scorrimento_sezioni(pagina, aspetta)
+        if scorrimento:
+            return fallita(scorrimento)
+    except (PlaywrightTimeout, AssertionError) as exc:
+        return fallita(_messaggio(exc))
+    finally:
+        # ripristina la scelta che c'era (anche se la prova si ferma a metà)
+        with contextlib.suppress(PlaywrightTimeout, AssertionError):
+            apri_brani()
+            porta_a(iniziale != "no")
+            _aspetta_preferenza(pagina, chiave, "no" if iniziale == "no" else "si")
+    return (
+        "sezioni negli elenchi",
+        True,
+        f"{len(adaptive)} brani adaptive: pulsante e Mod+Maiusc+E mostrano e nascondono, "
+        "la scelta resta dopo la ricarica",
+    )
+
+
+def _prova_scorrimento_sezioni(pagina: Page, aspetta: Callable[[bool], dict | None]) -> str | None:
+    """A metà pagina, cambiando le sezioni la prima riga visibile resta dov'è (a 1 px).
+    Elenco troppo corto per scorrere: niente da controllare. Torna l'errore, o None."""
+    scorre = pagina.evaluate(
+        """(() => {
+            const c = document.querySelector('main.contenuto')
+            const massimo = c.scrollHeight - c.clientHeight
+            if (massimo < 200) return false
+            c.scrollTop = massimo / 2
+            return true
+        })()"""
+    )
+    if not scorre:
+        return None
+    misura = """(() => {
+        const c = document.querySelector('main.contenuto')
+        const cima = c.getBoundingClientRect().top
+        const riga = [...document.querySelectorAll('.elenco-brani .riga:not(.testa)')]
+            .find(r => r.getBoundingClientRect().bottom > cima)
+        return { titolo: riga?.querySelector('.titolo-nome')?.textContent,
+                 distanza: riga ? riga.getBoundingClientRect().top - cima : null }
+    })()"""
+    # la scorciatoia, non il pulsante: l'intestazione non è fissa, a metà pagina il pulsante
+    # è fuori vista e il clic di Playwright riporterebbe prima la pagina in cima
+    for visibili in (False, True):
+        prima = pagina.evaluate(misura)
+        pagina.keyboard.press("ControlOrMeta+Shift+E")
+        if aspetta(visibili) is None:
+            return f"il clic non porta le sezioni a visibili={visibili}"
+        dopo = pagina.evaluate(misura)
+        if dopo["titolo"] != prima["titolo"] or abs(dopo["distanza"] - prima["distanza"]) > 1:
+            return f"la prima riga visibile si sposta: {prima} diventa {dopo}"
+    return None
+
+
+def prova_sottomenu_playlist(pagina: Page, cartella: Path, base: str, brani: list[dict]) -> Esito:
+    """Menu di un brano: «Aggiungi alla playlist» apre un sottomenu laterale. Si sceglie una
+    playlist col mouse; riaperto, la playlist è tra le recenti e spenta («Già presente»);
+    da tastiera → apre il sottomenu, Esc lo chiude e il fuoco torna sulla voce."""
+    if not brani:
+        return ("sottomenu playlist", True, "saltata: nessun brano")
+    nome = f"Prova sottomenu {int(time.time())}"
+    richiesta = urllib.request.Request(
+        f"{base}/api/playlist",
+        data=json.dumps({"nome": nome, "brani": []}).encode(),
+        headers={"Content-Type": "application/json"},
+    )
+    with urllib.request.urlopen(richiesta, timeout=5) as r:
+        creata = json.load(r)["id"]
+    PROVA_PLAYLIST.add(creata)
+
+    righe = pagina.locator(".elenco-brani .riga:not(.testa)")
+    voce = pagina.get_by_role("menuitem", name="Aggiungi alla playlist", exact=True)
+    sotto = pagina.get_by_role("menu", name="Aggiungi alla playlist", exact=True)
+
+    def stato() -> str:
+        return json.dumps(leggi(f"{base}/api/lettore"))[:300]
+
+    try:
+        pagina.goto(base)  # la libreria dell'interfaccia rilegge le playlist
+        pagina.wait_for_load_state("networkidle")
+        pagina.get_by_role("button", name="Brani", exact=True).click()
+        righe.first.wait_for(timeout=ATTESA_S * 1000)
+        preso = righe.first.locator(".titolo-nome").inner_text()
+        righe.first.click(button="right")
+        voce.hover()
+        sotto.wait_for(timeout=ATTESA_S * 1000)
+        finestra = pagina.viewport_size
+        riquadro = sotto.bounding_box()
+        assert finestra is not None and riquadro is not None
+        if riquadro["x"] < 0 or riquadro["x"] + riquadro["width"] > finestra["width"]:
+            pagina.screenshot(path=cartella / "sottomenu-playlist.png")
+            return ("sottomenu playlist", False, "il sottomenu esce dalla finestra")
+        if sotto.get_by_role("menuitem", name="Crea una nuova playlist").count() != 1:
+            pagina.screenshot(path=cartella / "sottomenu-playlist.png")
+            return ("sottomenu playlist", False, "manca «Crea una nuova playlist»")
+        sotto.get_by_role("menuitem", name=nome).click()
+        pagina.locator(".avviso", has_text=f"Aggiunto a {nome}").wait_for(timeout=ATTESA_S * 1000)
+        in_playlist = next(p["brani"] for p in leggi(f"{base}/api/playlist") if p["id"] == creata)  # type: ignore[union-attr,index]
+        titoli = [b["titolo"] for b in brani if b["id"] in in_playlist]
+        if titoli != [preso]:
+            pagina.screenshot(path=cartella / "sottomenu-playlist.png")
+            return ("sottomenu playlist", False, f"nella playlist c'è {titoli}, non {preso}")
+        # riaperto: la playlist è la prima tra le recenti, e ha già il brano
+        righe.first.click(button="right")
+        voce.click()
+        sotto.wait_for(timeout=ATTESA_S * 1000)
+        primo = sotto.get_by_role("group", name="Usate di recente").get_by_role("menuitem").first
+        if nome not in primo.inner_text() or primo.get_attribute("aria-disabled") != "true":
+            pagina.screenshot(path=cartella / "sottomenu-playlist.png")
+            return (
+                "sottomenu playlist",
+                False,
+                f"tra le recenti: {primo.inner_text()!r}, "
+                f"spenta: {primo.get_attribute('aria-disabled')}",
+            )
+        # tastiera: → porta il fuoco nel sottomenu, Esc lo chiude e torna sulla voce
+        voce.focus()
+        pagina.keyboard.press("ArrowRight")
+        expect(sotto.get_by_role("menuitem").first).to_be_focused(timeout=ATTESA_S * 1000)
+        pagina.keyboard.press("Escape")
+        expect(sotto).to_have_count(0, timeout=ATTESA_S * 1000)
+        expect(voce).to_be_focused(timeout=ATTESA_S * 1000)
+        if pagina.get_by_role("menuitem", name="Metti in coda").count() != 1:
+            pagina.screenshot(path=cartella / "sottomenu-playlist.png")
+            return ("sottomenu playlist", False, "Esc nel sottomenu ha chiuso anche il menu")
+        pagina.keyboard.press("Escape")
+    except (PlaywrightTimeout, AssertionError) as exc:
+        pagina.screenshot(path=cartella / "sottomenu-playlist.png")
+        return ("sottomenu playlist", False, f"{str(exc).splitlines()[0]} (lettore: {stato()})")
+    finally:
+        togli_playlist_di_prova(base)
+    return (
+        "sottomenu playlist",
+        True,
+        "sottomenu laterale: aggiunta col mouse, recenti e «Già presente», → ed Esc da tastiera",
+    )
+
+
+def prova_selezione_brani(pagina: Page, cartella: Path, base: str, brani: list[dict]) -> Esito:
+    """Elenco dei brani: Cmd+clic aggiunge e toglie righe, Maiusc+clic seleziona l'intervallo,
+    Esc e il clic fuori svuotano; il sottomenu «Aggiungi alla playlist» di una riga selezionata
+    vale per tutte, e trascinarla sulla playlist della barra aggiunge tutte le righe selezionate,
+    nell'ordine dell'elenco."""
+    if len(brani) < 4:
+        return ("selezione brani", True, "saltata: servono almeno 4 brani")
+    nome = f"Prova selezione {int(time.time())}"
+    richiesta = urllib.request.Request(
+        f"{base}/api/playlist",
+        data=json.dumps({"nome": nome, "brani": []}).encode(),
+        headers={"Content-Type": "application/json"},
+    )
+    with urllib.request.urlopen(richiesta, timeout=5) as r:
+        creata = json.load(r)["id"]
+    PROVA_PLAYLIST.add(creata)
+
+    righe = pagina.locator(".elenco-brani .riga:not(.testa)")
+
+    def selezionate() -> list[int]:
+        return [
+            i for i in range(righe.count()) if righe.nth(i).get_attribute("aria-selected") == "true"
+        ]
+
+    def clic(indice: int, modificatori: list[str] | None = None) -> None:
+        righe.nth(indice).locator(".titolo-nome").click(modifiers=modificatori)  # type: ignore[arg-type]
+
+    def sbagliata(dettaglio: str) -> Esito:
+        pagina.screenshot(path=cartella / "selezione-brani.png")
+        return ("selezione brani", False, dettaglio)
+
+    def in_playlist() -> list[str]:
+        ids = next(p["brani"] for p in leggi(f"{base}/api/playlist") if p["id"] == creata)  # type: ignore[union-attr,index]
+        return [next(b["titolo"] for b in brani if b["id"] == i) for i in ids]
+
+    try:
+        pagina.goto(base)  # la libreria dell'interfaccia rilegge le playlist
+        pagina.wait_for_load_state("networkidle")
+        pagina.get_by_role("button", name="Brani", exact=True).click()
+        righe.nth(3).wait_for(timeout=ATTESA_S * 1000)
+        clic(1)
+        if selezionate() != [1]:
+            return sbagliata(f"un clic ha selezionato le righe {selezionate()}, non la 1")
+        clic(3, ["Meta"])
+        if selezionate() != [1, 3]:
+            return sbagliata(f"Cmd+clic: selezionate {selezionate()}, non [1, 3]")
+        clic(1, ["Meta"])
+        if selezionate() != [3]:
+            return sbagliata(f"Cmd+clic su una riga selezionata: {selezionate()}, non [3]")
+        clic(0)
+        clic(3, ["Shift"])
+        if selezionate() != [0, 1, 2, 3]:
+            return sbagliata(f"Maiusc+clic: selezionate {selezionate()}, non [0, 1, 2, 3]")
+        # Esc svuota la selezione
+        pagina.keyboard.press("Escape")
+        if selezionate() != []:
+            return sbagliata(f"dopo Esc restano selezionate le righe {selezionate()}")
+        # un clic fuori dall'elenco la svuota
+        clic(2)
+        pagina.locator("h1").first.click()
+        if selezionate() != []:
+            return sbagliata(f"dopo un clic fuori restano selezionate le righe {selezionate()}")
+        # il sottomenu di una riga selezionata vale per tutte: niente voci da brano singolo
+        titoli = righe.locator(".titolo-nome").all_inner_texts()
+        clic(0)
+        clic(2, ["Meta"])
+        righe.nth(2).click(button="right")
+        voce = pagina.get_by_role("menuitem", name="Aggiungi alla playlist", exact=True)
+        sotto = pagina.get_by_role("menu", name="Aggiungi alla playlist", exact=True)
+        voce.hover()
+        sotto.wait_for(timeout=ATTESA_S * 1000)
+        if (
+            pagina.get_by_role("menuitem", name="Crea scheda adaptive").count()
+            or pagina.get_by_role("menuitem", name="Modifica scheda adaptive").count()
+        ):
+            return sbagliata("il menu di più brani ha la voce della scheda di un solo brano")
+        sotto.get_by_role("menuitem", name=nome).click()
+        pagina.locator(".avviso", has_text=f"2 aggiunti a {nome}").wait_for(timeout=ATTESA_S * 1000)
+        if in_playlist() != [titoli[0], titoli[2]]:
+            return sbagliata(f"nella playlist c'è {in_playlist()}, non {titoli[0]}, {titoli[2]}")
+        if selezionate() != [0, 2]:
+            return sbagliata(f"il sottomenu ha cambiato la selezione: {selezionate()}")
+        # trascinare una riga selezionata sulla playlist della barra le aggiunge tutte, in ordine
+        clic(3)
+        clic(1, ["Meta"])
+        da = righe.nth(3).locator(".titolo-testo").bounding_box()
+        a = pagina.locator(".con-menu").filter(has_text=nome).bounding_box()
+        assert da is not None and a is not None
+        pagina.mouse.move(da["x"] + 20, da["y"] + da["height"] / 2)
+        pagina.mouse.down()
+        pagina.mouse.move(a["x"] + a["width"] / 2, a["y"] + a["height"] / 2, steps=15)
+        pagina.mouse.up()
+        attesi = [titoli[0], titoli[2], titoli[1], titoli[3]]
+        scadenza = time.monotonic() + ATTESA_S
+        while len(in_playlist()) < len(attesi) and time.monotonic() < scadenza:
+            time.sleep(0.2)
+        if in_playlist() != attesi:
+            return sbagliata(f"nella playlist c'è {in_playlist()}, non {attesi}")
+        if selezionate() != [1, 3]:
+            return sbagliata(f"il trascinamento ha cambiato la selezione: {selezionate()}")
+    except (PlaywrightTimeout, AssertionError) as exc:
+        return sbagliata(str(exc).splitlines()[0])
+    finally:
+        togli_playlist_di_prova(base)
+    return (
+        "selezione brani",
+        True,
+        "Cmd+clic, Maiusc+clic, Esc e clic fuori; sottomenu e trascinamento agiscono sul gruppo",
     )
 
 
@@ -3353,8 +3776,12 @@ def main(cartella: Path) -> int:
                 esiti.append(prova_frecce(pagina, cartella, con_scheda))
                 esiti.append(prova_passaggio(pagina, cartella, con_scheda))
             esiti.append(prova_playlist(pagina, base))
+            esiti.append(prova_griglia_playlist(pagina, base, brani))  # type: ignore[arg-type]
             esiti.append(prova_riordina_playlist(pagina, cartella, base, brani))  # type: ignore[arg-type]
             esiti.append(prova_ordina_e_trascina(pagina, cartella, base, brani))  # type: ignore[arg-type]
+            esiti.append(prova_sezioni_elenchi(pagina, cartella, base, brani))  # type: ignore[arg-type]
+            esiti.append(prova_sottomenu_playlist(pagina, cartella, base, brani))  # type: ignore[arg-type]
+            esiti.append(prova_selezione_brani(pagina, cartella, base, brani))  # type: ignore[arg-type]
             esiti.append(prova_swipe(pagina, cartella, base, titoli[0]))
             # in fondo: cambia pagina, e le prove sopra contano su quella lasciata da prova_suona
             esiti.append(prova_soundboard(pagina, cartella))
@@ -3411,6 +3838,24 @@ def sviluppo(base: str, nomi: list[str], cartella: Path) -> int:
             leggi(f"{base}/api/brani"),  # type: ignore[arg-type]
         ),
         "ordina-e-trascina": lambda pg: prova_ordina_e_trascina(
+            pg,
+            cartella,
+            base,
+            leggi(f"{base}/api/brani"),  # type: ignore[arg-type]
+        ),
+        "sezioni-elenchi": lambda pg: prova_sezioni_elenchi(
+            pg,
+            cartella,
+            base,
+            leggi(f"{base}/api/brani"),  # type: ignore[arg-type]
+        ),
+        "sottomenu-playlist": lambda pg: prova_sottomenu_playlist(
+            pg,
+            cartella,
+            base,
+            leggi(f"{base}/api/brani"),  # type: ignore[arg-type]
+        ),
+        "selezione-brani": lambda pg: prova_selezione_brani(
             pg,
             cartella,
             base,

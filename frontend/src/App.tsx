@@ -11,6 +11,7 @@ import {
   PaginaBrani,
   PaginaCerca,
   PaginaPlaylist,
+  PaginaPlaylistTutte,
   PaginaPreferiti,
 } from './components/libreria/Pagine'
 import { PlayerBar } from './components/PlayerBar'
@@ -39,7 +40,9 @@ import { prossimaRipetizione } from './lib/ripeti'
 import { PASSO_SALTO_S, posizioneDopoSalto, shortcutFor, staScrivendo, tastoDelRadio } from './lib/shortcuts'
 import { SoundboardProvider, type TastiSoundboard } from './soundboard'
 import { useModalitaBrowser } from './useModalitaBrowser'
+import { useRiavvioMotore } from './useRiavvioMotore'
 import { PlayerStoreContesto, usePlayer } from './usePlayer'
+import { sezioniElenchi } from './useSezioniElenchi'
 import { useSwipeNavigazione } from './useSwipeNavigazione'
 
 const PASSO_VOLUME = 0.05
@@ -111,7 +114,10 @@ function App() {
 
   const azione = useCallback(
     (nome: string, corpo: unknown = {}) => {
-      api.azione(nome, corpo).catch((e: Error) => mostraAvviso(e.message))
+      return api
+        .azione(nome, corpo)
+        .then(() => {})
+        .catch((e: Error) => mostraAvviso(e.message))
     },
     [mostraAvviso],
   )
@@ -177,6 +183,7 @@ function App() {
       if (scorciatoia === 'brano-precedente') azione('precedente')
       if (scorciatoia === 'ripetizione') azione('ripeti', { modo: prossimaRipetizione(s.ripeti) })
       if (scorciatoia === 'shuffle') azione('casuale', { attivo: !s.casuale })
+      if (scorciatoia === 'sezioni-elenchi') sezioniElenchi.alterna()
       if (scorciatoia === 'salto-avanti' || scorciatoia === 'salto-indietro') {
         const passo = scorciatoia === 'salto-avanti' ? PASSO_SALTO_S : -PASSO_SALTO_S
         if (s.brano) azione('posizione', { secondi: posizioneDopoSalto(store.posizione(), passo, s.brano.durata_s) })
@@ -302,6 +309,8 @@ function Pagina({ pagina, ricerca, stato }: { pagina: Pagina; ricerca: string; s
       return <PaginaCerca testo={ricerca} />
     case 'preferiti':
       return <PaginaPreferiti />
+    case 'playlist-tutte':
+      return <PaginaPlaylistTutte />
     case 'playlist':
       return <PaginaPlaylist id={pagina.id} />
     case 'soundboard-tutte':
@@ -318,6 +327,7 @@ function Pagina({ pagina, ricerca, stato }: { pagina: Pagina; ricerca: string; s
 function Corpo({ stato, collegato, esci, navigazione, sposta, ricerca, setRicerca, editor, lasciaEditor, sospeso, apriScorciatoie, sporco, setSporco, tastiEditor, salvaEditor, campoRicerca }: CorpoProps) {
   const { aggiorna } = useLibreria()
   const { azione, avviso } = useComandi()
+  const riavvioProvato = useRiavvioMotore(stato.motore.stato)
   const pagina = navigazione.pagine[navigazione.indice]
   const contenuto = useRef<HTMLElement>(null)
   const editorInVista = editor !== null && !sospeso
@@ -360,8 +370,9 @@ function Corpo({ stato, collegato, esci, navigazione, sposta, ricerca, setRicerc
         <AvvisoAggiornamento sporco={sporco} salva={() => salvaEditor.current?.() ?? Promise.resolve(true)} />
         {stato.motore.stato === 'errore' && (
           <p className="banner errore">
-            Il motore audio non funziona: {stato.motore.messaggio}. Libreria e schede restano usabili; prova
-            "Riavvia motore" nelle Impostazioni.
+            Il motore audio non funziona: {stato.motore.messaggio}.{' '}
+            {riavvioProvato && 'Bardloop ha già provato a riavviarlo da sola. '}Libreria e schede restano usabili;
+            prova "Riavvia motore" nelle Impostazioni.
           </p>
         )}
         {editor && (

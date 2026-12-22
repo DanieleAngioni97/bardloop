@@ -1,5 +1,74 @@
 import { describe, expect, it } from 'vitest'
-import { indiceFinale, indiciReali, playlistSpostata, postoDiRilascio, sposta } from './riordina-playlist'
+import {
+  gruppoCambia,
+  indiceFinale,
+  indiciReali,
+  playlistGruppoSpostata,
+  playlistSpostata,
+  postoDiRilascio,
+  sposta,
+  spostaGruppo,
+} from './riordina-playlist'
+
+describe('spostaGruppo', () => {
+  const abcdef = ['a', 'b', 'c', 'd', 'e', 'f']
+
+  it('porta il gruppo in fondo, mantenendo l’ordine relativo', () => {
+    expect(spostaGruppo(abcdef, [0, 2], 6)).toEqual({ lista: ['b', 'd', 'e', 'f', 'a', 'c'], indici: [4, 5] })
+  })
+
+  it('porta il gruppo in cima', () => {
+    expect(spostaGruppo(abcdef, [3, 5], 0)).toEqual({ lista: ['d', 'f', 'a', 'b', 'c', 'e'], indici: [0, 1] })
+  })
+
+  it('lo lascia prima della riga indicata, anche a metà elenco', () => {
+    expect(spostaGruppo(abcdef, [0, 1], 4)).toEqual({ lista: ['c', 'd', 'a', 'b', 'e', 'f'], indici: [2, 3] })
+    expect(spostaGruppo(abcdef, [4, 5], 1)).toEqual({ lista: ['a', 'e', 'f', 'b', 'c', 'd'], indici: [1, 2] })
+  })
+
+  it('un posto dentro o accanto al gruppo compatto non cambia niente', () => {
+    for (const posto of [1, 2, 3]) expect(spostaGruppo(abcdef, [1, 2], posto).lista).toEqual(abcdef)
+    expect(gruppoCambia(6, [1, 2], 2)).toBe(false)
+    expect(gruppoCambia(6, [1, 2], 4)).toBe(true)
+  })
+
+  it('un gruppo con buchi si riunisce attorno al posto di rilascio', () => {
+    expect(spostaGruppo(abcdef, [0, 2], 1)).toEqual({ lista: ['a', 'c', 'b', 'd', 'e', 'f'], indici: [0, 1] })
+    expect(gruppoCambia(6, [0, 2], 1)).toBe(true)
+  })
+
+  it('con elementi uguali sposta le righe indicate', () => {
+    expect(spostaGruppo(['a', 'b', 'a', 'c'], [2, 3], 0).lista).toEqual(['a', 'c', 'a', 'b'])
+  })
+})
+
+describe('playlistGruppoSpostata', () => {
+  const PL = (...brani: string[]) => ({ id: 'p', nome: 'Mia', brani })
+
+  it('sposta il gruppo nella playlist e dice null se non cambia', () => {
+    expect(playlistGruppoSpostata(PL('a', 'b', 'c', 'd'), ['a', 'b', 'c', 'd'], [0, 1], 4)).toEqual(PL('c', 'd', 'a', 'b'))
+    expect(playlistGruppoSpostata(PL('a', 'b', 'c', 'd'), ['a', 'b', 'c', 'd'], [1, 2], 2)).toBeNull()
+  })
+
+  it('i brani non più in libreria restano nella playlist, accanto al vicino che avevano', () => {
+    // visibili a, b, c; la playlist ha anche x tra a e b
+    expect(playlistGruppoSpostata(PL('a', 'x', 'b', 'c'), ['a', 'b', 'c'], [0, 1], 3)).toEqual(PL('x', 'c', 'a', 'b'))
+    expect(playlistGruppoSpostata(PL('a', 'x', 'b', 'c'), ['a', 'b', 'c'], [2], 0)).toEqual(PL('c', 'a', 'x', 'b'))
+  })
+
+  it('in fondo, il gruppo sta subito dopo l’ultima riga visibile che resta', () => {
+    expect(playlistGruppoSpostata(PL('a', 'b', 'x'), ['a', 'b'], [0], 2)).toEqual(PL('b', 'a', 'x'))
+  })
+
+  it('con brani duplicati usa le posizioni, non gli id', () => {
+    expect(playlistGruppoSpostata(PL('a', 'b', 'a'), ['a', 'b', 'a'], [1, 2], 0)).toEqual(PL('b', 'a', 'a'))
+  })
+
+  it('niente da fare se la playlist non corrisponde alle righe visibili o se tutto è selezionato', () => {
+    expect(playlistGruppoSpostata(PL('a', 'b'), ['a', 'z'], [0], 2)).toBeNull()
+    expect(playlistGruppoSpostata(PL('a', 'b'), ['a', 'b'], [0, 1], 2)).toBeNull()
+  })
+})
 
 describe('sposta', () => {
   it('porta l’elemento alla posizione finale indicata, in avanti e indietro', () => {

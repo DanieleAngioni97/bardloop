@@ -245,6 +245,19 @@ describe('QueueView: riordino col trascinamento', () => {
     expect(azione).not.toHaveBeenCalled()
   })
 
+  it('un prossimo che la playlist ha già non si aggiunge: solo l’avviso, niente salvataggio', async () => {
+    const voce = document.createElement('div')
+    voce.dataset.playlistId = 'mia'
+    contenitore.appendChild(voce)
+    sotto = voce
+    await mostra(stato(['a', 'b', 'x', 'd'], 0))
+
+    await trascina(prossimi()[1], 60, [70, 75], SULLA_BARRA)
+
+    expect(salvaPlaylist).not.toHaveBeenCalled()
+    expect(avviso).toHaveBeenCalledExactlyOnceWith('Già in Mia')
+  })
+
   it('Esc a metà trascinamento annulla', async () => {
     await mostra(stato(['a', 'b', 'c', 'd'], 0))
     await act(async () => {

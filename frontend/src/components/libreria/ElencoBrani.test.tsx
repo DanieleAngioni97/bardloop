@@ -55,6 +55,47 @@ function regola(selettore: string): string {
   return trovata[1]
 }
 
+describe('riga selezionata', () => {
+  it('si distingue dal passaggio del mouse con una tinta del colore del tema, non con colori fissi', () => {
+    const selezionata = regola('.elenco-brani .riga.selezionata:not(.testa)')
+    expect(selezionata).toMatch(/background:\s*color-mix\([^;]*var\(--primario\)/)
+    expect(selezionata).not.toMatch(/#[0-9a-f]{3,8}\b/i)
+    expect(regola('.elenco-brani .riga.selezionata:not(.testa):hover')).toMatch(/var\(--primario\)/)
+  })
+
+  it('ogni riga dice con aria-selected se è selezionata; all’inizio nessuna', () => {
+    const pagina = html([brano('a', 'Uno', []), brano('b', 'Due', [])])
+    expect(pagina.match(/aria-selected="false"/g)).toHaveLength(2)
+    expect(pagina).not.toContain('selezionata')
+  })
+})
+
+describe('stile delle sezioni nascoste e del pulsante', () => {
+  it('la mappa in miniatura: tacche basse e tenui, la sezione che suona alta e ciano, quella in attesa alta e ambra', () => {
+    expect(regola('.sezioni-mini')).toMatch(/display:\s*inline-flex/)
+    expect(regola('.sezioni-mini i')).toMatch(/height:\s*55%/)
+    expect(regola('.sezioni-mini i')).toMatch(/background:\s*var\(--tenue\)/)
+    expect(regola('.sezioni-mini i.corrente')).toMatch(/height:\s*100%/)
+    expect(regola('.sezioni-mini i.corrente')).toMatch(/background:\s*var\(--ciano\)/)
+    expect(regola('.sezioni-mini i.in-attesa')).toMatch(/height:\s*100%/)
+    expect(regola('.sezioni-mini i.in-attesa')).toMatch(/background:\s*var\(--ambra\)/)
+  })
+
+  it('il pulsante nell\'intestazione non fa crescere la riga e ha il bordo che lo distingue da Titolo e Artista', () => {
+    const base = regola('.elenco-brani .testa-titolo button.mostra-sezioni')
+    expect(base).toMatch(/height:\s*1\.6rem/)
+    expect(base).toMatch(/width:\s*auto/)
+    expect(base).toMatch(/margin:\s*-0\.3rem/)
+    expect(base).toMatch(/border:\s*1px solid var\(--linea\)/)
+  })
+
+  it('niente animazioni: né sulle tacche né sul pulsante', () => {
+    for (const s of ['.sezioni-mini i', '.elenco-brani .testa-titolo button.mostra-sezioni']) {
+      expect(regola(s)).not.toMatch(/transition|animation/)
+    }
+  })
+})
+
 describe('sezioni nella lista dei brani', () => {
   it('con 15 sezioni stanno tutte, per nome intero, in un solo gruppo dentro la cella del titolo', () => {
     const pagina = html([brano('a', 'Titolo', nomi(15))])

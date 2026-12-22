@@ -44,11 +44,13 @@ function Banco({
   mancanti = [],
   comandi = COMANDI,
   inPlaylist = true,
+  inModifica = true,
 }: {
   iniziale: Playlist
   mancanti?: string[]
   comandi?: Comandi
   inPlaylist?: boolean
+  inModifica?: boolean
 }) {
   const [p, setP] = useState(iniziale)
   const libreria = {
@@ -64,7 +66,7 @@ function Banco({
   return (
     <ComandiContesto.Provider value={comandi}>
       <Contesto.Provider value={libreria}>
-        <ElencoBrani brani={brani} conAlbum playlist={inPlaylist ? p : undefined} />
+        <ElencoBrani brani={brani} conAlbum playlist={inPlaylist ? p : undefined} inModifica={inModifica} />
       </Contesto.Provider>
     </ComandiContesto.Provider>
   )

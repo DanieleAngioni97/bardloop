@@ -55,10 +55,12 @@ type Props = {
   /** La playlist che l'elenco mostra: `null` per un elenco senza playlist (libreria, album, preferiti). */
   mostra?: string | null
   vista?: string
+  /** Il pulsante «Modifica» della pagina è attivo: solo allora le righe si riordinano. */
+  inModifica?: boolean
 }
 
 /** Una libreria con due playlist ("Prima" p1 e "Seconda" p2) che si comporta come il provider: salvare cambia le playlist. */
-function Banco({ playlist = ['a', 'b', 'c'], mostra = null, vista = 'brani' }: Props) {
+function Banco({ playlist = ['a', 'b', 'c'], mostra = null, vista = 'brani', inModifica = true }: Props) {
   const [lista, setLista] = useState<Playlist[]>([
     { id: 'p1', nome: 'Prima', brani: playlist },
     { id: 'p2', nome: 'Seconda', brani: ['c'] },
@@ -83,7 +85,7 @@ function Banco({ playlist = ['a', 'b', 'c'], mostra = null, vista = 'brani' }: P
     <ComandiContesto.Provider value={COMANDI}>
       <Contesto.Provider value={libreria}>
         <Sidebar pagina={null} inCoda={0} collegato esci={null} />
-        <ElencoBrani brani={brani} conAlbum playlist={aperta} vista={vista} />
+        <ElencoBrani brani={brani} conAlbum playlist={aperta} vista={vista} inModifica={inModifica} />
       </Contesto.Provider>
     </ComandiContesto.Provider>
   )
@@ -274,9 +276,45 @@ describe('ordinamento in una playlist', () => {
   })
 })
 
+describe('una playlist fuori dalla modifica', () => {
+  const voce = (t: string) =>
+    Array.from(contenitore.querySelectorAll<HTMLElement>('[role="menuitem"]')).find((v) => v.textContent === t)
+
+  it('non ha la maniglia e il trascinamento non riordina', async () => {
+    await mostra(<Banco mostra="p1" vista="playlist:p1" inModifica={false} />)
+    expect(contenitore.querySelectorAll('.maniglia')).toHaveLength(0)
+    expect(contenitore.querySelector('.elenco-brani.ordinabile')).toBeNull()
+    await trascina(righe()[0], 20, [[10, 30], [10, 110]])
+    expect(salvate).toEqual([])
+    expect(ordine()).toEqual(NATURALE)
+  })
+
+  it('il menu del brano non offre «Sposta su» né «Sposta giù», ma «Togli da questa playlist» sì', async () => {
+    await mostra(<Banco mostra="p1" vista="playlist:p1" inModifica={false} />)
+    await clic(righe()[1].querySelector<HTMLElement>('[aria-label^="Altre azioni per"]')!)
+    expect(voce('Sposta su')).toBeUndefined()
+    expect(voce('Sposta giù')).toBeUndefined()
+    expect(voce('Togli da questa playlist')).toBeDefined()
+  })
+
+  it('un brano si può ancora lasciare su un\'altra playlist della barra', async () => {
+    await mostra(<Banco mostra="p1" vista="playlist:p1" inModifica={false} />)
+    sotto = voceBarra('p2').querySelector('button')
+    await trascina(righe()[0], 20, [[10, 30], [SULLA_BARRA, 30]])
+    expect(salvate).toEqual([{ id: 'p2', nome: 'Seconda', brani: ['c', 'a'] }])
+    expect(ordine()).toEqual(NATURALE)
+  })
+
+  it('in modifica il menu ha «Sposta giù» sulla prima riga', async () => {
+    await mostra(<Banco mostra="p1" vista="playlist:p1" />)
+    await clic(righe()[0].querySelector<HTMLElement>('[aria-label^="Altre azioni per"]')!)
+    expect(voce('Sposta giù')).toBeDefined()
+  })
+})
+
 describe('trascinare un brano su una playlist della barra', () => {
   it('sopra la voce si evidenzia, al rilascio il brano va in fondo alla playlist e compare l’avviso', async () => {
-    await mostra(<Banco />)
+    await mostra(<Banco playlist={['a', 'c']} />)
     sotto = voceBarra('p1').querySelector('button')
     await trascina(righe()[1], 60, [[10, 62], [10, 70], [SULLA_BARRA, 70]], false)
     expect(voceBarra('p1').dataset.bersaglio).toBe('si')
@@ -284,19 +322,28 @@ describe('trascinare un brano su una playlist della barra', () => {
     await act(async () => {
       window.dispatchEvent(puntatore('pointerup', 70, SULLA_BARRA))
     })
-    expect(salvate).toEqual([{ id: 'p1', nome: 'Prima', brani: ['a', 'b', 'c', 'b'] }])
+    expect(salvate).toEqual([{ id: 'p1', nome: 'Prima', brani: ['a', 'c', 'b'] }])
     expect(avviso).toHaveBeenCalledWith('Aggiunto a Prima')
     expect(voceBarra('p1').dataset.bersaglio).toBeUndefined()
     expect(ordine()).toEqual(NATURALE)
   })
 
   it('con un ordinamento attivo si trascina la riga che si vede', async () => {
-    await mostra(<Banco />)
+    await mostra(<Banco playlist={['a', 'b']} />)
     await clic(intestazione('titolo'))
-    sotto = voceBarra('p2').querySelector('li > button, button')
+    sotto = voceBarra('p1').querySelector('li > button, button')
     await trascina(righe()[0], 20, [[10, 30], [SULLA_BARRA, 30]])
-    expect(salvate).toEqual([{ id: 'p2', nome: 'Seconda', brani: ['c', 'c'] }])
-    expect(avviso).toHaveBeenCalledWith('Aggiunto a Seconda')
+    expect(salvate).toEqual([{ id: 'p1', nome: 'Prima', brani: ['a', 'b', 'c'] }])
+    expect(avviso).toHaveBeenCalledWith('Aggiunto a Prima')
+  })
+
+  it('un brano che la playlist ha già non si aggiunge: solo l’avviso, niente salvataggio', async () => {
+    await mostra(<Banco />)
+    sotto = voceBarra('p1').querySelector('button')
+    await trascina(righe()[1], 60, [[10, 62], [10, 70], [SULLA_BARRA, 70]])
+    expect(salvate).toEqual([])
+    expect(avviso).toHaveBeenCalledExactlyOnceWith('Già in Prima')
+    expect(ordine()).toEqual(NATURALE)
   })
 
   it('uscendo dalla voce prima del rilascio non succede niente, e la voce torna normale', async () => {

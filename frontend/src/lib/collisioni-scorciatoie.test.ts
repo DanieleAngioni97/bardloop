@@ -184,6 +184,16 @@ describe('i tasti della soundboard', () => {
     expect(trovaCollisioni(SCORCIATOIE, TASTI_RIQUADRI).filter((c) => c.tasto.endsWith('e'))).toEqual([])
   })
 
+  it('Mod+Maiusc+E (sezioni degli elenchi, del lettore) è un tasto diverso da Mod+E della soundboard', () => {
+    const sezioni = SCORCIATOIE.find((v) => v.azione === 'sezioni-elenchi')
+    expect(sezioni?.tasti).toEqual(['Mod+Maiusc+E'])
+    expect(contestoDi(sezioni!)).toBe('lettore')
+    for (const sistema of ['mac', 'altro'] as const) {
+      expect(normalizzaTasto('Mod+Maiusc+E', sistema)).not.toBe(normalizzaTasto('Mod+E', sistema))
+    }
+    expect(trovaCollisioni(SCORCIATOIE, TASTI_RIQUADRI)).toEqual([])
+  })
+
   it('una voce della soundboard è nel contesto soundboard, anche con un gruppo di altro tipo', () => {
     expect(contestoDi(voce({ tasti: ['Mod+D'], soundboard: 'duplica-suono' }))).toBe('soundboard')
   })

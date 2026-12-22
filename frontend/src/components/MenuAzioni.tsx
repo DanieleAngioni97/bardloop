@@ -72,7 +72,7 @@ export function MenuAzioni({ etichetta, apertura, onApertura, senzaPulsante = fa
   const pronta = dalPulsante || posizione !== null
   useEffect(() => {
     if (!aperta || !pronta) return
-    const voci = Array.from(menu.current?.querySelectorAll<HTMLElement>(VOCI_MENU) ?? [])
+    const voci = vociDi(menu.current)
     const prima = voceIniziale(voci.map(statoVoce))
     if (prima !== null) voci[prima].focus()
   }, [aperta, pronta, posizione])
@@ -80,7 +80,7 @@ export function MenuAzioni({ etichetta, apertura, onApertura, senzaPulsante = fa
   // frecce, Home e Fine muovono il fuoco tra le voci; le spente con aria-disabled restano raggiungibili (se ne legge il motivo)
   // ma non si attivano; Invio e Spazio attivano le altre come ogni pulsante
   const navigaConTastiera = (e: React.KeyboardEvent) => {
-    const voci = Array.from(menu.current?.querySelectorAll<HTMLElement>(VOCI_MENU) ?? [])
+    const voci = vociDi(menu.current)
     const prossima = voceDopoTasto(
       e.key,
       voci.indexOf(document.activeElement as HTMLElement),
@@ -140,5 +140,9 @@ export function MenuAzioni({ etichetta, apertura, onApertura, senzaPulsante = fa
     </div>
   )
 }
+
+/** Le voci della tendina, non quelle di un sottomenu annidato: quelle le muove il sottomenu stesso. */
+const vociDi = (menu: HTMLElement | null) =>
+  Array.from(menu?.querySelectorAll<HTMLElement>(VOCI_MENU) ?? []).filter((v) => v.closest('[role="menu"]') === menu)
 
 const statoVoce = (v: HTMLElement) => ({ disabled: (v as HTMLButtonElement).disabled, ariaDisabled: v.getAttribute('aria-disabled') })

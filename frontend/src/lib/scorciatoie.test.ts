@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import app from '../App.tsx?raw'
 import {
   chiaveDa,
   eGesto,
@@ -77,6 +78,10 @@ describe('SCORCIATOIE e i gestori di tastiera', () => {
   it('ogni azione del lettore e ogni comando dell\'editor sta nell\'elenco', () => {
     for (const a of AZIONI_LETTORE) expect(SCORCIATOIE.some((v) => v.azione === a), a).toBe(true)
     for (const c of COMANDI_EDITOR) expect(SCORCIATOIE.some((v) => v.comando === c), c).toBe(true)
+  })
+
+  it('App.tsx esegue ogni azione del lettore', () => {
+    for (const a of AZIONI_LETTORE) expect(app, a).toContain(`scorciatoia === '${a}'`)
   })
 
   it('usa solo tasti e gesti che l\'interfaccia sa mostrare', () => {
@@ -269,6 +274,13 @@ describe("SCORCIATOIE: le funzioni già nell'interfaccia", () => {
     for (const t of ['↑', '↓', 'Home', 'Fine', 'Invio', 'Spazio', 'Esc']) expect(tasti, t).toContain(t)
   })
 
+  it('un menu con sottomenu: → lo apre, ← lo chiude, tutti e due nel contesto «menu»', () => {
+    const apre = SCORCIATOIE.find((v) => v.contesto === 'menu' && v.tasti.includes('→'))
+    const chiude = SCORCIATOIE.find((v) => v.contesto === 'menu' && v.tasti.includes('←'))
+    expect(apre?.descrizione).toMatch(/sottomenu/)
+    expect(chiude?.descrizione).toMatch(/sottomenu/)
+  })
+
   it('Home e Fine sono tasti noti', () => {
     expect(chiaveDa('Home')).toBe('Home')
     expect(chiaveDa('Fine')).toBe('End')
@@ -361,6 +373,12 @@ describe('titoloConTasto', () => {
     expect(titoloConTasto('Cursore alla battuta prima', 'cursore-indietro', 'mac')).toBe('Cursore alla battuta prima (Option+←)')
     expect(titoloConTasto('Cursore alla battuta prima', 'cursore-indietro', 'altro')).toBe('Cursore alla battuta prima (Alt+←)')
     expect(titoloConTasto('Ripeti', 'ripeti', 'mac')).toBe('Ripeti (Cmd+Maiusc+Z)')
+  })
+
+  it('le sezioni degli elenchi: Mod+Maiusc+E, Cmd sul Mac e Ctrl altrove, nel gruppo degli elenchi', () => {
+    expect(titoloConTasto('Mostra le sezioni', 'sezioni-elenchi', 'mac')).toBe('Mostra le sezioni (Cmd+Maiusc+E)')
+    expect(titoloConTasto('Mostra le sezioni', 'sezioni-elenchi', 'altro')).toBe('Mostra le sezioni (Ctrl+Maiusc+E)')
+    expect(SCORCIATOIE.find((v) => v.azione === 'sezioni-elenchi')?.gruppo).toBe('elenchi')
   })
 
   it('ogni azione del lettore e ogni comando dell\'editor ha un tasto da mostrare', () => {

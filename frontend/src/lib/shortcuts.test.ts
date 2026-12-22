@@ -34,6 +34,15 @@ describe('shortcutFor', () => {
     expect(key('n', { scrivendo: true })).toBeNull()
   })
 
+  it('Mod+Maiusc+E mostra o nasconde le sezioni degli elenchi; Mod+E e la E da sole no', () => {
+    expect(key('E', { meta: true, shift: true })).toBe('sezioni-elenchi')
+    expect(key('E', { ctrl: true, shift: true })).toBe('sezioni-elenchi')
+    expect(key('e', { meta: true })).toBeNull()
+    expect(key('e')).toBeNull()
+    expect(key('E', { meta: true, shift: true, alt: true })).toBeNull()
+    expect(key('E', { meta: true, shift: true, scrivendo: true })).toBeNull()
+  })
+
   it('lascia stare le combinazioni con i tasti modificatori e i tasti sconosciuti', () => {
     expect(key('q', { meta: true })).toBeNull()
     expect(key('m', { ctrl: true })).toBeNull()

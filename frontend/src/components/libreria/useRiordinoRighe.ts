@@ -12,7 +12,7 @@ import { passoDiScorrimento, trovaScorrevole } from '../soundboard/trascinamento
 /** Sotto questa distanza (px) un movimento è ancora un clic. */
 const SOGLIA_TRASCINAMENTO = 5
 /** Quello che sulla riga ha un suo comportamento: premerci sopra non avvia il trascinamento. */
-const INTERATTIVI = 'button, a, input, [role="menu"]'
+export const INTERATTIVI = 'button, a, input, [role="menu"]'
 const RIGHE = '.riga:not(.testa)'
 /** Le voci della barra che accettano un brano; mentre il puntatore è sopra una, porta `data-bersaglio="si"`. */
 const PLAYLIST = '[data-playlist-id]'
@@ -46,7 +46,9 @@ type Presa = {
 type Opzioni = {
   /** Lasciare la riga nell'elenco la sposta (una playlist senza ordinamento attivo). */
   riordina: boolean
-  onSposta: (da: number, a: number) => void
+  onSposta: (da: number, a: number, posto: number) => void
+  /** La riga `da` fa parte di un gruppo selezionato: lasciarla dov'è può comunque spostare il gruppo. */
+  inGruppo?: (da: number) => boolean
   /** La riga `da` è stata lasciata su una playlist della barra. */
   onSuPlaylist: (da: number, idPlaylist: string) => void
   /** La playlist che l'elenco mostra: non è un bersaglio, lì si riordina. */
@@ -57,6 +59,8 @@ export function useRiordinoRighe(radice: RefObject<HTMLElement | null>, opzioni:
   const [trascinamento, setTrascinamento] = useState<Trascinamento | null>(null)
   const fantasma = useRef<HTMLDivElement>(null)
   const presa = useRef<Presa | null>(null)
+  /** Il browser manda un clic a fine gesto se si rilascia sulla riga da cui si è partiti: chi seleziona lo ignora. */
+  const appenaTrascinato = useRef(false)
   const pulisci = useRef(() => {})
   const ultime = useRef(opzioni)
   useEffect(() => {
@@ -95,10 +99,11 @@ export function useRiordinoRighe(radice: RefObject<HTMLElement | null>, opzioni:
     presa.current = null
     document.body.classList.remove('trascina')
     setTrascinamento(null)
+    if (p?.attiva) appenaTrascinato.current = true
     if (conferma && p?.attiva) {
       if (bersaglio) return ultime.current.onSuPlaylist(p.da, bersaglio)
       const a = indiceFinale(p.da, p.posto)
-      if (ultime.current.riordina && a !== p.da) ultime.current.onSposta(p.da, a)
+      if (ultime.current.riordina && (a !== p.da || ultime.current.inGruppo?.(p.da))) ultime.current.onSposta(p.da, a, p.posto)
     }
   }
 
@@ -120,6 +125,7 @@ export function useRiordinoRighe(radice: RefObject<HTMLElement | null>, opzioni:
   }
 
   const alPuntatoreGiu = (e: EventoPuntatore<HTMLElement>, indice: number) => {
+    appenaTrascinato.current = false
     if (e.button !== 0 || e.isPrimary === false) return
     const bersaglio = e.target as Element
     const daManiglia = bersaglio.closest('.maniglia') !== null
@@ -192,5 +198,12 @@ export function useRiordinoRighe(radice: RefObject<HTMLElement | null>, opzioni:
     [],
   )
 
-  return { trascinamento, fantasma, alPuntatoreGiu }
+  /** Vero (una volta sola) se il clic che arriva è la coda di un trascinamento appena finito. */
+  const eraTrascinamento = () => {
+    const era = appenaTrascinato.current
+    appenaTrascinato.current = false
+    return era
+  }
+
+  return { trascinamento, fantasma, alPuntatoreGiu, eraTrascinamento }
 }
