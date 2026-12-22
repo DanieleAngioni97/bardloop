@@ -104,6 +104,7 @@ class PlayerView(BaseModel):
     volume: float
     muto: bool
     ripeti: Literal["off", "queue", "track"]
+    casuale: bool
     clic: ClickView
     dissolvenza: Literal["brano", "netto", "dissolvenza"]
     motore: EngineView
@@ -186,6 +187,7 @@ def player_view(service: PlayerService) -> PlayerView:
         volume=state.volume,
         muto=state.muted,
         ripeti=state.repeat,
+        casuale=state.shuffle,
         clic=ClickView(
             acceso=state.click.on,
             volume=state.click.volume,
@@ -214,6 +216,15 @@ class TrackId(BaseModel):
 class QueueBody(BaseModel):
     ids: list[str] = Field(min_length=1)
     indice: int = Field(default=0, ge=0)
+
+
+class QueueIndexBody(BaseModel):
+    indice: int = Field(ge=0)
+
+
+class QueueMoveBody(BaseModel):
+    da: int = Field(ge=0)
+    a: int = Field(ge=0)
 
 
 class TrackAtBody(BaseModel):
@@ -246,6 +257,10 @@ class ModeBody(BaseModel):
 
 class RepeatBody(BaseModel):
     modo: Literal["off", "queue", "track"]
+
+
+class ShuffleBody(BaseModel):
+    attivo: bool
 
 
 class VolumeBody(BaseModel):

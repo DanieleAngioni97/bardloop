@@ -43,6 +43,9 @@ export function MenuBrano({ brano, daPlaylist, riordino, apertura, onApertura }:
 
   return (
     <MenuAzioni etichetta={`Altre azioni per ${brano.titolo}`} apertura={apertura} onApertura={onApertura}>
+      <button role="menuitem" onClick={fai(() => azione('riproduci-dopo', { id: brano.id }))}>
+        Riproduci dopo
+      </button>
       <button role="menuitem" onClick={fai(() => azione('accoda', { id: brano.id }))}>
         Metti in coda
       </button>

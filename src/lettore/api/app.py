@@ -781,6 +781,7 @@ def create_app(
         remembered = {
             "volume_soundboard": service.defaults.volume_soundboard,
             "ripetizione": service.defaults.ripetizione,
+            "riproduzione_casuale": service.defaults.riproduzione_casuale,
         }
         await service.save_defaults(body.model_copy(update=remembered))
         return service.defaults
@@ -940,6 +941,22 @@ def create_app(
     async def accoda(body: s.TrackId) -> dict[str, Any]:
         return await act(d.Enqueue(ref_or_404(body.id)))
 
+    @app.post("/api/lettore/riproduci-dopo")
+    async def riproduci_dopo(body: s.TrackId) -> dict[str, Any]:
+        return await act(d.PlayNext(ref_or_404(body.id)))
+
+    @app.post("/api/lettore/suona-dalla-coda")
+    async def suona_dalla_coda(body: s.QueueIndexBody) -> dict[str, Any]:
+        return await act(d.PlayFromQueue(body.indice))
+
+    @app.post("/api/lettore/togli-dalla-coda")
+    async def togli_dalla_coda(body: s.QueueIndexBody) -> dict[str, Any]:
+        return await act(d.RemoveFromQueue(body.indice))
+
+    @app.post("/api/lettore/sposta-in-coda")
+    async def sposta_in_coda(body: s.QueueMoveBody) -> dict[str, Any]:
+        return await act(d.MoveInQueue(body.da, body.a))
+
     @app.post("/api/lettore/play")
     async def play() -> dict[str, Any]:
         return await act(d.Play())
@@ -988,6 +1005,12 @@ def create_app(
     async def ripeti(body: s.RepeatBody) -> dict[str, Any]:
         snapshot = await act(d.SetRepeat(body.modo))
         service.remember_repeat()
+        return snapshot
+
+    @app.post("/api/lettore/casuale")
+    async def casuale(body: s.ShuffleBody) -> dict[str, Any]:
+        snapshot = await act(d.SetShuffle(body.attivo, service.seed_source()))
+        service.remember_shuffle()
         return snapshot
 
     @app.post("/api/lettore/volume")

@@ -1,6 +1,6 @@
 [project]
 name = "lettore"
-version = "0.5.0"
+version = "0.5.1"
 description = "Musica adattiva e soundboard per i giochi di ruolo da tavolo"
 license = "LicenseRef-Proprietary"
 license-files = ["LICENSE", "NOTICE"]

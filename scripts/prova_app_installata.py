@@ -1713,6 +1713,93 @@ def prova_ripetizione(pagina: Page, cartella: Path, brani: list[dict]) -> Esito:
     return (nome, True, "giro dei tre stati, ripartenza a fine brano e a fine coda, «Avanti»")
 
 
+def prova_casuale_e_coda(pagina: Page, cartella: Path, base: str, brani: list[dict]) -> Esito:
+    """Il pulsante casuale mescola la coda e tiene primo il brano che suona, spento torna all'ordine
+    di prima; nella vista Coda il brano che suona, i prossimi e i già suonati stanno in gruppi
+    distinti, i prossimi si trascinano e si tolgono, «Riproduci dopo» mette un brano subito dopo."""
+    nome = "casuale e coda"
+    if len(brani) < 5:
+        return (nome, True, "saltata: servono almeno 5 brani")
+    ids = [b["id"] for b in brani[:4]]
+    extra = brani[4]["id"]
+    pulsante = pagina.locator(".player-bar button.casuale")
+    ordine = "s.coda.map(v => v.id).join()"
+    try:
+        _azione(pagina, "modalita", {"modalita": "plain"})
+        _azione(pagina, "ripeti", {"modo": "off"})
+        _azione(pagina, "casuale", {"attivo": False})
+        _azione(pagina, "suona-coda", {"ids": ids, "indice": 1})
+        if not aspetta_stato(pagina, "s.trasporto === 'suona' && s.indice_coda === 1"):
+            return _fallita(pagina, cartella, base, nome, "la coda non parte dal secondo brano")
+        pulsante.click(timeout=ATTESA_S * 1000)
+        mescolata = aspetta_stato(
+            pagina, f"s.casuale && s.indice_coda === 0 && s.coda[0].id === {ids[1]!r}"
+        )
+        if not mescolata or sorted(v["id"] for v in mescolata["coda"]) != sorted(ids):
+            return _fallita(
+                pagina, cartella, base, nome, "acceso, la coda non apre con il brano che suona"
+            )
+        if pulsante.get_attribute("aria-pressed") != "true":
+            return (nome, False, "acceso, il pulsante non è premuto")
+        pulsante.click(timeout=ATTESA_S * 1000)
+        originale = ",".join(ids)
+        if not aspetta_stato(
+            pagina, f"!s.casuale && s.indice_coda === 1 && {ordine} === {originale!r}"
+        ):
+            return _fallita(
+                pagina, cartella, base, nome, "spento, la coda non torna all'ordine di prima"
+            )
+        # la vista Coda: tre gruppi, e i prossimi sono due (terzo e quarto brano)
+        pagina.get_by_role("button", name="Coda", exact=False).first.click()
+        for titolo in ("In riproduzione", "Prossimi", "Già suonati"):
+            pagina.get_by_role("heading", name=titolo, exact=True).wait_for(timeout=ATTESA_S * 1000)
+        righe = pagina.locator(".coda-prossimi .riga")
+        if righe.count() != 2:
+            return _fallita(pagina, cartella, base, nome, f"i prossimi sono {righe.count()}, non 2")
+        # trascinamento: il primo dei prossimi va sotto l'ultimo
+        righe.first.hover()
+        maniglia = righe.first.locator(".maniglia").bounding_box()
+        ultima = righe.last.bounding_box()
+        assert maniglia is not None and ultima is not None
+        pagina.mouse.move(
+            maniglia["x"] + maniglia["width"] / 2, maniglia["y"] + maniglia["height"] / 2
+        )
+        pagina.mouse.down()
+        pagina.mouse.move(maniglia["x"] + 40, ultima["y"] + ultima["height"] * 0.9, steps=12)
+        pagina.mouse.up()
+        spostata = ",".join([ids[0], ids[1], ids[3], ids[2]])
+        if not aspetta_stato(pagina, f"{ordine} === {spostata!r} && s.indice_coda === 1"):
+            return _fallita(pagina, cartella, base, nome, "il trascinamento non cambia i prossimi")
+        # «Togli dalla coda» dal menu del primo dei prossimi
+        righe.first.get_by_role("button", name="Altre azioni per", exact=False).click()
+        pagina.get_by_role("menuitem", name="Togli dalla coda", exact=True).click()
+        tolta = ",".join([ids[0], ids[1], ids[2]])
+        if not aspetta_stato(pagina, f"{ordine} === {tolta!r}"):
+            return _fallita(pagina, cartella, base, nome, "«Togli dalla coda» non toglie la voce")
+        # «Riproduci dopo»: subito dopo il brano che suona, che non si ferma
+        _azione(pagina, "riproduci-dopo", {"id": extra})
+        if not aspetta_stato(
+            pagina, f"s.trasporto === 'suona' && s.coda[s.indice_coda + 1]?.id === {extra!r}"
+        ):
+            return _fallita(
+                pagina, cartella, base, nome, "«Riproduci dopo» non lo mette dopo quello in corso"
+            )
+        pagina.screenshot(path=cartella / "coda.png")
+    except PlaywrightTimeout as exc:
+        pagina.screenshot(path=cartella / "coda.png")
+        return (nome, False, exc.message.splitlines()[0])
+    finally:
+        _azione(pagina, "casuale", {"attivo": False})
+        _azione(pagina, "stop")
+        # i controlli dopo cercano i brani nell'elenco Brani, non nella vista Coda
+        pagina.get_by_role("button", name="Brani", exact=True).click()
+    return (
+        nome,
+        True,
+        "casuale acceso e spento, gruppi della coda, trascinamento, «Togli» e «Riproduci dopo»",
+    )
+
+
 def _soundboard(pagina: Page) -> dict:
     """La chiave `soundboard` dello stato del server: lì si vede cosa suona davvero nel motore."""
     return pagina.evaluate("fetch('/api/lettore').then((r) => r.json()).then((s) => s.soundboard)")
@@ -3235,6 +3322,7 @@ def main(cartella: Path) -> int:
             esiti.append(prova_muto(pagina, cartella))
             esiti.append(prova_dissolvenza_al_volo(pagina, cartella))
             esiti.append(prova_ripetizione(pagina, cartella, brani))  # type: ignore[arg-type]
+            esiti.append(prova_casuale_e_coda(pagina, cartella, base, brani))  # type: ignore[arg-type]
             esiti.append(prova_scheda(pagina, cartella, adaptive))
             esiti.append(prova_anteprima(pagina, cartella, brani))  # type: ignore[arg-type]
             if con_scheda:
@@ -3305,6 +3393,9 @@ def sviluppo(base: str, nomi: list[str], cartella: Path) -> int:
         "muto": lambda pg: prova_muto(pg, cartella),
         "dissolvenza-al-volo": lambda pg: prova_dissolvenza_al_volo(pg, cartella),
         "ripetizione": lambda pg: prova_ripetizione(pg, cartella, leggi(f"{base}/api/brani")),  # type: ignore[arg-type]
+        "casuale-e-coda": lambda pg: prova_casuale_e_coda(
+            pg, cartella, base, leggi(f"{base}/api/brani")
+        ),  # type: ignore[arg-type]
         "soundboard": lambda pg: prova_soundboard(pg, cartella),
         "soundboard-tutte": lambda pg: prova_soundboard_tutte(pg, cartella, base),
         "cerca-suoni": lambda pg: prova_cerca_suoni(pg, cartella, base),

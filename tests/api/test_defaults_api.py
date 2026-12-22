@@ -24,6 +24,7 @@ def test_defaults_start_from_the_built_in_values(built_in: Harness) -> None:
         "soglia_colpo_s": 10,
         "volume_soundboard": 1.0,
         "ripetizione": "off",
+        "riproduzione_casuale": False,
         "salto_schede_nuove_ms": 1000,
         "tema": "base",
         "decorazioni": True,

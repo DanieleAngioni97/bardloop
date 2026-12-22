@@ -35,7 +35,7 @@ describe('shortcutFor', () => {
   })
 
   it('lascia stare le combinazioni con i tasti modificatori e i tasti sconosciuti', () => {
-    expect(key('s', { meta: true })).toBeNull()
+    expect(key('q', { meta: true })).toBeNull()
     expect(key('m', { ctrl: true })).toBeNull()
     expect(key('n', { alt: true })).toBeNull()
     expect(key('x')).toBeNull()
@@ -224,8 +224,19 @@ describe('scorciatoie standard, come Spotify desktop', () => {
     expect(key('ArrowRight', { meta: true, ctrl: true })).toBeNull()
   })
 
-  it("Mod+S non è del lettore (lo shuffle non c'è ancora; nell'editor salva)", () => {
-    expect(conMod('s')).toEqual([null, null])
+  it('Mod+S gira lo shuffle del lettore (nell\'editor salva: ci pensa l\'editor, che ha la precedenza)', () => {
+    expect(conMod('s')).toEqual(['shuffle', 'shuffle'])
+    expect(conMod('S')).toEqual(['shuffle', 'shuffle'])
+  })
+
+  it('Mod+S scrivendo, con Alt o con Maiusc non gira lo shuffle', () => {
+    expect(conMod('s', { scrivendo: true })).toEqual([null, null])
+    expect(conMod('s', { alt: true })).toEqual([null, null])
+    expect(conMod('s', { shift: true })).toEqual([null, null])
+  })
+
+  it('la S da sola resta la sezione successiva', () => {
+    expect(key('s')).toBe('sezione-successiva')
   })
 })
 

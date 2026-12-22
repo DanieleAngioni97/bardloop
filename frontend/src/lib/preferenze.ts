@@ -12,6 +12,15 @@ const ATTESA_MS = 300
 
 export function creaPreferenze(archivio: Archivio, richiesta: Fetch) {
   const timer = new Map<string, ReturnType<typeof setTimeout>>()
+  const invia = (chiave: string, valore: string, init: RequestInit = {}) =>
+    richiesta(`/api/preferenze/${encodeURIComponent(chiave)}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ valore }),
+      ...init,
+    }).catch(() => {
+      // resta nel browser: la prossima scrittura riprova
+    })
   return {
     /** Prima di disegnare l'app: copia nel browser quelle del server; senza server tiene le sue. */
     async carica(): Promise<void> {
@@ -32,17 +41,23 @@ export function creaPreferenze(archivio: Archivio, richiesta: Fetch) {
         chiave,
         setTimeout(() => {
           timer.delete(chiave)
-          richiesta(`/api/preferenze/${encodeURIComponent(chiave)}`, {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ valore }),
-          }).catch(() => {
-            // resta nel browser: la prossima scrittura riprova
-          })
+          void invia(chiave, valore)
         }, ATTESA_MS),
       )
+    },
+    /** Alla chiusura della pagina: manda subito le scritture in attesa, che altrimenti si
+     * perderebbero, e al prossimo avvio la copia vecchia del server le sovrascriverebbe. */
+    svuota(): void {
+      for (const [chiave, t] of timer) {
+        clearTimeout(t)
+        const valore = archivio.getItem(chiave)
+        if (valore !== null) void invia(chiave, valore, { keepalive: true })
+      }
+      timer.clear()
     },
   }
 }
 
 export const preferenze = creaPreferenze(localStorage, (url, init) => fetch(url, init))
+
+window.addEventListener('pagehide', () => preferenze.svuota())

@@ -220,6 +220,22 @@ describe('App: le scorciatoie standard, come Spotify', () => {
     ])
   })
 
+  it('Mod+S accende e spegne la riproduzione casuale', async () => {
+    await invia(stato({ casuale: false } as Partial<StatoLettore>))
+    await premi({ key: 's', metaKey: true })
+    await invia(stato({ casuale: true } as Partial<StatoLettore>))
+    await premi({ key: 's', ctrlKey: true })
+    expect(chiamate()).toEqual([
+      ['casuale', { attivo: true }],
+      ['casuale', { attivo: false }],
+    ])
+  })
+
+  it('la S da sola resta la sezione successiva e non tocca lo shuffle', async () => {
+    await premi({ key: 's' })
+    expect(chiamate()).toEqual([['sezione-successiva', {}]])
+  })
+
   it('Mod+F e Mod+L portano il cursore nella ricerca, anche da un altro campo che non sia di testo', async () => {
     expect(document.activeElement).not.toBe(campoRicerca())
     await premi({ key: 'f', metaKey: true })

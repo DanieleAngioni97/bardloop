@@ -6,6 +6,7 @@ eventi del motore. Le posizioni sono in campioni alla frequenza del motore.
 
 from __future__ import annotations
 
+import random
 from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from pathlib import Path
@@ -117,6 +118,12 @@ class PlayerState:
     grid_sent: tuple[p.SetGrid | None, p.SetGrid | None] = (None, None)
     # l'ultima dissolvenza del loop mandata a ogni deck: una sezione può avere la sua
     loop_fade_sent: tuple[float | None, float | None] = (None, None)
+    # la riproduzione casuale: `queue` è l'ordine in cui si suona; `queue_rank` dice, per ogni
+    # voce, il suo posto nell'ordine di prima (vuoto a casuale spento); il seme dà il prossimo
+    # mescolamento
+    shuffle: bool = False
+    queue_rank: tuple[int, ...] = ()
+    shuffle_seed: int = 0
 
     @property
     def current_track(self) -> TrackRef | None:
@@ -166,6 +173,35 @@ class PlayQueue:
 @dataclass(frozen=True)
 class Enqueue:
     track: TrackRef
+
+
+@dataclass(frozen=True)
+class PlayNext:
+    """«Riproduci dopo»: il brano entra nella coda subito dopo quello che suona."""
+
+    track: TrackRef
+
+
+@dataclass(frozen=True)
+class PlayFromQueue:
+    """Suona la voce `index` della coda così com'è: l'ordine, anche casuale, non cambia."""
+
+    index: int
+
+
+@dataclass(frozen=True)
+class RemoveFromQueue:
+    """«Togli dalla coda»: la voce in posizione `index`; quella che suona non si toglie."""
+
+    index: int
+
+
+@dataclass(frozen=True)
+class MoveInQueue:
+    """Trascina una voce dei prossimi: da `source` alla posizione finale `target`."""
+
+    source: int
+    target: int
 
 
 @dataclass(frozen=True)
@@ -228,6 +264,15 @@ class SetRepeat:
 
 
 @dataclass(frozen=True)
+class SetShuffle:
+    """Riproduzione casuale; `seed` rende il mescolamento ripetibile (se manca, vale quello dello
+    stato)."""
+
+    enabled: bool
+    seed: int | None = None
+
+
+@dataclass(frozen=True)
 class SetVolume:
     volume: float
 
@@ -281,6 +326,10 @@ UserAction = (
     | PlayTrackAt
     | PlayQueue
     | Enqueue
+    | PlayNext
+    | PlayFromQueue
+    | RemoveFromQueue
+    | MoveInQueue
     | Play
     | Pause
     | Stop
@@ -291,6 +340,7 @@ UserAction = (
     | NextTrack
     | PreviousTrack
     | SetRepeat
+    | SetShuffle
     | SetVolume
     | SetMuted
     | SetClick
@@ -481,10 +531,154 @@ def _waits_for_bar(state: PlayerState) -> bool:
     )
 
 
+# --- la coda e l'ordine casuale --------------------------------------------------------
+
+# una voce della coda mentre la si ricompone: dov'era (None se è nuova), il brano, il suo posto
+# nell'ordine di prima della riproduzione casuale
+Entry = tuple[int | None, TrackRef, float]
+
+
+def _entries(state: PlayerState) -> list[Entry]:
+    ranks = state.queue_rank if len(state.queue_rank) == len(state.queue) else None
+    return [(i, track, i if ranks is None else ranks[i]) for i, track in enumerate(state.queue)]
+
+
+def _with_entries(state: PlayerState, entries: list[Entry]) -> PlayerState:
+    """La coda ricomposta; la voce che suona e il brano in arrivo la seguono nel nuovo posto."""
+    where = {old: new for new, (old, _, _) in enumerate(entries) if old is not None}
+    ranks: tuple[int, ...] = ()
+    if state.shuffle:
+        by_rank = sorted(range(len(entries)), key=lambda k: entries[k][2])
+        dense = [0] * len(entries)
+        for place, k in enumerate(by_rank):
+            dense[k] = place
+        ranks = tuple(dense)
+    transition = state.transition
+    if transition is not None and transition.queue_index in where:
+        transition = replace(transition, queue_index=where[transition.queue_index])
+    return replace(
+        state,
+        queue=tuple(track for _, track, _ in entries),
+        queue_rank=ranks,
+        queue_index=where.get(state.queue_index, state.queue_index),
+        transition=transition,
+    )
+
+
+def _insert_at(state: PlayerState, track: TrackRef, at: int, rank: float) -> PlayerState:
+    """Il brano entra nella coda in posizione `at`, e nell'ordine di prima al posto `rank`."""
+    entries = _entries(state)
+    entries.insert(at, (None, track, rank))
+    return _with_entries(state, entries)
+
+
 def _insert_after_current(state: PlayerState, track: TrackRef) -> tuple[PlayerState, int]:
     """Il brano scelto dalla libreria entra nella coda subito dopo quello corrente."""
     at = state.queue_index + 1 if state.queue else 0
-    return replace(state, queue=(*state.queue[:at], track, *state.queue[at:])), at
+    entries = _entries(state)
+    # nell'ordine di prima va dopo lo stesso brano (in testa se nessuno suona)
+    rank = entries[at - 1][2] + 0.5 if 0 < at <= len(entries) else -1
+    return _insert_at(state, track, at, rank), at
+
+
+def _shuffled_order(
+    state: PlayerState, fixed: list[int], not_first: int | None = None
+) -> tuple[list[int], int]:
+    """Un ordine casuale delle voci della coda: `fixed` resta in testa, il resto si mescola. Con
+    `not_first` quella voce non apre il giro (se ce n'è un'altra). Dà anche il seme seguente."""
+    rng = random.Random(state.shuffle_seed)
+    rest = [i for i in range(len(state.queue)) if i not in fixed]
+    rng.shuffle(rest)
+    if not fixed and len(rest) > 1 and rest[0] == not_first:
+        other = rng.randrange(1, len(rest))
+        rest[0], rest[other] = rest[other], rest[0]
+    return [*fixed, *rest], rng.getrandbits(31)
+
+
+def _reordered(state: PlayerState, order: list[int]) -> PlayerState:
+    """La coda con le voci nell'ordine `order` (vecchie posizioni, nel nuovo ordine)."""
+    entries = _entries(state)
+    return _with_entries(state, [entries[i] for i in order])
+
+
+def _set_shuffle(state: PlayerState, enabled: bool, seed: int | None) -> Result:
+    if enabled == state.shuffle:
+        return state, []
+    if not enabled:
+        ranks = [rank for _, _, rank in _entries(state)]
+        order = sorted(range(len(ranks)), key=lambda k: ranks[k])
+        return _reordered(replace(state, shuffle=False), order), []
+    if seed is not None:
+        state = replace(state, shuffle_seed=seed)
+    state = replace(state, shuffle=True)
+    # chi suona resta in testa, e con lui il brano che sta arrivando
+    fixed = [i for i in (state.queue_index,) if 0 <= i < len(state.queue)]
+    if state.transition is not None and state.transition.queue_index not in fixed:
+        fixed.append(state.transition.queue_index)
+    order, next_seed = _shuffled_order(state, fixed)
+    return replace(_reordered(state, order), shuffle_seed=next_seed), []
+
+
+def _play_queue(state: PlayerState, tracks: tuple[TrackRef, ...], index: int) -> Result:
+    state = replace(state, queue=tracks, queue_rank=())
+    if state.shuffle:
+        # come su Spotify: il brano scelto apre, gli altri della lista seguono in ordine casuale
+        order, seed = _shuffled_order(state, [index])
+        state = replace(
+            state,
+            queue=tuple(tracks[i] for i in order),
+            queue_rank=tuple(order),
+            shuffle_seed=seed,
+        )
+        index = 0
+    return _begin_track(state, state.queue[index], index)
+
+
+def _play_next(state: PlayerState, track: TrackRef) -> Result:
+    """«Riproduci dopo»: subito dopo il brano che suona, o dopo quello che sta arrivando se il
+    passaggio è già cominciato (a suonare dopo sarà lui)."""
+    anchor = state.transition.queue_index if state.transition else state.queue_index
+    at = anchor + 1 if state.queue else 0
+    entries = _entries(state)
+    # nell'ordine di prima va dopo lo stesso brano (in testa se nessuno suona)
+    rank = entries[at - 1][2] + 0.5 if 0 < at <= len(entries) else -1
+    return _insert_at(state, track, at, rank), []
+
+
+def _remove_from_queue(state: PlayerState, index: int) -> Result:
+    if not 0 <= index < len(state.queue) or index == state.queue_index:
+        return state, []
+    commands: list[p.Command] = []
+    transition = state.transition
+    if transition is not None and transition.queue_index == index:
+        # il brano in arrivo è stato tolto: il passaggio si annulla, il deck libero si ferma
+        commands = [p.Stop(transition.deck, 0)]
+        state = replace(state, transition=None)
+    entries = _entries(state)
+    del entries[index]
+    return _with_entries(state, entries), commands
+
+
+def _move_in_queue(state: PlayerState, source: int, target: int) -> Result:
+    """Si spostano solo i prossimi: né il brano che suona, né quello che sta arrivando, né i
+    brani già suonati."""
+    fence = max(state.queue_index, state.transition.queue_index if state.transition else -1)
+    last = len(state.queue) - 1
+    if source == target or not fence < source <= last or not fence < target <= last:
+        return state, []
+    order = list(range(len(state.queue)))
+    order.insert(target, order.pop(source))
+    return _reordered(state, order), []
+
+
+def _wrap_queue(state: PlayerState) -> PlayerState:
+    """Dopo l'ultimo brano con «ripeti coda» il giro riparte; a casuale acceso con un ordine nuovo,
+    che non comincia con il brano appena sentito. Chi suona resta nel suo posto, finché non
+    arriva il successivo."""
+    if not state.shuffle or len(state.queue) < 2:
+        return state
+    order, seed = _shuffled_order(state, [], not_first=state.queue_index)
+    return replace(_reordered(state, order), shuffle_seed=seed)
 
 
 def _first_loop_section(state: PlayerState, track: TrackRef) -> int | None:
@@ -568,12 +762,13 @@ def _drop_transition(state: PlayerState) -> Result:
     transition = state.transition
     if transition is None:
         return state, []
-    queue = state.queue
     if transition.section is not None:
         # il brano era entrato in coda solo per il passaggio a una sezione: esce con lui
         at = transition.queue_index
-        queue = (*queue[:at], *queue[at + 1 :])
-    return replace(state, transition=None, queue=queue), [p.Stop(transition.deck, 0)]
+        entries = _entries(state)
+        del entries[at]
+        state = _with_entries(state, entries)
+    return replace(state, transition=None), [p.Stop(transition.deck, 0)]
 
 
 def _pause(state: PlayerState) -> Result:
@@ -695,6 +890,7 @@ def _queue_step(state: PlayerState, step: int) -> Result:
     index = state.queue_index + step
     if index == len(state.queue) and state.repeat == "queue":
         index = 0  # «Avanti» sull'ultimo brano: la coda riparte dal primo
+        state = _wrap_queue(state)
     if not 0 <= index < len(state.queue):
         return state, []
     return _begin_track(state, state.queue[index], index)
@@ -899,6 +1095,7 @@ def _ended(state: PlayerState) -> Result:
         next_index = 0
         if len(state.queue) == 1 and state.current_track == state.queue[0]:
             return _restart_track(state)  # la coda è questo brano: non serve ricaricarlo
+        state = _wrap_queue(state)
     if next_index < len(state.queue):
         state = replace(state, transport=Transport.STOPPED)
         return _begin_track(state, state.queue[next_index], next_index)
@@ -969,9 +1166,22 @@ def _decide(state: PlayerState, action: Action) -> Result:
         case PlayTrackAt(track=track, seconds=seconds):
             return _play_track_at(state, track, seconds)
         case PlayQueue(tracks=tracks, index=index):
-            return _begin_track(replace(state, queue=tracks), tracks[index], index)
+            return _play_queue(state, tracks, index)
         case Enqueue(track=track):
-            return replace(state, queue=(*state.queue, track)), []
+            ranks = [rank for _, _, rank in _entries(state)]
+            return _insert_at(state, track, len(state.queue), max(ranks, default=-1) + 1), []
+        case PlayNext(track=track):
+            return _play_next(state, track)
+        case PlayFromQueue(index=index):
+            if not 0 <= index < len(state.queue):
+                return state, []
+            return _begin_track(state, state.queue[index], index)
+        case RemoveFromQueue(index=index):
+            return _remove_from_queue(state, index)
+        case MoveInQueue(source=source, target=target):
+            return _move_in_queue(state, source, target)
+        case SetShuffle(enabled=enabled, seed=seed):
+            return _set_shuffle(state, enabled, seed)
         case Play():
             return _play(state)
         case Pause():
@@ -1016,7 +1226,8 @@ def _decide(state: PlayerState, action: Action) -> Result:
             track=track, queue_index=queue_index, position=position, queue=queue, paused=paused
         ):
             if queue is not None:
-                state = replace(state, queue=queue)
+                # l'ordine di prima del casuale non si è salvato: quello che c'è è l'ordine
+                state = replace(state, queue=queue, queue_rank=())
             state, commands = _begin_track(state, track, queue_index)
             if paused:
                 # a caricamento finito _loaded lo tiene in pausa qui: `resume_from` lo dice

@@ -1,6 +1,11 @@
 import { prossimaRipetizione, testiRipetizione, type Ripeti } from '../lib/ripeti'
 
-type Props = { modo: Ripeti; azione: (nome: string, corpo?: unknown) => void }
+type Props = {
+  modo: Ripeti
+  azione: (nome: string, corpo?: unknown) => void
+  /** La scorciatoia, scritta per il sistema in uso: finisce nel tooltip. */
+  tasto?: string
+}
 
 /** Le due frecce che si inseguono; con la ripetizione del brano, un 1 al centro. */
 function IconaRipeti({ uno }: { uno: boolean }) {
@@ -24,14 +29,14 @@ function IconaRipeti({ uno }: { uno: boolean }) {
 }
 
 /** Spenta, ripeti coda, ripeti brano: un solo pulsante che gira in tondo. */
-export function PulsanteRipeti({ modo, azione }: Props) {
+export function PulsanteRipeti({ modo, azione, tasto }: Props) {
   const testi = testiRipetizione(modo)
   return (
     <button
       className="icona ripeti"
       aria-label={testi.stato}
       aria-pressed={modo !== 'off'}
-      title={testi.clic}
+      title={tasto ? `${testi.clic} (${tasto})` : testi.clic}
       onClick={() => azione('ripeti', { modo: prossimaRipetizione(modo) })}
     >
       <IconaRipeti uno={modo === 'track'} />

@@ -101,6 +101,8 @@ class Defaults(BaseModel):
     volume_soundboard: float = Field(default=1.0, ge=0, le=1)
     # l'ultima ripetizione scelta con il pulsante del lettore: spenta, coda o brano
     ripetizione: Literal["off", "queue", "track"] = "off"
+    # l'ultima scelta del pulsante casuale: si ritrova uguale alla prossima apertura
+    riproduzione_casuale: bool = False
     salto_schede_nuove_ms: int = Field(default=1000, ge=10, le=10_000)
     # il tema scelto: un id sconosciuto (un tema tolto, un file modificato a mano) vale «base»
     tema: str = "base"

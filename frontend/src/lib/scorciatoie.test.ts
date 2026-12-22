@@ -133,7 +133,7 @@ describe('SCORCIATOIE: nessun tasto fa due cose nello stesso contesto', () => {
     for (const [tasto, comandi] of perTasto(voci('comando'))) expect([...comandi], `editor, tasto ${tasto}`).toHaveLength(1)
   })
 
-  it('i tasti dell\'editor passano davanti a quelli del lettore: solo N lo fa di proposito', () => {
+  it('i tasti dell\'editor passano davanti a quelli del lettore: solo N e Mod+S (salva, non shuffle) lo fanno di proposito', () => {
     const lettore = perTasto(voci('azione'))
     const sovrapposti = [...perTasto(voci('comando'))]
       .filter(([tasto, comandi]) => {
@@ -141,7 +141,7 @@ describe('SCORCIATOIE: nessun tasto fa due cose nello stesso contesto', () => {
         return azioni !== undefined && ![...comandi].every((c) => azioni.has(c))
       })
       .map(([tasto]) => tasto)
-    expect(sovrapposti).toEqual(['N'])
+    expect(sovrapposti).toEqual(['N', 'Mod+S'])
   })
 })
 
@@ -151,6 +151,13 @@ describe('SCORCIATOIE: come Spotify desktop', () => {
     expect(tastiDi('cerca', 'altro')).toBe('Ctrl+F')
     expect(tastiDi('brano-precedente', 'mac')).toBe('Cmd+←')
     expect(tastiDi('ripetizione', 'altro')).toBe('Ctrl+R')
+  })
+
+  it('lo shuffle è Mod+S, scritto per il sistema in uso, e l\'editor tiene per sé Mod+S come «salva»', () => {
+    expect(tastiDi('shuffle', 'mac')).toBe('Cmd+S')
+    expect(tastiDi('shuffle', 'altro')).toBe('Ctrl+S')
+    expect(tastiDi('salva', 'mac')).toBe('Cmd+S')
+    expect(SCORCIATOIE.find((v) => v.azione === 'shuffle')?.descrizione).toMatch(/casual/i)
   })
 
   it('Mod+F e Mod+L sono due modi della stessa voce, nell\'elenco delle Impostazioni', () => {

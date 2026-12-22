@@ -70,6 +70,8 @@ export type StatoLettore = {
   volume: number
   muto: boolean
   ripeti: Ripeti
+  /** Riproduzione casuale: la coda è mescolata, il brano che suona resta primo. */
+  casuale: boolean
   clic: Clic
   /** Scelta al volo dalla barra: `brano` = come le schede. */
   dissolvenza: 'brano' | 'netto' | 'dissolvenza'

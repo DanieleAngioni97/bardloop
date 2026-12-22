@@ -44,6 +44,12 @@ describe('contesti', () => {
 })
 
 describe('un menu con il fuoco prende i suoi tasti', () => {
+  it("App.tsx lo garantisce: i tasti dell'editor vengono prima di quelli del lettore (Mod+S salva, non gira lo shuffle)", () => {
+    const editor = app.indexOf('tastiEditor.current?.(e)')
+    expect(editor).toBeGreaterThan(-1)
+    expect(editor).toBeLessThan(app.indexOf('shortcutFor({'))
+  })
+
   it("App.tsx lo garantisce: con il fuoco in un menu i tasti dell'app non scattano", () => {
     expect(app).toMatch(/if \(inUnMenu\(e\)\) return/)
   })
@@ -165,7 +171,9 @@ describe('trovaCollisioni', () => {
 
 describe('i tasti della soundboard', () => {
   it('Mod+Z, Mod+Maiusc+Z e Mod+S sono anche dell\'editor, ma le due pagine non sono mai aperte insieme', () => {
-    const voci = SCORCIATOIE.filter((v) => ['Mod+Z', 'Mod+Maiusc+Z', 'Mod+S'].includes(v.tasti[0]))
+    const voci = SCORCIATOIE.filter(
+      (v) => ['Mod+Z', 'Mod+Maiusc+Z', 'Mod+S'].includes(v.tasti[0]) && contestoDi(v) !== 'lettore',
+    )
     expect(new Set(voci.map(contestoDi))).toEqual(new Set(['editor', 'soundboard']))
     expect(trovaCollisioni(voci, [])).toEqual([])
   })

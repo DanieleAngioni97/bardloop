@@ -84,6 +84,12 @@ export const SCORCIATOIE: VoceScorciatoia[] = [
   },
   {
     gruppo: 'riproduzione',
+    tasti: ['Mod+S'],
+    descrizione: 'Riproduzione casuale sì / no',
+    azione: 'shuffle',
+  },
+  {
+    gruppo: 'riproduzione',
     tasti: ['S'],
     descrizione: 'Passa alla sezione successiva, al prossimo giro di battute (brano adaptive)',
     azione: 'sezione-successiva',

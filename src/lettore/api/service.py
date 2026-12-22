@@ -70,6 +70,10 @@ SOUNDBOARD_ACTIONS = get_args(sb.Action)
 SESSION_SAVE_S = 5.0
 
 
+def _random_seed() -> int:
+    return random.SystemRandom().getrandbits(31)
+
+
 class EngineLike(Protocol):
     async def start(self) -> None: ...
     async def stop(self) -> None: ...
@@ -141,8 +145,11 @@ class PlayerService:
         engine_retry_max: int = 6,
         engine_retry_cap_s: float = 60.0,
         engine_start_grace_s: float | None = None,
+        seed_source: Callable[[], int] | None = None,
     ) -> None:
         self.paths = paths
+        # il seme di ogni mescolamento della coda: i test ne danno uno fisso
+        self.seed_source = seed_source or _random_seed
         # l'uscita audio scelta in macOS: se cambia ad app aperta, il motore riparte su quella
         self._output_probe = output_probe
         self._output_poll_s = output_poll_s
@@ -183,6 +190,8 @@ class PlayerService:
             click=self.clicks.get(),
             repeat=self.defaults.ripetizione,
             settings=d.Settings(crossfade_ms=self.defaults.dissolvenza_brani_ms),
+            shuffle=self.defaults.riproduzione_casuale,
+            shuffle_seed=self.seed_source(),
         )
         self.engine = engine_factory(self._on_engine_event)
         self.engine.set_audio(
@@ -424,6 +433,9 @@ class PlayerService:
             repeat=old.repeat,
             click=old.click,
             settings=old.settings,
+            shuffle=old.shuffle,
+            queue_rank=old.queue_rank,
+            shuffle_seed=old.shuffle_seed,
         )
         # il motore nuovo non ha più i suoni in memoria: resta solo il volume della soundboard
         self._cancel_sound_loads()
@@ -565,6 +577,13 @@ class PlayerService:
         """L'ultima ripetizione scelta si ritrova uguale alla prossima apertura."""
         if self.state.repeat != self.defaults.ripetizione:
             self.set_defaults(self.defaults.model_copy(update={"ripetizione": self.state.repeat}))
+
+    def remember_shuffle(self) -> None:
+        """L'ultima scelta della riproduzione casuale si ritrova uguale alla prossima apertura."""
+        if self.state.shuffle != self.defaults.riproduzione_casuale:
+            self.set_defaults(
+                self.defaults.model_copy(update={"riproduzione_casuale": self.state.shuffle})
+            )
 
     def remember_board_volume(self) -> None:
         """Il volume della soundboard si ritrova uguale alla prossima apertura."""

@@ -32,6 +32,11 @@ describe('PulsanteRipeti', () => {
     expect(markup).toContain('data-uno')
   })
 
+  it('con la scorciatoia la scrive nel tooltip, tra parentesi', () => {
+    const markup = renderToStaticMarkup(<PulsanteRipeti modo="off" azione={() => {}} tasto="Cmd+R" />)
+    expect(markup).toContain('title="Ripeti la coda (Cmd+R)"')
+  })
+
   it.each([
     ['off', 'queue'],
     ['queue', 'track'],

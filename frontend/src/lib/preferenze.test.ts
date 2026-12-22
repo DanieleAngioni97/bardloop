@@ -44,4 +44,25 @@ describe('preferenze', () => {
     expect(init).toMatchObject({ method: 'PUT', body: JSON.stringify({ valore: '80' }) })
     vi.useRealTimers()
   })
+
+  it('chiudendo la pagina subito dopo una scrittura, il valore parte lo stesso e sopravvive alla chiusura', () => {
+    vi.useFakeTimers()
+    const fetch = vi.fn().mockResolvedValue(new Response('{}'))
+    const p = creaPreferenze(memoria(), fetch)
+    p.scrivi('lettore.ordinamentoElenchi', '{"brani":"durata"}')
+    p.svuota()
+    expect(fetch).toHaveBeenCalledTimes(1)
+    const [url, init] = fetch.mock.calls[0]
+    expect(url).toBe('/api/preferenze/lettore.ordinamentoElenchi')
+    expect(init).toMatchObject({ method: 'PUT', keepalive: true, body: JSON.stringify({ valore: '{"brani":"durata"}' }) })
+    vi.runAllTimers()
+    expect(fetch).toHaveBeenCalledTimes(1)
+    vi.useRealTimers()
+  })
+
+  it('senza scritture in attesa, chiudere la pagina non manda niente', () => {
+    const fetch = vi.fn()
+    creaPreferenze(memoria(), fetch).svuota()
+    expect(fetch).not.toHaveBeenCalled()
+  })
 })

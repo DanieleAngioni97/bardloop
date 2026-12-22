@@ -176,6 +176,7 @@ function App() {
       if (scorciatoia === 'brano-successivo') azione('successivo')
       if (scorciatoia === 'brano-precedente') azione('precedente')
       if (scorciatoia === 'ripetizione') azione('ripeti', { modo: prossimaRipetizione(s.ripeti) })
+      if (scorciatoia === 'shuffle') azione('casuale', { attivo: !s.casuale })
       if (scorciatoia === 'salto-avanti' || scorciatoia === 'salto-indietro') {
         const passo = scorciatoia === 'salto-avanti' ? PASSO_SALTO_S : -PASSO_SALTO_S
         if (s.brano) azione('posizione', { secondi: posizioneDopoSalto(store.posizione(), passo, s.brano.durata_s) })

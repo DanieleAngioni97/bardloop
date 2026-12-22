@@ -31,6 +31,9 @@ export function attiviInsieme(a: Contesto, b: Contesto): boolean {
 const VOLUTE: { tasto: string; contesti: [Contesto, Contesto]; perche: string }[] = [
   // nell'editor N crea una sezione e passa davanti al «brano successivo» del lettore (scorciatoie.ts)
   { tasto: 'n', contesti: ['lettore', 'editor'], perche: "nell'editor i suoi tasti vengono prima di quelli del lettore" },
+  // nell'editor Mod+S salva la scheda e passa davanti allo shuffle del lettore (stessa precedenza di N)
+  { tasto: 'cmd+s', contesti: ['lettore', 'editor'], perche: "nell'editor i suoi tasti vengono prima di quelli del lettore" },
+  { tasto: 'ctrl+s', contesti: ['lettore', 'editor'], perche: "nell'editor i suoi tasti vengono prima di quelli del lettore" },
 ]
 
 const ORDINE_MODIFICATORI = ['ctrl', 'cmd', 'alt', 'maiusc']

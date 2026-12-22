@@ -7,12 +7,13 @@ import { Copertina } from './libreria/Copertina'
 import { MenuBrano } from './libreria/MenuBrano'
 import type { Apertura } from './MenuAzioni'
 import { Onda } from './Onda'
+import { PulsanteCasuale } from './PulsanteCasuale'
 import { PulsanteRipeti } from './PulsanteRipeti'
 import { secondiAlCambio } from '../lib/attesa'
 import { formatBattute, formatMinutiSecondi } from '../lib/tempo'
 import { StrisciaSoundboard } from './soundboard/StrisciaSoundboard'
 import { preferenze } from '../lib/preferenze'
-import { sistemaCorrente, titoloConTasto } from '../lib/scorciatoie'
+import { sistemaCorrente, tastiDi, titoloConTasto } from '../lib/scorciatoie'
 import type { StatoLento } from '../lib/player-store'
 import { useDallaPosizione, usePosizione } from '../usePlayer'
 
@@ -267,6 +268,7 @@ export function PlayerBar({ stato }: { stato: StatoLento }) {
 
         <div className="trasporto">
           <div className="pulsanti">
+            <PulsanteCasuale acceso={stato.casuale} azione={azione} tasto={tastiDi('shuffle', sistema)} />
             <button onClick={() => azione('precedente')} title="Brano precedente" aria-label="Brano precedente">
               ⏮
             </button>
@@ -287,7 +289,7 @@ export function PlayerBar({ stato }: { stato: StatoLento }) {
             <button onClick={() => azione('successivo')} title={titoloConTasto('Brano successivo', 'brano-successivo', sistema)} aria-label="Brano successivo">
               ⏭
             </button>
-            <PulsanteRipeti modo={stato.ripeti} azione={azione} />
+            <PulsanteRipeti modo={stato.ripeti} azione={azione} tasto={tastiDi('ripetizione', sistema)} />
           </div>
           <BarraPosizione stato={stato} mostra={mostra} cambiaFormato={cambiaFormato} />
         </div>

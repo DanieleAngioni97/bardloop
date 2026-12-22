@@ -15,6 +15,7 @@ export const AZIONI_LETTORE = [
   'salto-indietro',
   'cerca',
   'ripetizione',
+  'shuffle',
 ] as const
 
 /** Di quanto saltano Maiusc+→ e Maiusc+← fuori dall'adaptive, come su Spotify. */

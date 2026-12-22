@@ -811,6 +811,11 @@ kbd {
   margin-right: -2.5rem;
 }
 
+/* a sinistra di «Indietro», simmetrico alla ripetizione: Play resta sotto il brano */
+.pulsanti .casuale {
+  margin-left: -2.5rem;
+}
+
 .pulsanti .play {
   width: 2.6rem;
   height: 2.6rem;
@@ -1521,6 +1526,18 @@ button.icona.tonda {
 .elenco-brani.con-album .riga {
   /* il titolo ha più posto dell'album: sotto di lui vanno a capo i box delle sezioni */
   grid-template-columns: 2.5rem minmax(0, 2.2fr) minmax(0, 1fr) 2.5rem 4rem 2.5rem;
+}
+
+/* la coda: numero (play al passaggio), titolo e artista, durata, menu; i tre gruppi hanno lo stesso margine a sinistra,
+   quello della maniglia dei prossimi */
+.elenco-brani.coda .riga {
+  grid-template-columns: 2.5rem minmax(0, 1fr) 4rem 2.5rem;
+  padding-left: 1.4rem;
+}
+
+.elenco-brani.coda .titolo-testo > .artista {
+  font-size: 0.85rem;
+  color: var(--tenue);
 }
 
 .elenco-brani .riga.testa {
