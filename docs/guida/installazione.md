@@ -7,7 +7,7 @@ Questa guida ti porta dal download a Bardloop aperta che suona il tuo primo bran
 | Sistema | Stato | Dove andare |
 |---|---|---|
 | 🍎 **Mac** Apple Silicon (M1, M2, M3, M4…) | ✅ disponibile | [Installa su Mac](#installa-su-mac) |
-| 🪟 **Windows** 10 e 11, 64 bit | 🧪 beta, in lavorazione | [Installa su Windows](#installa-su-windows) |
+| 🪟 **Windows** 10 e 11, 64 bit | ✅ disponibile | [Installa su Windows](#installa-su-windows) |
 | 🍎 **Mac** Intel | ⏳ pacchetto in arrivo | [dai sorgenti](#installa-dai-sorgenti-per-chi-sviluppa) |
 | 🐧 **Linux** 64 bit | ⏳ pacchetto in arrivo | [Installa su Linux](#installa-su-linux) |
 
@@ -22,8 +22,8 @@ Tutte le versioni pubblicate sono nella [pagina delle release](https://github.co
 
 ## Installa su Windows
 
-> [!WARNING]
-> **La versione per Windows è una beta.** Ci sto ancora lavorando: l'audio e altre parti potrebbero non funzionare. Per ora Bardloop è pensata per il Mac. Se la provi e qualcosa non va, apri una segnalazione nella pagina [Issues](https://github.com/DanieleAngioni97/bardloop/issues).
+> [!TIP]
+> Se qualcosa non va, apri una segnalazione nella pagina [Issues](https://github.com/DanieleAngioni97/bardloop/issues).
 
 Ti serve **Windows 10 o 11 a 64 bit**. Non serve la password di amministratore: l'app si installa nella tua cartella utente.
 

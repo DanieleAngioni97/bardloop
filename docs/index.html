@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Bardloop: the music follows the scene</title>
-<meta name="description" content="Bardloop is the music player for tabletop game masters. One click, and the music moves to the battle on the beat, with a crossfade. Free, for Mac. Windows is in beta.">
+<meta name="description" content="Bardloop is the music player for tabletop game masters. One click, and the music moves to the battle on the beat, with a crossfade. Free, for Mac and Windows.">
 <link rel="canonical" href="https://danieleangioni97.github.io/bardloop/">
 <meta name="google-site-verification" content="J-inRuRUtcY1ZN948o5GOW_ourwwJ5SuWwrQ9UmuU-Y">
 <meta name="color-scheme" content="dark">
@@ -293,9 +293,9 @@ kbd { font: 600 0.85rem/1 var(--corpo); padding: 0.3rem 0.5rem; border: 1px soli
       <div>
         <div class="scarica-gruppo" data-scarica>
           <a class="scarica primario" data-os="mac" href="https://github.com/DanieleAngioni97/bardloop/releases/latest/download/Bardloop-mac-arm64.dmg"><b>Download for Mac</b><small>Apple Silicon, M1 and later</small></a>
-          <a class="scarica" data-os="windows" href="https://github.com/DanieleAngioni97/bardloop/releases/latest/download/Bardloop-windows-setup.exe"><b>Windows beta</b><small>Still in the works, may not run yet</small></a>
+          <a class="scarica" data-os="windows" href="https://github.com/DanieleAngioni97/bardloop/releases/latest/download/Bardloop-windows-setup.exe"><b>Download for Windows</b><small>Windows 10 and 11, 64-bit</small></a>
         </div>
-        <p class="nota-scarica" data-nota-os>Free for personal use. Bardloop is for Mac (Apple Silicon) for now; Windows is in beta and I'm still working on it. Intel Macs and Linux will come later.</p>
+        <p class="nota-scarica" data-nota-os>Free for personal use. Bardloop runs on Mac (Apple Silicon) and Windows. Intel Macs and Linux will come later.</p>
       </div>
     </div>
 
@@ -403,7 +403,7 @@ kbd { font: 600 0.85rem/1 var(--corpo); padding: 0.3rem 0.5rem; border: 1px soli
         <div><dt>Free, with readable code</dt><dd>Free for personal use. The source code is public to read: it is source-available, not open source. Bardloop includes no music: you play your own files and you are responsible for having the rights to them.</dd></div>
         <div><dt>Your music stays yours</dt><dd>Bardloop plays the files on your computer. No uploads, no catalogs that disappear.</dd></div>
         <div><dt>Works offline too</dt><dd>In a basement, in a cabin, at camp: the session does not depend on Wi-Fi.</dd></div>
-        <div><dt>Made for Mac, Windows in beta</dt><dd>One installation and that's it, no other programs. The app tells you when a new version is out. The Windows version is still being built.</dd></div>
+        <div><dt>Made for Mac and Windows</dt><dd>One installation and that's it, no other programs. The app tells you when a new version is out.</dd></div>
       </dl>
     </div>
   </section>
@@ -413,9 +413,9 @@ kbd { font: 600 0.85rem/1 var(--corpo); padding: 0.3rem 0.5rem; border: 1px soli
       <h2 id="t-scarica">Your next session deserves its own soundtrack.</h2>
       <div class="scarica-gruppo" data-scarica>
         <a class="scarica primario" data-os="mac" href="https://github.com/DanieleAngioni97/bardloop/releases/latest/download/Bardloop-mac-arm64.dmg"><b>Download for Mac</b><small>Apple Silicon, M1 and later</small></a>
-        <a class="scarica" data-os="windows" href="https://github.com/DanieleAngioni97/bardloop/releases/latest/download/Bardloop-windows-setup.exe"><b>Windows beta</b><small>Still in the works, may not run yet</small></a>
+        <a class="scarica" data-os="windows" href="https://github.com/DanieleAngioni97/bardloop/releases/latest/download/Bardloop-windows-setup.exe"><b>Download for Windows</b><small>Windows 10 and 11, 64-bit</small></a>
       </div>
-      <p class="nota-scarica">On first launch, macOS asks you to confirm opening the app. The Windows version is a beta and may not work yet. The <a href="manuale/#installare">user guide</a> shows what to click, then takes you all the way to your first adaptive track.</p>
+      <p class="nota-scarica">On first launch, macOS and Windows ask you to confirm opening the app. The <a href="manuale/#installare">user guide</a> shows what to click, then takes you all the way to your first adaptive track.</p>
     </div>
   </section>
 </main>
@@ -443,9 +443,9 @@ kbd { font: 600 0.85rem/1 var(--corpo); padding: 0.3rem 0.5rem; border: 1px soli
   var mobile = /iphone|ipad|android/.test(agente) || (navigator.maxTouchPoints > 1 && /mac/.test(piattaforma));
   var nota = document.querySelector('[data-nota-os]');
   if (mobile) {
-    nota.textContent = 'Bardloop installs on Mac, and Windows is in beta: open this page on the computer you use at the table.';
+    nota.textContent = 'Bardloop installs on Mac and Windows: open this page on the computer you use at the table.';
   } else if (/win/.test(piattaforma)) {
-    nota.textContent = 'You are on Windows: that version is a beta and may not run yet. Bardloop is stable on Mac (Apple Silicon).';
+    nota.textContent = 'You are on Windows: Windows 10 and 11, 64-bit. The first time, Windows asks you to confirm opening the app.';
   }
 
   /* --- il brano della demo ------------------------------------------------------ */

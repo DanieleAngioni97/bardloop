@@ -60,10 +60,23 @@ def test_landing_mac_download_points_to_the_latest_release():
     assert RELEASES + "download/v" not in html
 
 
-def test_landing_windows_beta_downloads_the_latest_installer():
+def test_landing_windows_downloads_the_latest_installer():
     html = LANDING.read_text(encoding="utf-8")
-    assert "Windows beta" in html
+    assert "Download for Windows" in html
     assert RELEASES + "latest/download/Bardloop-windows-setup.exe" in html
+
+
+def test_windows_is_no_longer_called_beta():
+    # dal 2026-12-22 Windows funziona: landing, guide, manuale e README non dicono più «beta»
+    pages = [
+        LANDING,
+        ROOT / "docs" / "guida" / "installazione.md",
+        ROOT / "docs" / "guida" / "aggiornare.md",
+        ROOT / "docs" / "manuale" / "index.html",
+        ROOT / "README.md",
+    ]
+    for page in pages:
+        assert not re.search(r"\bbeta\b", page.read_text(encoding="utf-8"), re.I), page.name
 
 
 def test_landing_has_search_console_verification():

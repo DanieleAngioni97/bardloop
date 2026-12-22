@@ -25,7 +25,7 @@ Per esempio: l'INTRO prosegue da sola nell'ESPLORAZIONE, che gira in loop mentre
 
 ## ⬇️ Distribuzione
 
-Scarica Bardloop dalla [pagina ufficiale](https://danieleangioni97.github.io/bardloop/): Mac con chip Apple, e Windows in beta. L'app ti avvisa da sola quando esce una versione nuova.
+Scarica Bardloop dalla [pagina ufficiale](https://danieleangioni97.github.io/bardloop/): Mac con chip Apple e Windows. L'app ti avvisa da sola quando esce una versione nuova.
 
 ## ✨ Cosa fa
 

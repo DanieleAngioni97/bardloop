@@ -8,7 +8,7 @@ Quando esce una versione nuova, Bardloop te lo dice all'avvio e si aggiorna da s
 | Sistema | Stato | Dove andare |
 |---|---|---|
 | 🍎 **Mac** Apple Silicon | ✅ disponibile | [Aggiorna su Mac](#aggiorna-su-mac) |
-| 🪟 **Windows** | 🧪 beta, in lavorazione | [Aggiorna su Windows](#aggiorna-su-windows) |
+| 🪟 **Windows** | ✅ disponibile | [Aggiorna su Windows](#aggiorna-su-windows) |
 | 🍎 **Mac** Intel | ⏳ pacchetto in arrivo | [dai sorgenti](#aggiorna-dai-sorgenti-per-chi-sviluppa) |
 | 🐧 **Linux** | ⏳ pacchetto in arrivo | [Aggiorna su Linux](#aggiorna-su-linux) |
 
