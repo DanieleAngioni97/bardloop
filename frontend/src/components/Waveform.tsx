@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react'
 import type { Sospetto } from '../api'
 import type { Scheda } from '../lib/editor'
 import { battutaPresa, eClicSinistro, gestoBattuta, gestoOnda, gestoStriscia, marcatoreAl, seguiTrascinamento, tastoSceglieMarcatore } from '../lib/gesti-battuta'
@@ -60,8 +60,10 @@ type Props = {
   onEstendiTratto: (t: number) => void
   /** Clic su un punto vuoto della striscia delle battute: il tratto tra i due rombi attorno a `t` */
   onTrattoTraMarcatori: (t: number) => void
-  /** Tasto destro: il menu delle azioni rapide va in (`x`, `y`) dello schermo; `rombo` è la battuta del marcatore di tempo sotto il puntatore */
-  onMenu: (punto: { x: number; y: number; t: number; rombo: number | null }) => void
+  /** Tasto destro: il menu delle azioni rapide va in (`x`, `y`) dello schermo; `rombo` è la battuta del marcatore di tempo sotto il puntatore, `sezione` la sezione di cui il puntatore sta sul segnaposto */
+  onMenu: (punto: { x: number; y: number; t: number; rombo: number | null; sezione: number | null }) => void
+  /** Segni in più sull'onda, disegnati da chi li porta (le estensioni dell'editor), in posizione assoluta dentro l'onda */
+  strati?: ReactNode
   /** I punti da controllare: un segno in alto sull'onda */
   sospetti: Sospetto[]
   onSospetto: (sospetto: Sospetto) => void
@@ -71,9 +73,8 @@ type Props = {
   marcatoreSelezionato: number | null
   /** Clic su un rombo senza trascinare: il pannello mostra quel marcatore; clic su una linea senza marcatore (null): nessuno */
   onScegliMarcatore: (n: number | null) => void
-  /** La sezione con il nome in modifica sull'onda (Invio o doppio clic sul nome) */
+  /** La sezione con il nome in modifica sull'onda (Invio o «Rinomina» nel menu del tasto destro) */
   rinominando: number | null
-  onAvviaRinomina: (i: number) => void
   onRinomina: (i: number, nome: string) => void
   onFineRinomina: () => void
 }
@@ -372,7 +373,9 @@ export function Waveform(props: Props) {
               : sullaStriscia && scheda.griglia
                 ? (marcatoreAl(scheda.griglia, t, pixelAlSecondo) ?? null)
                 : null
-            props.onMenu({ x: e.clientX, y: e.clientY, t, rombo })
+            const sulSegnaposto = bersaglio.closest<HTMLElement>('.segnaposto[data-sezione]')
+            const sezione = sulSegnaposto ? Number(sulSegnaposto.dataset.sezione) : null
+            props.onMenu({ x: e.clientX, y: e.clientY, t, rombo, sezione })
           }}
           onDoubleClick={(e) => {
             // sui segnaposti e sulle maniglie il doppio clic arriva da un trascinamento: niente salto
@@ -407,6 +410,7 @@ export function Waveform(props: Props) {
               onClick={() => props.onSospetto(s)}
             />
           ))}
+          {props.strati}
           {scheda.sezioni.map((s, i) =>
             s.pre_s === null ? null : (
               <div
@@ -436,9 +440,13 @@ export function Waveform(props: Props) {
               className={`segnaposto ${props.selezionata === i ? 'scelto' : ''} ${props.suona === i ? 'suona' : ''}`}
               style={{ left: x(s.inizio_s) }}
               data-aiuto="segnaposto"
+              data-sezione={i}
               role="slider"
               aria-label={`Inizio di ${s.nome}`}
               aria-valuenow={s.inizio_s}
+              // il segnaposto cattura il puntatore: il browser manda il doppio clic a lui, non al nome o all'onda.
+              // Suona dall'inizio esatto della sezione (libero: senza aggancio, che lo sposterebbe sulla battuta)
+              onDoubleClick={() => props.onDoppioClic(s.inizio_s, true)}
               onPointerDown={(e) => {
                 if (!sinistro(e)) return
                 props.onSeleziona(i)
@@ -460,14 +468,7 @@ export function Waveform(props: Props) {
                   onBlur={props.onFineRinomina}
                 />
               ) : (
-                <span
-                  className="bandierina"
-                  title="Doppio clic per rinominare"
-                  onDoubleClick={(e) => {
-                    e.stopPropagation()
-                    props.onAvviaRinomina(i)
-                  }}
-                >
+                <span className="bandierina" title="Doppio clic: suona da qui. Tasto destro: rinomina">
                   {s.nome}
                 </span>
               )}

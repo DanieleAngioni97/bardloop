@@ -264,6 +264,13 @@ describe("SCORCIATOIE: le funzioni già nell'interfaccia", () => {
     expect(eGesto('Pizzica')).toBe(true)
   })
 
+  it('il segnaposto di una sezione: il doppio clic suona da lì, il clic destro rinomina', () => {
+    const gesto = (tasto: string) => SCORCIATOIE.find((v) => v.gruppo === 'editor-sezioni' && v.tasti.includes(tasto))
+    expect(gesto('Doppio clic')?.descrizione).toMatch(/suona dall'inizio/)
+    expect(gesto('Clic destro')?.descrizione).toMatch(/Rinomina/)
+    expect(SCORCIATOIE.some((v) => v.gruppo === 'editor-sezioni' && /Sul nome di una sezione/.test(v.descrizione))).toBe(false)
+  })
+
   it("il clic destro sull'onda apre il menu delle azioni", () => {
     const destro = SCORCIATOIE.find((v) => v.gruppo === 'editor-onda' && v.tasti.includes('Clic destro'))
     expect(destro?.descrizione).toMatch(/menu/)

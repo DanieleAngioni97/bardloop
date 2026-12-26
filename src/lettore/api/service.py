@@ -205,6 +205,8 @@ class PlayerService:
         self.album_of: dict[str, str] = {}  # id del brano → id dell'album
         self.library_ready = False  # la prima scansione è finita
         self.sheets = JsonSheetRepository(paths.sheets)
+        # salvataggi di ogni scheda dall'avvio: l'editor aperto vede da qui un cambio da fuori
+        self.sheet_revisions: dict[str, int] = {}
         self.playlists = JsonPlaylistRepository(paths.playlists)
         self.change_log = JsonChangeLogRepository(paths.change_log)
         self.track_index = TrackIndex(paths.track_index)
@@ -650,11 +652,15 @@ class PlayerService:
         track = self.tracks.get(ref.id)
         return ref if track is None else replace(ref, wav=self.cache.wav_path(track))
 
-    async def save_sheet(self, track_id: str, sheet: Sheet) -> None:
+    async def save_sheet(self, track_id: str, sheet: Sheet) -> int:
+        """Salva la scheda; restituisce la revisione che questo salvataggio ha dato al brano."""
         before = self.sheet_for(track_id)
         self.sheets.save(track_id, sheet)
         self.change_log.append(ChangeLogEntry(datetime.now(UTC), track_id, before, sheet))
+        revision = self.sheet_revisions.get(track_id, 0) + 1
+        self.sheet_revisions[track_id] = revision
         await self.act(d.SheetUpdated(track_id, sheet), require_engine=False)
+        return revision
 
     # --- azioni ------------------------------------------------------------------------
 

@@ -7,10 +7,12 @@ from pathlib import Path
 import pytest
 from spec_support import (
     PD_DIR_VARIABLE,
+    PRIVATE_OFF_VARIABLE,
     excluded_modules,
     hidden_imports,
     pd_payload,
     pd_root,
+    private_imports,
     version_tuple,
     windows_version_info,
 )
@@ -236,5 +238,36 @@ def test_pywebview_stays_out_of_the_linux_package() -> None:
 def test_spec_passes_hidden_imports_and_excludes_to_the_analysis() -> None:
     spec = SPEC.read_text()
 
-    assert "hiddenimports=spec_support.hidden_imports(sys.platform)" in spec
+    assert "*spec_support.hidden_imports(sys.platform)" in spec
+    assert '*spec_support.private_imports(ROOT / "src", os.environ)' in spec
     assert "excludes=spec_support.excluded_modules(sys.platform)" in spec
+
+
+def _private_package(src: Path, *modules: str) -> Path:
+    package = src / "lettore" / "privato"
+    package.mkdir(parents=True)
+    (package / "__init__.py").write_text("")
+    for name in modules:
+        (package / f"{name}.py").write_text("")
+    return src
+
+
+def test_private_imports_name_the_package_and_each_module(tmp_path: Path) -> None:
+    src = _private_package(tmp_path / "src", "versioni", "commenti")
+
+    assert private_imports(src, {}) == [
+        "lettore.privato",
+        "lettore.privato.commenti",
+        "lettore.privato.versioni",
+    ]
+
+
+def test_private_imports_are_empty_for_a_release(tmp_path: Path) -> None:
+    src = _private_package(tmp_path / "src", "versioni")
+
+    assert private_imports(src, {PRIVATE_OFF_VARIABLE: "1"}) == []
+
+
+def test_private_imports_are_empty_without_the_folder(tmp_path: Path) -> None:
+    # la vetrina pubblica: la cartella non c'è
+    assert private_imports(tmp_path / "src", {}) == []

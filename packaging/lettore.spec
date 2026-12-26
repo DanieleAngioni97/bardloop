@@ -28,7 +28,10 @@ a = Analysis(  # noqa: F821
     [str(ROOT / "packaging" / "avvio.py")],
     pathex=[str(ROOT / "src")],
     binaries=PD_BINARIES,
-    hiddenimports=spec_support.hidden_imports(sys.platform),
+    hiddenimports=[
+        *spec_support.hidden_imports(sys.platform),
+        *spec_support.private_imports(ROOT / "src", os.environ),
+    ],
     excludes=spec_support.excluded_modules(sys.platform),
     datas=[
         *PD_DATAS,

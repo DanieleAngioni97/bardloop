@@ -9,7 +9,7 @@ import type { Apertura } from './MenuAzioni'
 import { Onda } from './Onda'
 import { PulsanteCasuale } from './PulsanteCasuale'
 import { PulsanteRipeti } from './PulsanteRipeti'
-import { secondiAlCambio } from '../lib/attesa'
+import { attesaDaMostrare, contoBattute, quandoDalClic, secondiAlCambio } from '../lib/attesa'
 import { formatBattute, formatMinutiSecondi } from '../lib/tempo'
 import { StrisciaSoundboard } from './soundboard/StrisciaSoundboard'
 import { preferenze } from '../lib/preferenze'
@@ -145,17 +145,44 @@ function TestinaSezione({ sezione, durata }: { sezione: Sezione; durata: number 
   return <span className="testina" style={{ left: `${percento}%` }} aria-hidden="true" />
 }
 
-/** Il conto alla rovescia del cambio di sezione in attesa; cambia ogni decimo di secondo. */
+/**
+ * Il conto alla rovescia del cambio di sezione in attesa, nel brano o verso un altro brano: battute
+ * che mancano e battiti passati della battuta corrente. Cambia a ogni battito; senza griglia mostra
+ * i secondi, senza confine nulla.
+ */
 function TestoAttesa({ stato }: { stato: StatoLento }) {
-  const attesa = stato.in_attesa
-  const secondi = useDallaPosizione((p) => {
+  const daMostrare = attesaDaMostrare(stato)
+  const attesa = daMostrare?.attesa ?? null
+  const griglia = stato.griglia
+  // una stringa, non un oggetto: così il componente si ridisegna solo quando il conto cambia
+  const conto = useDallaPosizione((p) => {
+    if (griglia) {
+      const c = contoBattute(attesa, griglia, p)
+      if (c) return `b:${c.battute}:${c.accesi}:${c.battiti}`
+    }
     const s = secondiAlCambio(attesa, p)
-    return s === null ? null : s.toFixed(1).replace('.', ',')
+    return s === null ? '' : `s:${s.toFixed(1).replace('.', ',')}`
   })
-  const sezione = attesa ? stato.sezioni[attesa.sezione] : null
+  if (!daMostrare) return <p className="stato-attesa" aria-live="polite" />
+  if (conto.startsWith('b:')) {
+    const [, battute, accesi, battiti] = conto.split(':').map(Number)
+    return (
+      <p className="stato-attesa" aria-live="polite">
+        <span>{daMostrare.nome}</span>
+        <span className="conto-attesa" aria-hidden="true" title={`${battute} battute al cambio, alla prossima battuta`}>
+          <span className="battute-attesa">{battute}</span>
+          <span className="battiti-attesa">
+            {Array.from({ length: battiti }, (_, i) => (
+              <i key={i} className={i < accesi ? 'acceso' : undefined} />
+            ))}
+          </span>
+        </span>
+      </p>
+    )
+  }
   return (
     <p className="stato-attesa" aria-live="polite">
-      {sezione ? `${sezione.nome} ${secondi !== null ? `tra ${secondi} s, ` : ''}alla prossima battuta` : ''}
+      {`${daMostrare.nome} ${conto.startsWith('s:') ? `tra ${conto.slice(2)} s, ` : ''}alla prossima battuta`}
     </p>
   )
 }
@@ -177,7 +204,10 @@ function SezioniBar({ stato, azione }: Props) {
               key={s.indice}
               className={classi.join(' ')}
               style={{ flexGrow: Math.max(durata, totale * 0.04), ['--pre' as string]: `${pre}%` }}
-              onClick={() => azione('sezione', { indice: s.indice })}
+              // come → e Maiusc+→: il clic aspetta la fine della sezione, Maiusc+clic il prossimo giro;
+              // Maiusc+Mod+clic e il doppio clic saltano subito
+              onClick={(e) => azione('sezione', { indice: s.indice, quando: quandoDalClic(e) })}
+              onDoubleClick={() => azione('sezione', { indice: s.indice, quando: 'subito' })}
               aria-pressed={s.indice === stato.sezione}
               title={
                 s.vuota

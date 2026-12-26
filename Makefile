@@ -80,14 +80,21 @@ VERSIONE = $(shell uv run python -c "from lettore.version import VERSION; print(
 # I nomi stanno in packaging/pacchetti.py; la CI (build.yml) costruisce lo stesso file con questo target
 MAC_ARCH := $(if $(filter arm64,$(shell uname -m)),arm64,intel)
 DMG := dist/Bardloop-mac-$(MAC_ARCH).dmg
-release: app
-	rm -rf dist/dmg $(DMG) $(DMG).sha256
-	mkdir -p dist/dmg
-	ditto dist/Bardloop.app dist/dmg/Bardloop.app
-	ln -s /Applications dist/dmg/Applicazioni
-	hdiutil create -quiet -volname "Bardloop $(VERSIONE)" -srcfolder dist/dmg -format UDZO $(DMG)
-	rm -rf dist/dmg
-	uv run python packaging/pacchetti.py checksum $(DMG)
+# Gli strumenti privati di sviluppo (commenti, versioni) restano fuori dal pacchetto per gli amici:
+# interfaccia e app si ricostruiscono senza, un controllo lo verifica, poi l'interfaccia di tutti
+# i giorni torna con loro (make start, make installa), anche se un passo fallisce
+release:
+	BARDLOOP_SENZA_PRIVATO=1 npm run build --prefix frontend
+	BARDLOOP_SENZA_PRIVATO=1 $(MAKE) app \
+	&& uv run python -m scripts.controlla_senza_privato dist/Bardloop.app build/lettore/PYZ-00.toc \
+	&& rm -rf dist/dmg $(DMG) $(DMG).sha256 \
+	&& mkdir -p dist/dmg \
+	&& ditto dist/Bardloop.app dist/dmg/Bardloop.app \
+	&& ln -s /Applications dist/dmg/Applicazioni \
+	&& hdiutil create -quiet -volname "Bardloop $(VERSIONE)" -srcfolder dist/dmg -format UDZO $(DMG) \
+	&& rm -rf dist/dmg \
+	&& uv run python packaging/pacchetti.py checksum $(DMG); \
+	esito=$$?; npm run build --prefix frontend; exit $$esito
 
 # Copia il codice pulito in .pubblico/ (vetrina pubblica, nome in PUBLIC_REPO di scripts/pubblica.py) e fa un commit; mai push. Rifiuta un remote diverso dalla vetrina
 pubblica:
@@ -157,3 +164,6 @@ cov:
 	uv run pytest -n $(PROCESSI) -m "not slow and not serie" --cov --cov-report= --cov-fail-under=0
 	uv run pytest -m "serie and not slow" --cov --cov-append --cov-report=term --cov-report=html --cov-report=xml
 	npm run test:cov --prefix frontend
+
+# strumenti privati di sviluppo (non pubblicati con la vetrina)
+-include sviluppo.mk

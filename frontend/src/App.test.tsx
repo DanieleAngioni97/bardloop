@@ -336,3 +336,28 @@ describe('App: motore audio in errore', () => {
     expect(chiamateRiavvio()).toHaveLength(0)
   })
 })
+
+describe('App: clic sulle sezioni, come le frecce', () => {
+  const sceltaSezione = () =>
+    vi
+      .mocked(fetch)
+      .mock.calls.filter(([url, init]) => String(url) === '/api/lettore/sezione' && init?.method === 'POST')
+      .map(([, init]) => JSON.parse(String(init?.body)))
+  const clicSezione = (nome: string, mod: { shiftKey?: boolean; metaKey?: boolean } = {}) =>
+    act(() => {
+      const sezioni = [...contenitore.querySelectorAll<HTMLButtonElement>('.player-bar .striscia .sezione')]
+      sezioni.find((b) => b.querySelector('.nome')?.textContent === nome)?.dispatchEvent(new MouseEvent('click', { ...mod, bubbles: true }))
+    })
+
+  it('clic semplice: alla fine della sezione; Maiusc+clic: al prossimo giro, come Maiusc+→', async () => {
+    vi.mocked(fetch).mockClear()
+    await clicSezione('VERSE')
+    await clicSezione('VERSE', { shiftKey: true })
+    await clicSezione('VERSE', { metaKey: true })
+    expect(sceltaSezione()).toEqual([
+      { indice: 1, quando: 'fine' },
+      { indice: 1, quando: 'giro' },
+      { indice: 1, quando: 'fine' },
+    ])
+  })
+})

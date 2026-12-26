@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -16,6 +17,7 @@ from lettore.domain.director import (
     Pause,
     Play,
     PlayerState,
+    PlayFromQueue,
     PlayQueue,
     PlayTrack,
     PlayTrackAt,
@@ -445,7 +447,7 @@ def test_next_track_plain_crossfades_to_free_deck_when_loaded() -> None:
     assert state.transition is None
 
 
-def test_next_track_adaptive_waits_for_bar_and_starts_first_loop_section() -> None:
+def test_next_track_adaptive_waits_for_bar_and_starts_from_the_beginning() -> None:
     state, _ = run(
         PlayerState(rate=RATE, mode="adaptive"),
         PlayQueue((T1, T3), 0),
@@ -457,9 +459,10 @@ def test_next_track_adaptive_waits_for_bar_and_starts_first_loop_section() -> No
     state, commands = run(state, p.Loaded(1, 100_000, RATE))
     assert commands == []
 
+    # T3 apre con un INTRO che prosegue: anche «Avanti» non lo salta
     state, commands = run(state, p.Bar(0, 6))
-    assert commands == [p.SetLoop(1, 10_000, 18_000), p.Stop(0, 3000), p.Play(1, 10_000, 3000)]
-    assert state.active == 1 and state.section == 1 and state.loop == (10_000, 18_000)
+    assert commands[-2:] == [p.Stop(0, 3000), p.Play(1, 0, 3000)]
+    assert state.active == 1 and state.section == 0
 
 
 def test_next_track_at_end_of_queue_does_nothing() -> None:
@@ -564,7 +567,7 @@ def test_track_section_while_adaptive_waits_for_bar_then_enters_that_section() -
     state, commands = run(state, p.Loaded(1, 100_000, RATE))
     assert commands == [] and state.active == 0
 
-    state, commands = run(state, p.Bar(0, 6))
+    state, commands = run(state, p.Bar(0, 7))
     assert commands == [p.SetLoop(1, 20_000, 40_000), p.Stop(0, 3000), p.Play(1, 18_000, 3000)]
     assert state.active == 1 and state.current_track == T3
     assert state.section == 2 and state.loop == (20_000, 40_000) and state.transition is None
@@ -573,7 +576,7 @@ def test_track_section_while_adaptive_waits_for_bar_then_enters_that_section() -
 def test_track_section_goes_into_queue_after_current_track() -> None:
     state = playing(mode="adaptive", position=12_000)
 
-    state, _ = run(state, PlayTrackSection(T3, 2), p.Loaded(1, 100_000, RATE), p.Bar(0, 6))
+    state, _ = run(state, PlayTrackSection(T3, 2), p.Loaded(1, 100_000, RATE), p.Bar(0, 7))
 
     assert state.queue == (T1, T3) and state.queue_index == 1
 
@@ -642,7 +645,7 @@ def test_new_track_section_choice_replaces_waiting_one_without_reloading() -> No
     state, commands = run(state, PlayTrackSection(T3, 2))
     assert commands == []
 
-    state, commands = run(state, p.Bar(0, 6))
+    state, commands = run(state, p.Bar(0, 7))
     assert p.Play(1, 18_000, 3000) in commands and state.section == 2
 
 
@@ -650,7 +653,7 @@ def test_track_section_cancels_pending_jump_on_old_deck() -> None:
     state = playing(mode="adaptive", position=12_000)
     state, _ = run(state, SelectSection(2), PlayTrackSection(T3, 1), p.Loaded(1, 100_000, RATE))
 
-    state, commands = run(state, p.Bar(0, 6))
+    state, commands = run(state, p.Bar(0, 7))
 
     # annullato già al clic: alla battuta il deck vecchio non ha più salti armati
     assert p.CancelJump(0) not in commands and commands[0] == p.SetLoop(1, 10_000, 18_000)
@@ -690,6 +693,165 @@ def test_late_position_event_while_loading_keeps_section_entry() -> None:
     assert commands[-1] == p.Play(0, 18_000, 20)
 
 
+# --- passaggio a un altro brano: stesso confine del salto nel brano, o subito -----------------
+
+# il brano che suona cambia ogni 4 battute (8 s), contate dall'inizio della sezione
+T4 = TrackRef("t4", Path("/c/t4.wav"), sheet(giro_battute=4), 100.0)
+
+
+def test_track_section_waits_for_the_turn_of_the_section_that_plays() -> None:
+    # in B (20-40 s, loop, dalla battuta 10), a 24 s: il giro dopo cade sulla battuta 14, a 28 s
+    state = playing(T4, mode="adaptive", position=24_000)
+    state, _ = run(state, PlayTrackSection(T3, 2), p.Loaded(1, 100_000, RATE))
+    assert state.transition is not None and state.transition.boundary == 28_000
+
+    state, commands = run(state, p.Bar(0, 12), p.Position(0, 25_000), p.Bar(0, 13))
+    assert commands == [] and state.active == 0
+
+    state, commands = run(state, p.Bar(0, 14))
+    assert commands[-1] == p.Play(1, 18_000, 3000) and state.active == 1
+
+
+def test_track_section_at_end_waits_for_the_loop_to_come_round() -> None:
+    state = playing(T4, mode="adaptive", position=24_000)
+    state, _ = run(state, PlayTrackSection(T3, 2, at_end=True), p.Loaded(1, 100_000, RATE))
+    assert state.transition is not None and state.transition.boundary == 40_000
+
+    state, commands = run(state, *(p.Bar(0, n) for n in range(13, 20)))
+    assert commands == [] and state.active == 0
+
+    # il loop torna all'inizio: è la fine della sezione, il confine scelto
+    state, commands = run(state, p.Jumped(0, 40_000, 20_000))
+    assert commands[-1] == p.Play(1, 18_000, 3000) and state.active == 1
+
+
+def test_track_section_without_a_turn_waits_for_the_next_bar_not_the_one_already_begun() -> None:
+    state = playing(mode="adaptive", position=12_500)
+    state, _ = run(state, PlayTrackSection(T3, 2), p.Loaded(1, 100_000, RATE))
+    assert state.transition is not None and state.transition.boundary == 14_000
+
+    state, commands = run(state, p.Bar(0, 6))
+    assert commands == []
+
+    state, commands = run(state, p.Bar(0, 7))
+    assert commands[-1] == p.Play(1, 18_000, 3000)
+
+
+def test_track_section_still_loading_at_the_boundary_crosses_at_the_bar_after_loading() -> None:
+    state = playing(T4, mode="adaptive", position=24_000)
+    state, _ = run(state, PlayTrackSection(T3, 2), p.Bar(0, 14), p.Loaded(1, 100_000, RATE))
+    assert state.active == 0
+
+    state, commands = run(state, p.Bar(0, 15))
+    assert commands[-1] == p.Play(1, 18_000, 3000)
+
+
+def test_new_choice_for_the_coming_track_takes_its_own_boundary() -> None:
+    state = playing(T4, mode="adaptive", position=24_000)
+    state, _ = run(state, PlayTrackSection(T3, 1), p.Loaded(1, 100_000, RATE))
+
+    state, _ = run(state, PlayTrackSection(T3, 2, at_end=True))
+
+    assert state.transition is not None and state.transition.boundary == 40_000
+
+
+@pytest.mark.parametrize("at_end", [False, True])
+def test_track_section_now_crosses_as_soon_as_loaded(at_end: bool) -> None:
+    state = playing(T4, mode="adaptive", position=12_000)
+    state, _ = run(state, PlayTrackSection(T3, 2, at_end=at_end, now=True))
+
+    state, commands = run(state, p.Loaded(1, 100_000, RATE))
+
+    assert commands == [p.SetLoop(1, 20_000, 40_000), p.Stop(0, 3000), p.Play(1, 18_000, 3000)]
+
+
+def test_track_section_now_on_the_coming_track_already_loaded_crosses_at_once() -> None:
+    state = playing(T4, mode="adaptive", position=12_000)
+    state, _ = run(state, PlayTrackSection(T3, 1), p.Loaded(1, 100_000, RATE))
+
+    state, commands = run(state, PlayTrackSection(T3, 2, now=True))
+
+    assert commands[-1] == p.Play(1, 18_000, 3000) and state.active == 1
+
+
+def test_track_section_now_with_fade_mode_netto_is_sharp() -> None:
+    state = playing(mode="adaptive", position=12_000)
+    state, _ = run(state, SetFadeMode("netto"), PlayTrackSection(T3, 2, now=True))
+
+    _, commands = run(state, p.Loaded(1, 100_000, RATE))
+
+    assert commands[-2:] == [p.Stop(0, 10), p.Play(1, 18_000, 10)]
+
+
+def test_section_now_jumps_at_once_with_the_jump_fade_of_the_sheet() -> None:
+    state = playing(mode="adaptive", position=12_000)
+
+    state, commands = run(state, SelectSection(2, now=True))
+
+    assert commands == [p.SetLoop(0, 20_000, 40_000), p.Play(0, 18_000, 1000)]
+    assert state.section == 2 and state.pending is None and state.position == 18_000
+
+
+def test_section_now_cancels_a_pending_jump() -> None:
+    state = playing(mode="adaptive", position=12_000)
+    state, _ = run(state, SelectSection(3))
+
+    state, commands = run(state, SelectSection(2, now=True))
+
+    assert commands[0] == p.CancelJump(0) and state.pending is None and state.section == 2
+
+
+@pytest.mark.parametrize(("mode", "fade"), [("netto", 10), ("dissolvenza", 1000)])
+def test_section_now_follows_the_fade_mode_of_the_player(mode: str, fade: int) -> None:
+    state = playing(mode="adaptive", position=12_000)
+    state, _ = run(state, SetFadeMode(mode))  # type: ignore[arg-type]
+
+    _, commands = run(state, NextSection(now=True))
+
+    assert commands[-1] == p.Play(0, 18_000, fade)
+
+
+def test_section_now_ignores_a_late_position_from_before_the_jump() -> None:
+    # INTRO non ha loop: una posizione partita dal motore prima del salto la riporterebbe in B
+    state = playing(mode="adaptive", position=24_000)
+    state, _ = run(state, SelectSection(0, now=True))
+
+    state, commands = run(state, p.Position(0, 24_050))
+    assert commands == [] and state.section == 0 and state.loop == (0, 0)
+
+    # la prima posizione dopo il punto di arrivo chiude l'attesa: le altre contano di nuovo
+    state, commands = run(state, p.Position(0, 50), p.Position(0, 10_100))
+    assert state.section == 1 and state.position == 10_100
+
+
+def test_seek_in_adaptive_ignores_a_late_position_from_before_it() -> None:
+    state = playing(mode="adaptive", position=24_000)
+    state, _ = run(state, Seek(5.0))
+
+    state, commands = run(state, p.Position(0, 24_050))
+
+    assert commands == [] and state.section == 0
+
+
+def test_a_play_the_engine_never_follows_stops_holding_positions_back() -> None:
+    state = playing(mode="adaptive", position=24_000)
+    state, _ = run(state, SelectSection(0, now=True))
+
+    state, _ = run(state, *(p.Position(0, 24_000 + 50 * n) for n in range(1, 60)))
+
+    assert state.section == 2
+
+
+def test_section_now_on_the_section_that_plays_only_cancels_the_pending_jump() -> None:
+    # come il clic: la sezione che suona non riparte (un doppio clic distratto non la tronca)
+    state = playing(mode="adaptive", position=24_000)
+    state, _ = run(state, SelectSection(3))
+
+    state, commands = run(state, SelectSection(2, now=True))
+
+    assert commands == [p.CancelJump(0)] and state.section == 2 and state.pending is None
+
+
 # --- correzioni dalla review (m5) --------------------------------------------------------
 
 
@@ -700,7 +862,7 @@ def test_section_click_on_track_already_loading_for_plain_handover_switches_to_a
     assert state.mode == "adaptive" and commands == [p.SetLoop(0, 10_000, 18_000)]
     assert state.transition is not None and state.transition.wait_bar
 
-    state, commands = run(state, p.Loaded(1, 100_000, RATE), p.Bar(0, 6))
+    state, commands = run(state, p.Loaded(1, 100_000, RATE), p.Bar(0, 7))
     assert p.Play(1, 18_000, 3000) in commands and state.section == 2
 
 
@@ -851,7 +1013,7 @@ def test_fade_mode_netto_makes_the_handover_to_another_track_sharp() -> None:
     state = playing(mode="adaptive", position=12_000)
     state, _ = run(state, SetFadeMode("netto"), PlayTrackSection(T3, 2), p.Loaded(1, 100_000, RATE))
 
-    state, commands = run(state, p.Bar(0, 6))
+    state, commands = run(state, p.Bar(0, 7))
 
     assert commands == [p.SetLoop(1, 20_000, 40_000), p.Stop(0, 10), p.Play(1, 18_000, 10)]
 
@@ -956,6 +1118,17 @@ def test_track_turn_waits_for_the_next_turn_counted_from_the_section_start() -> 
     _, commands = run(state, SelectSection(2))
 
     # A comincia alla battuta 5: giri alle battute 5, 7, 9… → la 7, a 14_000
+    assert commands == [p.JumpOnBar(0, 18_000, 1000, 20_000, 40_000, 14_000)]
+
+
+def test_track_turn_counts_from_the_nearest_bar_when_the_section_starts_just_before_it() -> None:
+    # A 30 ms prima della battuta 5, come dopo una griglia corretta che sposta le battute
+    sections = with_sections(A={"inizio_s": 9.97})
+    state = playing(track(giro_battute=2, sezioni=sections), mode="adaptive", position=12_500)
+
+    _, commands = run(state, SelectSection(2))
+
+    # i giri contano ancora dalla battuta 5 (5, 7, 9…), non dalla 4 → la 7, a 14_000
     assert commands == [p.JumpOnBar(0, 18_000, 1000, 20_000, 40_000, 14_000)]
 
 
@@ -1370,10 +1543,32 @@ def test_a_section_entered_from_stopped_is_prepared_right_after_the_load() -> No
     assert state.position == 18_000
 
 
-def test_a_crossfade_in_adaptive_prepares_the_first_loop_section_on_the_free_deck() -> None:
-    _, commands = run(playing(T1, "adaptive"), PlayTrack(T3))
+@pytest.mark.parametrize(
+    "choose",
+    [
+        lambda: PlayTrack(T3),
+        lambda: PlayQueue((T1, T3), 1),
+        lambda: PlayFromQueue(1),
+        lambda: NextTrack(),
+    ],
+    ids=["libreria", "elenco", "coda", "avanti"],
+)
+def test_the_next_track_while_another_plays_in_adaptive_starts_from_the_beginning(
+    choose: Callable[[], object],
+) -> None:
+    # T3 apre con un INTRO che prosegue: il brano dopo non lo salta (m19.24)
+    state, _ = run(
+        PlayerState(rate=RATE, mode="adaptive"),
+        PlayQueue((T1, T3), 0),
+        p.Loaded(0, 100_000, RATE),
+        p.Position(0, 12_000),
+    )
 
-    assert commands[:2] == [p.Load(1, Path("/c/t3.wav")), p.Prepare(1, 10_000)]
+    state, commands = run(state, choose(), p.Loaded(1, 100_000, RATE), p.Bar(0, 6))
+
+    assert p.Play(1, 0, 3000) in commands
+    assert not [c for c in commands if isinstance(c, p.Prepare) and c.deck == 1]
+    assert state.active == 1 and state.current_track == T3 and state.section == 0
 
 
 def test_a_crossfade_in_plain_mode_starts_from_zero_and_prepares_nothing() -> None:

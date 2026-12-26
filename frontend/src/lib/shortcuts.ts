@@ -9,6 +9,8 @@ export const AZIONI_LETTORE = [
   'sezione-precedente',
   'sezione-successiva-fine',
   'sezione-precedente-fine',
+  'sezione-successiva-subito',
+  'sezione-precedente-subito',
   'brano-successivo',
   'brano-precedente',
   'salto-avanti',

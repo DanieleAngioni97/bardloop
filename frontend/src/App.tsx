@@ -179,6 +179,8 @@ function App() {
       if (scorciatoia === 'sezione-precedente') azione('sezione-precedente')
       if (scorciatoia === 'sezione-successiva-fine') azione('sezione-successiva', { quando: 'fine' })
       if (scorciatoia === 'sezione-precedente-fine') azione('sezione-precedente', { quando: 'fine' })
+      if (scorciatoia === 'sezione-successiva-subito') azione('sezione-successiva', { quando: 'subito' })
+      if (scorciatoia === 'sezione-precedente-subito') azione('sezione-precedente', { quando: 'subito' })
       if (scorciatoia === 'brano-successivo') azione('successivo')
       if (scorciatoia === 'brano-precedente') azione('precedente')
       if (scorciatoia === 'ripetizione') azione('ripeti', { modo: prossimaRipetizione(s.ripeti) })
@@ -387,6 +389,7 @@ function Corpo({ stato, collegato, esci, navigazione, sposta, ricerca, setRicerc
               onSporco={setSporco}
               tasti={tastiEditor}
               salvataggio={salvaEditor}
+              onSalvata={aggiorna}
               onChiudi={chiudiEditor}
               attivo={!sospeso}
               onScorciatoie={() => {

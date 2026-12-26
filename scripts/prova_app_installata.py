@@ -23,6 +23,7 @@ from pathlib import Path
 from installa_app import INSTALLATA, app_aperta, chiudi_app, istanze, richiedi_app_chiusa
 from playwright.sync_api import Locator, Page, Route, expect, sync_playwright
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
+from scelta_schede import schede_di_prova
 
 logger = logging.getLogger("prova_app")
 
@@ -118,8 +119,15 @@ def prova_scheda(pagina: Page, cartella: Path, adaptive: list[str]) -> Esito:
         return ("scheda", False, f"forma d'onda di {adaptive[0]} non comparsa")
     finally:
         pagina.screenshot(path=cartella / "scheda.png")
+    # il play di ogni sezione sta nella prima cella, accanto al nome; la riga della fine non ne ha
+    righe = pagina.locator("table.sezioni-editor tbody tr:not(.avanzate):not(.fine)")
+    fuori = righe.locator("td.azioni button[aria-label^='Ascolta']").count()
+    accanto = righe.locator("td:first-child button.ascolta-sezione").count()
+    pagina.locator("table.sezioni-editor").screenshot(path=cartella / "sezioni-editor.png")
     pagina.get_by_role("button", name="Chiudi").click()
-    return ("scheda", True, adaptive[0])
+    if fuori or accanto != righe.count():
+        return ("scheda", False, f"play delle sezioni: {accanto} accanto al nome, {fuori} in fondo")
+    return ("scheda", True, f"{adaptive[0]}, play accanto al nome in {accanto} sezioni")
 
 
 def prova_anteprima(pagina: Page, cartella: Path, brani: list[dict]) -> Esito:
@@ -244,8 +252,20 @@ def prova_sezioni(pagina: Page, cartella: Path, adaptive: list[dict]) -> Esito:
         # un'anacrusi lunga (pre_s) ritarda l'arrivo nella sezione di tutta la sua durata
         anacrusi = [s["inizio_s"] - s["pre_s"] for s in suona["sezioni"]]
         sezioni.first.wait_for(timeout=ATTESA_S * 1000)
+        if sezioni.count() > 1:
+            # clic semplice: il cambio aspetta la fine della sezione (o del suo giro di loop) e
+            # intanto la barra conta battute e battiti che mancano
+            corrente = suona["sezione"] or 0
+            altra = 1 if corrente != 1 else 0
+            sezioni.nth(altra).click()
+            armato = aspetta_stato(pagina, f"s.in_attesa?.sezione === {altra}")
+            conto = pagina.locator(".stato-attesa .battiti-attesa i").count()
+            if not armato or (suona["griglia"] and conto == 0):
+                pagina.screenshot(path=cartella / "sezioni.png")
+                return ("sezioni", False, f"{titolo}: clic semplice senza attesa o senza conto")
         for i in [*range(1, sezioni.count()), 0]:
-            sezioni.nth(i).click()
+            # Maiusc+clic: al prossimo giro di battute, come Maiusc+→
+            sezioni.nth(i).click(modifiers=["Shift"])
             attesa = ATTESA_S + anacrusi[i]
             if not aspetta_stato(pagina, f"s.sezione === {i} && !s.in_attesa", attesa):
                 stato = pagina.evaluate("fetch('/api/lettore').then(r => r.json())")
@@ -256,7 +276,11 @@ def prova_sezioni(pagina: Page, cartella: Path, adaptive: list[dict]) -> Esito:
                     f"{titolo}: sezione {i} non raggiunta; {riassunto(stato)}",
                 )
     pagina.get_by_role("button", name="Pausa").click()
-    return ("sezioni", True, f"{len(adaptive)} brani, ogni sezione e ritorno alla prima")
+    return (
+        "sezioni",
+        True,
+        f"{len(adaptive)} brani: clic con attesa e conto, Maiusc+clic su ogni sezione e ritorno",
+    )
 
 
 def prova_frecce(pagina: Page, cartella: Path, adaptive: list[dict]) -> Esito:
@@ -322,8 +346,10 @@ def prova_frecce(pagina: Page, cartella: Path, adaptive: list[dict]) -> Esito:
 def prova_passaggio(pagina: Page, cartella: Path, adaptive: list[dict]) -> Esito:
     """Dall'anteprima nella lista: da ogni brano con scheda a una sezione del successivo.
 
-    Il box scelto diventa ambra finché il passaggio aspetta, poi ciano quando il brano nuovo
-    suona in quella sezione. L'ultimo brano torna al primo: ognuno fa da A e da B.
+    Il clic aspetta la fine della sezione che suona, come nel brano: il box scelto diventa ambra
+    e la barra conta alla rovescia «<sezione> di <titolo>». Maiusc+Mod+clic sullo stesso box passa
+    subito; il box diventa ciano quando il brano nuovo suona in quella sezione. L'ultimo brano
+    torna al primo: ognuno fa da A e da B.
     """
     if len(adaptive) < 2:
         return ("passaggio", False, "servono almeno due brani con scheda")
@@ -354,16 +380,36 @@ def prova_passaggio(pagina: Page, cartella: Path, adaptive: list[dict]) -> Esito
                 )
             except PlaywrightTimeout:
                 attesa = False
+        conto = True
+        if aspetta_battuta and attesa:
+            # il conto alla rovescia del passaggio, nella barra, con sezione e brano
+            nome = f"{brano['sezioni'][indice]} di {brano['titolo']}"
+            try:
+                pagina.wait_for_function(
+                    "n => document.querySelector('.stato-attesa')?.textContent.includes(n)",
+                    arg=nome,
+                    timeout=1500,
+                )
+            except PlaywrightTimeout:
+                conto = False
         ambra += aspetta_battuta
+        # subito: senza aspettare la fine della sezione, che in loop può durare a lungo
+        box.click(modifiers=["Shift", "ControlOrMeta"])
         arrivo = (
             f"s.brano?.id === {brano['id']!r} && s.sezione === {indice} && !s.passaggio"
             " && s.adaptive_attivo"
         )
         stato = aspetta_stato(pagina, arrivo)
-        if stato is None or not attesa:
+        if stato is None or not attesa or not conto:
             stato = pagina.evaluate("fetch('/api/lettore').then(r => r.json())")
             pagina.screenshot(path=cartella / "passaggio.png")
-            motivo = "box non in ambra subito dopo il clic" if attesa is False else "non arrivato"
+            motivo = (
+                "box non in ambra subito dopo il clic"
+                if not attesa
+                else "nessun conto alla rovescia nella barra"
+                if not conto
+                else "non arrivato dopo Maiusc+Mod+clic"
+            )
             return ("passaggio", False, f"{brano['titolo']}: {motivo}; {riassunto(stato)}")
         try:
             pagina.wait_for_function(
@@ -379,7 +425,8 @@ def prova_passaggio(pagina: Page, cartella: Path, adaptive: list[dict]) -> Esito
     return (
         "passaggio",
         True,
-        f"{len(adaptive)} passaggi ({ambra} alla battuta, con l'ambra), ciano all'arrivo",
+        f"{len(adaptive)} passaggi ({ambra} in attesa, con ambra e conto), subito con"
+        " Maiusc+Mod+clic, ciano all'arrivo",
     )
 
 
@@ -3117,6 +3164,83 @@ def prova_nomi_standard(pagina: Page, cartella: Path, base: str, brani: list[dic
     return (nome, True, f"{len(brani)} brani: INTRO, A, B… e Cmd/Ctrl+Z riporta i nomi")
 
 
+def _sezioni_fuori_posto(
+    prima: list[dict], dopo: list[dict], primo_uno_s: float | None
+) -> list[str]:
+    """Le sezioni che l'analisi ha cambiato di nome o spostato di oltre 100 ms. Un'intro che
+    cominciava prima del primo «uno» e senza pre-sezione parte dal primo «uno» (l'audio prima
+    suona come sua pre-sezione): non è un errore."""
+    if [s["nome"] for s in prima] != [s["nome"] for s in dopo]:
+        return [f"nomi {[s['nome'] for s in prima]} → {[s['nome'] for s in dopo]}"]
+    fuori = []
+    for i, (p, d) in enumerate(zip(prima, dopo, strict=True)):
+        sale_al_primo_uno = (
+            i == 0
+            and p.get("pre_s") is None
+            and primo_uno_s is not None
+            and p["inizio_s"] < primo_uno_s
+        )
+        if sale_al_primo_uno and d["inizio_s"] >= p["inizio_s"]:
+            continue
+        if abs(d["inizio_s"] - p["inizio_s"]) > 0.1:
+            fuori.append(f"{p['nome']} {p['inizio_s']:.3f} → {d['inizio_s']:.3f} s")
+    return fuori
+
+
+def prova_analizza_brano(pagina: Page, cartella: Path, base: str, brani: list[dict]) -> Esito:
+    """Su ogni brano con scheda e più sezioni, «Analizza» (tutto il brano) tiene le sezioni
+    dell'utente: stessi nomi nella tabella, inizi entro 100 ms da quelli di prima, e la griglia
+    c'è. Si guarda la risposta dell'analisi (cosa decide il server) e i nomi nell'editor (cosa
+    ne fa l'interfaccia). La prova non salva."""
+    nome = "analizza il brano"
+    righe = []
+    for brano in brani:
+        titolo = brano["titolo"]
+        scheda = leggi(f"{base}/api/schede/{brano['id']}")
+        sezioni = scheda["sezioni"]  # type: ignore[index]
+        if len(sezioni) < 2:
+            continue
+        _apri_scheda(pagina, titolo)
+        try:
+            with pagina.expect_response(
+                lambda r: r.url.endswith("/analizza"), timeout=ATTESA_S * 1000
+            ) as risposta:
+                pagina.get_by_role("button", name="Analizza").first.click()
+            if not risposta.value.ok:
+                _chiudi_scheda(pagina)
+                return _fallita(
+                    pagina, cartella, base, nome, f"{titolo}: risposta {risposta.value.status}"
+                )
+            analisi = risposta.value.json()
+            pagina.locator("button.in-analisi").wait_for(state="detached", timeout=120_000)
+            nomi = [n.input_value() for n in pagina.get_by_label("Nome della sezione").all()]
+            pagina.screenshot(path=cartella / "analizza-brano.png")
+        except PlaywrightTimeout as exc:
+            _chiudi_scheda(pagina)
+            return _fallita(pagina, cartella, base, nome, f"{titolo}: {_messaggio(exc)}")
+        _chiudi_scheda(pagina)
+        nuova = analisi["scheda"]
+        primo_uno = (scheda["griglia"] or {}).get("prima_battuta_s")  # type: ignore[index]
+        fuori = _sezioni_fuori_posto(sezioni, nuova["sezioni"], primo_uno)
+        if not nuova["griglia"] or fuori or nomi != [s["nome"] for s in sezioni]:
+            return _fallita(
+                pagina,
+                cartella,
+                base,
+                nome,
+                f"{titolo}: griglia {'sì' if nuova['griglia'] else 'NO'}, sezioni cambiate "
+                f"{fuori or 'no'}, nomi nell'editor {nomi} (attesi {[s['nome'] for s in sezioni]})",
+            )
+        righe.append(f"{titolo} {len(sezioni)} sezioni, {len(analisi['sospetti'])} sospetti")
+    return (
+        nome,
+        bool(righe),
+        "; ".join(righe) + " (sezioni al loro posto, griglia presente)"
+        if righe
+        else "nessun brano con più sezioni",
+    )
+
+
 def prova_clic_uscendo(pagina: Page, cartella: Path, base: str, brani: list[dict]) -> Esito:
     """Il metronomo acceso nell'editor si spegne uscendo (stato `clic` del lettore); le scelte
     dell'utente (acceso, suono, volume) tornano com'erano alla fine."""
@@ -3721,9 +3845,13 @@ def main(cartella: Path) -> int:
         titoli = [a["titolo"] for a in album]  # type: ignore[union-attr,index]
         esiti.append(("album", len(titoli) > 0, ", ".join(titoli)))
         brani = leggi(f"{base}/api/brani")
-        con_scheda = [b for b in brani if b["ha_scheda"]]  # type: ignore[union-attr,index]
+        tutte_le_schede = [b for b in brani if b["ha_scheda"]]  # type: ignore[union-attr,index]
+        titoli_schede = ", ".join(b["titolo"] for b in tutte_le_schede)
+        esiti.append(("brani adaptive", len(tutte_le_schede) > 0, titoli_schede))
+        con_scheda = schede_di_prova(
+            tutte_le_schede, tutte=os.environ.get("PROVA_TUTTE_LE_SCHEDE") == "1"
+        )
         adaptive = [b["titolo"] for b in con_scheda]
-        esiti.append(("brani adaptive", len(adaptive) > 0, ", ".join(adaptive)))
         with sync_playwright() as p:
             # muto per prudenza: dalle casse non deve uscire niente (il motore gira senza audio)
             browser = p.chromium.launch(headless=True, args=["--mute-audio"])
@@ -3768,6 +3896,7 @@ def main(cartella: Path) -> int:
                 esiti.append(prova_marcatori(pagina, cartella, base, con_scheda))
                 esiti.append(prova_marcatori_selezione(pagina, cartella, base, con_scheda))
                 esiti.append(prova_nomi_standard(pagina, cartella, base, con_scheda))
+                esiti.append(prova_analizza_brano(pagina, cartella, base, con_scheda))
                 esiti.append(prova_clic_uscendo(pagina, cartella, base, con_scheda))
                 esiti.append(prova_scorciatoie_editor(pagina, cartella, base, adaptive[0]))
                 esiti.append(prova_play_editor(pagina, cartella, base, con_scheda))
@@ -3882,6 +4011,7 @@ def sviluppo(base: str, nomi: list[str], cartella: Path) -> int:
         "tratto": lambda pg: prova_tratto(pg, cartella, base, con_scheda),
         "marcatori-selezione": lambda pg: prova_marcatori_selezione(pg, cartella, base, con_scheda),
         "nomi-standard": lambda pg: prova_nomi_standard(pg, cartella, base, con_scheda),
+        "analizza-brano": lambda pg: prova_analizza_brano(pg, cartella, base, con_scheda),
         "clic-uscendo": lambda pg: prova_clic_uscendo(pg, cartella, base, con_scheda),
         "scorciatoie-editor": lambda pg: prova_scorciatoie_editor(
             pg, cartella, base, con_scheda[0]["titolo"]

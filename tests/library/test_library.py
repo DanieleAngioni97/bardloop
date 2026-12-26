@@ -192,7 +192,7 @@ def test_waveform_for_follows_the_envelope(tmp_path: Path) -> None:
     assert max(peaks[5:95]) < 0.01
     assert all(0.45 < p < 0.52 for p in peaks[110:190])
     assert all(0.93 < p <= 1.0 for p in peaks[210:290])
-    stored = np.load(tmp_path / "cache" / "48000" / "onde.peaks.npy")
+    stored = np.load(tmp_path / "cache" / "48000" / "onde.peaks.v2.npy")
     assert (stored / PEAK_SCALE).tolist() == peaks
 
 
@@ -206,8 +206,8 @@ def test_waveform_resolutions_do_not_overwrite_each_other(tmp_path: Path) -> Non
 
     assert len(fine) == pytest.approx(10 * len(coarse), abs=20)
     folder = tmp_path / "cache" / "48000"
-    assert len(np.load(folder / "onde.peaks.npy")) == len(coarse)
-    assert len(np.load(folder / "onde.peaks1000.npy")) == len(fine)
+    assert len(np.load(folder / "onde.peaks.v2.npy")) == len(coarse)
+    assert len(np.load(folder / "onde.peaks1000.v2.npy")) == len(fine)
     assert cache.waveform_for(track, root) == coarse
 
 

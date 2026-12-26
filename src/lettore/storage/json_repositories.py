@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+import uuid
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -22,21 +23,27 @@ from lettore.storage.repositories import ChangeLogEntry, Playlist, Session
 logger = logging.getLogger(__name__)
 
 SESSION_FORMAT_VERSION = 1
-_SAFE_ID = re.compile(r"^[\w-]+$")
+# fullmatch: `$` di match accetterebbe anche un a capo finale
+_SAFE_ID = re.compile(r"[\w-]+")
 
 
-def _check_id(item_id: str) -> str:
-    if not _SAFE_ID.match(item_id):
+def check_id(item_id: str) -> str:
+    if not _SAFE_ID.fullmatch(item_id):
         raise ValueError(f"id non valido: {item_id!r}")
     return item_id
 
 
 def write_atomic(path: Path, text: str) -> None:
-    """Scrive in un file temporaneo e lo rinomina: un'interruzione non lascia file a metà."""
+    """Scrive in un file temporaneo e lo rinomina: un'interruzione non lascia file a metà.
+
+    Il nome temporaneo è unico: due richieste che scrivono lo stesso file non si pestano."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    partial = path.with_name(path.name + ".tmp")
-    partial.write_text(text, encoding="utf-8")
-    partial.replace(path)
+    partial = path.with_name(f"{path.name}.{uuid.uuid4().hex}.tmp")
+    try:
+        partial.write_text(text, encoding="utf-8")
+        partial.replace(path)
+    finally:
+        partial.unlink(missing_ok=True)
 
 
 def _dumps(data: Any) -> str:
@@ -48,7 +55,7 @@ class JsonSheetRepository:
         self.directory = directory
 
     def _path(self, sheet_id: str) -> Path:
-        return self.directory / f"{_check_id(sheet_id)}.json"
+        return self.directory / f"{check_id(sheet_id)}.json"
 
     def list_ids(self) -> list[str]:
         if not self.directory.is_dir():
@@ -95,7 +102,7 @@ class JsonPlaylistRepository:
         self.directory = directory
 
     def _path(self, playlist_id: str) -> Path:
-        return self.directory / f"{_check_id(playlist_id)}.json"
+        return self.directory / f"{check_id(playlist_id)}.json"
 
     def list(self) -> list[Playlist]:
         if not self.directory.is_dir():
@@ -123,7 +130,7 @@ class JsonSoundboardRepository:
         self.directory = directory
 
     def _path(self, board_id: str) -> Path:
-        return self.directory / f"{_check_id(board_id)}.json"
+        return self.directory / f"{check_id(board_id)}.json"
 
     def _read(self, path: Path) -> Board | None:
         try:

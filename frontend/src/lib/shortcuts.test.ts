@@ -24,6 +24,14 @@ describe('shortcutFor', () => {
     expect(key('ArrowLeft', { alt: true })).toBeNull()
   })
 
+  it('Maiusc+Mod+frecce: sezione dopo o prima subito; Mod da solo resta il brano', () => {
+    for (const mod of [{ meta: true }, { ctrl: true }]) {
+      expect(key('ArrowRight', { ...mod, shift: true })).toBe('sezione-successiva-subito')
+      expect(key('ArrowLeft', { ...mod, shift: true })).toBe('sezione-precedente-subito')
+      expect(key('ArrowRight', mod)).toBe('brano-successivo')
+    }
+  })
+
   it('spazio è sempre play/pausa, come nelle DAW, anche con un pulsante selezionato', () => {
     expect(key(' ')).toBe('play-pausa')
   })

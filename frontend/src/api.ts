@@ -45,8 +45,16 @@ export type Sezione = {
   vuota: boolean
 }
 
-/** Il passaggio a un altro brano, in attesa del caricamento e poi della battuta. */
-export type Passaggio = { brano: string; sezione: number | null; caricato: boolean }
+/** Il passaggio a un altro brano, in attesa del caricamento e poi del confine sul brano che suona. */
+export type Passaggio = {
+  brano: string
+  sezione: number | null
+  caricato: boolean
+  titolo: string
+  nome_sezione: string | null
+  /** il confine sul brano che suona, come in `InAttesa`; null = subito o alla prossima battuta */
+  al_secondo: number | null
+}
 
 export type VoceCoda = { id: string; titolo: string; artista: string; durata_s: number }
 
@@ -79,6 +87,8 @@ export type StatoLettore = {
   libreria_pronta: boolean
   errore: string | null
   soundboard: VistaSoundboard
+  /** Quante volte è stata salvata la scheda di ogni brano da quando l'app è partita. */
+  revisioni_schede: Record<string, number>
 }
 
 export type Playlist = { id: string; nome: string; brani: string[] }
@@ -88,7 +98,7 @@ export type Cartelle = { libreria: string; cartella_dati: string }
 export type Modifica = { quando: string; scheda: string; prima: unknown; dopo: { titolo: string } }
 
 /** Messaggio leggibile dagli errori di FastAPI (testo, o elenco di errori di validazione). */
-function dettaglio(detail: unknown): string | null {
+export function dettaglio(detail: unknown): string | null {
   if (typeof detail === 'string') return detail
   if (Array.isArray(detail)) {
     return detail
@@ -99,7 +109,7 @@ function dettaglio(detail: unknown): string | null {
   return null
 }
 
-async function richiesta<T>(percorso: string, init?: RequestInit): Promise<T> {
+async function inviata(percorso: string, init?: RequestInit): Promise<Response> {
   const risposta = await fetch(percorso, {
     ...init,
     headers: { 'Content-Type': 'application/json', ...init?.headers },
@@ -108,7 +118,11 @@ async function richiesta<T>(percorso: string, init?: RequestInit): Promise<T> {
     const corpo = await risposta.json().catch(() => ({}))
     throw new Error(dettaglio(corpo.detail) ?? risposta.statusText)
   }
-  return risposta.json() as Promise<T>
+  return risposta
+}
+
+async function richiesta<T>(percorso: string, init?: RequestInit): Promise<T> {
+  return (await inviata(percorso, init)).json() as Promise<T>
 }
 
 /** Com'è andato il controllo degli aggiornamenti; senza `controllato` gli altri campi mancano. */
@@ -198,8 +212,14 @@ export const api = {
     return risposta.json() as Promise<Scheda>
   },
   nuovaScheda: (id: string) => richiesta<Scheda>(`/api/schede/${id}/nuova`),
-  salvaScheda: (id: string, scheda: Scheda) =>
-    richiesta<Scheda>(`/api/schede/${id}`, { method: 'PUT', body: JSON.stringify(scheda) }),
+  /** La scheda salvata e la revisione che questo salvataggio ha dato al brano (come in `revisioni_schede`). */
+  salvaScheda: async (id: string, scheda: Scheda): Promise<{ scheda: Scheda; revisione: number }> => {
+    const risposta = await inviata(`/api/schede/${id}`, { method: 'PUT', body: JSON.stringify(scheda) })
+    return {
+      scheda: (await risposta.json()) as Scheda,
+      revisione: Number(risposta.headers.get('X-Revisione-Scheda') ?? 0),
+    }
+  },
   /** Bozza dell'analisi; con `richiesta` la mappa del tempo riparte dalla griglia della bozza, anche su un tratto. */
   analizza: (id: string, richiestaAnalisi?: RichiestaAnalisi) =>
     richiesta<Analisi>(`/api/schede/${id}/analizza`, richiestaAnalisi ? json(richiestaAnalisi) : { method: 'POST' }),

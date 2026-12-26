@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest'
 import { fissa, inizioBattuta, type Griglia, type Marcatore } from './tempo'
 import { annulla, corrente, fai, inizia, ripeti } from './cronologia'
 import type { Sospetto } from '../api'
+import { stiraFinoA } from './tempo'
 import {
   aggancia,
+  agganciaAiConfini,
   battuteNelTratto,
   bersaglioCanc,
   confiniSezione,
@@ -19,8 +21,10 @@ import {
   conSospettiDelTratto,
   sospettoVicino,
   aggiungiSezione,
+  conAnalisiDelleSezioni,
   conGrigliaProposta,
   derivaSezioni,
+  haSezioniProprie,
   eliminaSezione,
   errori,
   grigliaPerIlClic,
@@ -226,6 +230,68 @@ describe('conGrigliaProposta', () => {
   it('senza griglia dall\'analisi parte da 120 BPM, da regolare a mano', () => {
     const bozza = { ...scheda(), griglia: null }
     expect(conGrigliaProposta(bozza, { ...scheda(), griglia: null }).griglia).toEqual(fissa(120, 0, 4))
+  })
+})
+
+describe('haSezioniProprie', () => {
+  const nuova = (): Scheda => ({
+    ...scheda(),
+    griglia: null,
+    sezioni: [{ nome: 'INTRO', inizio_s: 0, pre_s: null, a_fine: 'loop' }],
+  })
+
+  it('la scheda nuova, con la sola INTRO di partenza, non ne ha', () => {
+    expect(haSezioniProprie(nuova())).toBe(false)
+  })
+
+  it('più di una sezione sono dell\'utente', () => {
+    expect(haSezioniProprie(scheda())).toBe(true)
+  })
+
+  it('una sola sezione cambiata rispetto alla INTRO di partenza è dell\'utente', () => {
+    const [intro] = nuova().sezioni
+    const cambiate: Partial<(typeof intro)>[] = [
+      { nome: 'Strofa' },
+      { inizio_s: 3 },
+      { pre_s: 0 },
+      { a_fine: 'prosegui' },
+      { giro_battute: 2 },
+      { dissolvenza_ms: 0 },
+    ]
+    for (const cambio of cambiate) {
+      expect(haSezioniProprie({ ...nuova(), sezioni: [{ ...intro, ...cambio }] })).toBe(true)
+    }
+  })
+
+  it('una scheda con la griglia ma con la sola INTRO di partenza non ha sezioni proprie', () => {
+    expect(haSezioniProprie({ ...nuova(), griglia: fissa(120, 0.5, 4) })).toBe(false)
+  })
+})
+
+describe('conAnalisiDelleSezioni', () => {
+  const spostate = (): Scheda => ({
+    ...scheda(),
+    griglia: fissa(121, 0.7, 4),
+    fine_s: 77,
+    dissolvenze_ms: { salto: 5, loop: 5 },
+    sezioni: scheda().sezioni.map((s) => ({ ...s, inizio_s: s.inizio_s + 0.2, pre_s: s.pre_s === null ? null : s.pre_s + 0.2 })),
+  })
+
+  it('prende griglia e sezioni dell\'analisi; END e dissolvenze restano quelli della bozza', () => {
+    const bozza = { ...scheda(), note: 'mia' }
+    const analisi = spostate()
+    expect(conAnalisiDelleSezioni(bozza, analisi)).toEqual({ ...bozza, griglia: analisi.griglia, sezioni: analisi.sezioni })
+  })
+
+  it('senza griglia dall\'analisi tiene quella della bozza', () => {
+    const bozza = scheda()
+    expect(conAnalisiDelleSezioni(bozza, { ...spostate(), griglia: null }).griglia).toEqual(bozza.griglia)
+  })
+
+  it('se le sezioni tornano in un numero diverso non le prende: i nomi andrebbero storti', () => {
+    const bozza = scheda()
+    const analisi = { ...spostate(), sezioni: spostate().sezioni.slice(0, 2) }
+    expect(conAnalisiDelleSezioni(bozza, analisi).sezioni).toEqual(bozza.sezioni)
   })
 })
 
@@ -638,5 +704,30 @@ describe('il tratto da analizzare', () => {
     expect(conConfineTratto(t, 'a', 10.5, 100)).toBe(t)
     expect(conConfineTratto(t, 'a', 101, 100)).toBe(t)
     expect(conConfineTratto(t, 'a', Number.NaN, 100)).toBe(t)
+  })
+})
+
+describe('agganciaAiConfini: il magnete porta la battuta trascinata sul confine di una sezione', () => {
+  // Brano C: B a 76,356 s e C a 80,539 s, rampa graduale dalla battuta 35 alla 37
+  const g: Griglia = {
+    prima_battuta_s: 0.0946,
+    marcatori: [
+      { battuta: 0, bpm: 110.01261237169327, battiti: 4, graduale: false },
+      { battuta: 35, bpm: 113.836, battiti: 4, graduale: true },
+      { battuta: 37, bpm: 116, battiti: 4, graduale: false },
+    ],
+  }
+  const confini = [0, 10.979, 76.356, 80.539]
+
+  it('entro la presa il rombo trascinato cade esattamente su C', () => {
+    // 20 px al secondo: 8 px di presa sono 0,4 s
+    const t = agganciaAiConfini(80.6, confini, 20, true)
+    expect(t).toBe(80.539)
+    expect(inizioBattuta(stiraFinoA(g, 37, t), 37)).toBeCloseTo(80.539, 6)
+  })
+
+  it('fuori dalla presa, o col magnete spento, resta dove lo lasci', () => {
+    expect(agganciaAiConfini(81.2, confini, 20, true)).toBe(81.2)
+    expect(agganciaAiConfini(80.6, confini, 20, false)).toBe(80.6)
   })
 })

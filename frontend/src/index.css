@@ -985,6 +985,35 @@ button.tempo:hover {
   font-size: 0.9rem;
 }
 
+.conto-attesa {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-left: 0.6rem;
+}
+
+.battute-attesa {
+  min-width: 1.2ch;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.battiti-attesa {
+  display: inline-flex;
+  gap: 0.25rem;
+}
+
+.battiti-attesa i {
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--tenue) 45%, transparent);
+}
+
+.battiti-attesa i.acceso {
+  background: var(--ambra);
+}
+
 @keyframes attesa {
   from {
     background-color: var(--notte);
@@ -2607,11 +2636,13 @@ button.icona.play-editor.in-caricamento {
   color: var(--ciano);
 }
 
-.in-riproduzione {
-  display: inline-flex;
-  color: var(--ciano);
-  margin-right: 0.25rem;
+.sezioni-editor .ascolta-sezione {
+  padding-left: 0;
   vertical-align: middle;
+}
+
+.sezioni-editor .ascolta-sezione.in-riproduzione {
+  color: var(--ciano);
 }
 
 /* il nome si legge come testo e diventa un campo solo quando lo tocchi */

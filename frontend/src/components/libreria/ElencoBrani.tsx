@@ -3,6 +3,7 @@ import type { Brano, Playlist } from '../../api'
 import { useComandi } from '../../comandi'
 import { useLibreria } from '../../libreria-contesto'
 import { statoBox } from '../../lib/anteprima'
+import { quandoDalClic } from '../../lib/attesa'
 import { registraChiusuraEsc } from '../../lib/chiusuraEsc'
 import { ordineIndici, prossimoOrdinamento, type Colonna } from '../../lib/ordina-brani'
 import {
@@ -365,8 +366,12 @@ function AnteprimaSezioni({ brano }: { brano: Brano }) {
           className={`box ${statoBox(ascolto, brano.id, indice) ?? ''}`}
           title={nome}
           aria-label={`Passa a ${nome} di ${brano.titolo}`}
-          onClick={() => azione('sezione-brano', { id: brano.id, indice })}
-          onDoubleClick={(e) => e.stopPropagation()}
+          onClick={(e) => azione('sezione-brano', { id: brano.id, indice, quando: quandoDalClic(e) })}
+          onDoubleClick={(e) => {
+            // il doppio clic sulla riga suona il brano: sul box salta subito a quella sezione
+            e.stopPropagation()
+            azione('sezione-brano', { id: brano.id, indice, quando: 'subito' })
+          }}
         >
           {nome}
         </button>

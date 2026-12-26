@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import importlib
 import logging
 import os
 import platform
@@ -35,13 +36,15 @@ from fastapi.responses import (
 )
 
 from lettore.analysis.audio import load_mono
+from lettore.analysis.cascade_map import analyze_cascade
+from lettore.analysis.cascade_refine import refine_cascade
+from lettore.analysis.hypotheses import draft_with_hypotheses
 from lettore.analysis.tempo import ANALYSIS_VERSION
 from lettore.analysis.tempo_map import (
     RATE,
     Suspect,
     TempoMapError,
     analyze_tempo_map,
-    draft_with_tempo_map,
     section_suspects,
 )
 from lettore.api import schemas as s
@@ -189,7 +192,26 @@ def _image_suffix(data: bytes) -> str | None:
     return None
 
 
+def _step_when(body: s.SectionStepBody | None) -> dict[str, bool]:
+    """Le frecce senza corpo vanno al prossimo giro."""
+    quando = body.quando if body is not None else "giro"
+    return {"at_end": quando == "fine", "now": quando == "subito"}
+
+
 _AUTO = object()  # create_app: l'uscita audio di macOS, se il motore suona
+PRIVATE_MODULE = "lettore.privato"
+
+
+def _register_private(app: FastAPI, service: PlayerService) -> None:
+    """Gli strumenti privati di sviluppo aggiungono le loro route, se il modulo c'è: la vetrina
+    pubblica non ha la cartella, e l'app parte uguale. Un errore nel modulo non si nasconde."""
+    try:
+        private = importlib.import_module(PRIVATE_MODULE)
+    except ModuleNotFoundError as exc:
+        if exc.name != PRIVATE_MODULE:
+            raise
+        return
+    private.registra(app, service)
 
 
 def create_app(
@@ -793,25 +815,43 @@ def create_app(
     @app.put("/api/schede/{item_id}")
     async def salva_scheda(item_id: str, sheet: Sheet) -> JSONResponse:
         track_or_404(item_id)
-        await service.save_sheet(item_id, sheet)
-        return JSONResponse(sheet.to_json_dict())
+        revision = await service.save_sheet(item_id, sheet)
+        # chi salva riconosce così la propria revisione tra quelle che arrivano dal lettore
+        return JSONResponse(sheet.to_json_dict(), headers={"X-Revisione-Scheda": str(revision)})
 
     @app.post("/api/schede/{item_id}/analizza")
     async def analizza(item_id: str, body: s.AnalyzeBody | None = None) -> s.AnalysisView:
-        """Bozza dell'analisi con la mappa del tempo, in cache finché il file non cambia. Con
-        `body` la mappa riparte dalla griglia della bozza, su tutto il brano o su un tratto."""
+        """Bozza dell'analisi per ipotesi (il campione della ricerca: il critico sceglie tra copie e
+        mappa a tratti), in cache finché il file non cambia. Con `body` l'analisi
+        riparte dalla griglia della bozza (o dalla `griglia` data). Su tutto il brano e con le
+        `sezioni` dell'utente: con la sua `griglia` la cascata prudente la ritocca dove l'audio lo
+        prova, senza la cascata rifà quella della bozza; le sezioni seguono le loro battute. Su un
+        tratto (`da_s`, `a_s`) è la mappa del tempo, come per una sezione."""
         track = track_or_404(item_id)
         library = service.paths.library
         path = library / track.path
 
         def draft() -> dict[str, Any]:
-            sheet, suspects = draft_with_tempo_map(track, path)
+            sheet, suspects = draft_with_hypotheses(track, path)
             return analysis_view(sheet, suspects).model_dump()
 
         def refine(cached: dict[str, Any], body: s.AnalyzeBody) -> s.AnalysisView:
             sheet = Sheet.model_validate(cached["scheda"])
             reference = body.griglia or sheet.grid
             assert reference is not None  # la bozza dell'analisi ha sempre una griglia
+            if body.da_s is None and body.sezioni:
+                # la griglia dell'utente si ritocca solo dove l'audio lo prova; senza, la cascata
+                # rifà quella della bozza sulle sue sezioni
+                cascade = (refine_cascade if body.griglia else analyze_cascade)(
+                    load_mono(path, RATE), reference, body.sezioni
+                )
+                suspects = cascade.suspects + tuple(
+                    section_suspects(cascade.grid, cascade.sections)
+                )
+                moved = sheet.model_copy(
+                    update={"grid": cascade.grid, "sections": cascade.sections}
+                )
+                return analysis_view(moved, suspects)
             found = analyze_tempo_map(load_mono(path, RATE), reference, body.da_s, body.a_s)
             sections = body.sezioni or sheet.sections
             suspects = found.suspects + tuple(section_suspects(found.grid, sections))
@@ -975,19 +1015,28 @@ def create_app(
 
     @app.post("/api/lettore/sezione")
     async def sezione(body: s.SectionBody) -> dict[str, Any]:
-        return await act(d.SelectSection(body.indice))
+        return await act(
+            d.SelectSection(body.indice, at_end=body.quando == "fine", now=body.quando == "subito")
+        )
 
     @app.post("/api/lettore/sezione-brano")
     async def sezione_brano(body: s.TrackSectionBody) -> dict[str, Any]:
-        return await act(d.PlayTrackSection(ref_or_404(body.id), body.indice))
+        return await act(
+            d.PlayTrackSection(
+                ref_or_404(body.id),
+                body.indice,
+                at_end=body.quando == "fine",
+                now=body.quando == "subito",
+            )
+        )
 
     @app.post("/api/lettore/sezione-successiva")
     async def sezione_successiva(body: s.SectionStepBody | None = None) -> dict[str, Any]:
-        return await act(d.NextSection(at_end=body is not None and body.quando == "fine"))
+        return await act(d.NextSection(**_step_when(body)))
 
     @app.post("/api/lettore/sezione-precedente")
     async def sezione_precedente(body: s.SectionStepBody | None = None) -> dict[str, Any]:
-        return await act(d.PreviousSection(at_end=body is not None and body.quando == "fine"))
+        return await act(d.PreviousSection(**_step_when(body)))
 
     @app.post("/api/lettore/modalita")
     async def modalita(body: s.ModeBody) -> dict[str, Any]:
@@ -1083,6 +1132,8 @@ def create_app(
             service.unsubscribe(listener)
             if browser_session:
                 browser_session.websocket_closed()
+
+    _register_private(app, service)
 
     if (frontend_dir / "index.html").is_file():
         # la pagina porta già il tema salvato: senza, il primo disegno avrebbe quello base

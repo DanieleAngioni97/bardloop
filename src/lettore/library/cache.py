@@ -10,6 +10,7 @@ import functools
 import hashlib
 import json
 import logging
+import math
 import os
 import shutil
 import tempfile
@@ -86,18 +87,24 @@ def quantized_peaks_of_wav(wav: Path, points_per_second: int) -> np.ndarray:
     """Picco di ogni intervallo di 1/points_per_second secondi di un WAV a 16 bit, come intero
     0..PEAK_SCALE (uint16): la risposta arrotonda già a 4 decimali, qui si tiene solo quello.
 
-    Legge a blocchi di un numero intero di intervalli: gli intervalli non si spezzano tra due
+    L'intervallo k comincia al campione ⌊k·rate/points_per_second⌋: a 22050 Hz e 1000 punti al
+    secondo gli intervalli sono di 22 o 23 campioni, e il punto k resta a k/1000 s (con 22 fissi
+    l'onda si allungava dello 0,23 %, 218 ms a 96 s). Legge a blocchi di un periodo intero dello
+    schema (441 campioni per 20 punti, nell'esempio): gli intervalli non si spezzano tra due
     blocchi, il risultato è quello di una lettura intera e la memoria resta limitata."""
     peaks: list[np.ndarray] = []
     with wave.open(str(wav)) as w:
         channels = w.getnchannels()
-        bucket = max(1, w.getframerate() // points_per_second)
-        block = bucket * max(1, WAVEFORM_BLOCK_FRAMES // bucket)
+        rate = w.getframerate()
+        common = math.gcd(rate, points_per_second)
+        period, period_points = rate // common, points_per_second // common
+        repeats = max(1, WAVEFORM_BLOCK_FRAMES // period)
+        block = period * repeats
+        starts = np.arange(period_points * repeats) * rate // points_per_second
         while data := w.readframes(block):
             frames = np.frombuffer(data, dtype="<i2").reshape(-1, channels)
             level = np.abs(frames.astype(np.int32)).max(axis=1)
-            padded = np.pad(level, (0, (-len(level)) % bucket))
-            top = padded.reshape(-1, bucket).max(axis=1)
+            top = np.maximum.reduceat(level, starts[starts < len(level)])
             peaks.append(np.rint(top / FULL_SCALE * PEAK_SCALE).astype(np.uint16))
     if not peaks:
         return np.zeros(0, dtype=np.uint16)
@@ -381,7 +388,8 @@ class WavCache:
         wav = self.wav_for(track, library_root)
         # una risoluzione per file: la fine (zoom alto) non cancella la grossolana
         suffix = "" if points_per_second == 100 else str(points_per_second)
-        stored = self.directory / f"{track.id}.peaks{suffix}.npy"
+        # «v2»: intervalli esatti; i `.peaks*.npy` di prima, a 22050 e 44100 Hz, si allungavano
+        stored = self.directory / f"{track.id}.peaks{suffix}.v2.npy"
         if _fresh(stored, wav):
             try:
                 return np.load(stored)

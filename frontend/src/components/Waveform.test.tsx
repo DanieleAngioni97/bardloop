@@ -61,7 +61,6 @@ const html = (extra: Partial<Parameters<typeof Waveform>[0]> = {}) =>
       marcatoreSelezionato={null}
       onScegliMarcatore={vi.fn()}
       rinominando={null}
-      onAvviaRinomina={vi.fn()}
       onRinomina={vi.fn()}
       onFineRinomina={vi.fn()}
       {...extra}

@@ -16,7 +16,7 @@ describe('statoBox', () => {
   })
 
   it('mette in ambra la sezione di un altro brano in attesa del passaggio', () => {
-    const ascolto = { ...suonaA, passaggio: { brano: 'b', sezione: 2, caricato: false } }
+    const ascolto = { ...suonaA, passaggio: { brano: 'b', sezione: 2, caricato: false, titolo: 'B', nome_sezione: 'C', al_secondo: null } }
     expect(statoBox(ascolto, 'b', 2)).toBe('in-attesa')
     expect(statoBox(ascolto, 'b', 1)).toBeNull()
     expect(statoBox(ascolto, 'a', 1)).toBe('corrente')

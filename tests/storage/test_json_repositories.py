@@ -18,6 +18,8 @@ from lettore.storage.json_repositories import (
     JsonPlaylistRepository,
     JsonSheetRepository,
     JsonSoundboardRepository,
+    check_id,
+    write_atomic,
 )
 from lettore.storage.repositories import ChangeLogEntry, Playlist
 from lettore.storage.soundboard_examples import seed_examples
@@ -413,3 +415,35 @@ def test_saving_and_loading_the_quality_round_trips(tmp_path: Path) -> None:
     repo.save(Defaults(qualita="normale", frequenza_hz=48000))
 
     assert repo.get() == Defaults(qualita="normale", frequenza_hz=48000)
+
+
+@pytest.mark.parametrize("item_id", ["brano\n", "../fuori", "a/b", ""])
+def test_check_id_rejects_unsafe_ids(item_id: str) -> None:
+    with pytest.raises(ValueError, match="id non valido"):
+        check_id(item_id)
+
+
+def test_check_id_accepts_word_characters_and_dashes() -> None:
+    assert check_id("album-brano_2") == "album-brano_2"
+
+
+def test_write_atomic_uses_a_different_temporary_name_each_time(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # due richieste che scrivono lo stesso file non devono pestarsi il file temporaneo
+    temporary: list[str] = []
+    real_replace = Path.replace
+
+    def spy(self: Path, target: Path) -> Path:
+        temporary.append(self.name)
+        return real_replace(self, target)
+
+    monkeypatch.setattr(Path, "replace", spy)
+    target = tmp_path / "x.json"
+
+    write_atomic(target, "uno")
+    write_atomic(target, "due")
+
+    assert target.read_text(encoding="utf-8") == "due"
+    assert len(set(temporary)) == 2
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["x.json"]

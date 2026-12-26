@@ -152,11 +152,19 @@ describe('MenuBrano: «Aggiungi alla playlist»', () => {
     expect(sotto()).not.toBeNull()
   })
 
-  it('il mouse che passa su un’altra voce lo chiude', async () => {
+  it('resta aperto quando il mouse passa sulle altre voci per raggiungerlo', async () => {
+    // spostato in alto vicino al bordo della finestra, il sottomenu si raggiunge passando sopra altre voci
     await act(async () => voceSotto().click())
     await act(async () => {
       voce('Metti in coda')!.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))
     })
+
+    expect(sotto()).not.toBeNull()
+  })
+
+  it('Esc lo chiude', async () => {
+    await act(async () => voceSotto().click())
+    await tasto(vocePiu('+Crea'), 'Escape')
 
     expect(sotto()).toBeNull()
   })

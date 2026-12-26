@@ -24,7 +24,7 @@ export type ZonaAiuto = (typeof ZONE_AIUTO)[number]
 /** `{Alt}` si legge Option su Mac: la scrive `fraseAiuto`, col nome dei tasti di scorciatoie.ts. */
 const FRASI: Record<Exclude<ZonaAiuto, 'registro'>, string> = {
   onda: 'Clic: cursore · doppio clic: suona da lì in adaptive · Spazio: play o pausa · trascina o Maiuscolo+clic: seleziona un tratto dal cursore · N: nuova sezione al cursore · frecce: battuta prima o dopo',
-  segnaposto: 'Trascina per spostare l\'inizio (Maiuscolo: senza aggancio) · Invio o doppio clic sul nome: rinomina · Canc: elimina',
+  segnaposto: 'Trascina per spostare l\'inizio (Maiuscolo: senza aggancio) · doppio clic: suona da qui · Invio o tasto destro: rinomina · Canc: elimina',
   fine: 'Trascina la fine del brano: la coda dopo diventa la sezione END',
   'maniglia-pre': 'Trascina l\'inizio della pre-sezione: si sente solo entrando nella sezione da un\'altra',
   'striscia-battute': 'Trascina una linea di battuta per spostarla con le successive ({Alt}: solo lei); lontano dalle linee sposti tutta la griglia · clic su un rombo: scegli il marcatore · Canc: toglie quello scelto · {Alt}+clic o doppio clic sul rombo: toglilo subito',

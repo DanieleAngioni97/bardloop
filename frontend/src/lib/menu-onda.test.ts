@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { battutaIn, inizioBattuta, fissa, type Griglia } from './tempo'
 import { etichettaTolto, type Scheda } from './editor'
-import { applicaVoceMenuOnda, vociMenuOnda, type ContestoMenuOnda } from './menu-onda'
+import { applicaVoceMenuOnda, contestoEstensioni, vociMenuOnda, type ContestoMenuOnda } from './menu-onda'
 
 // 120 BPM in 4/4: una battuta dura 2 s, la battuta n comincia a 0,5 + 2n
 const scheda = (griglia: Griglia | null = fissa(120, 0.5, 4)): Scheda => ({
@@ -24,6 +24,7 @@ const contesto = (extra: Partial<ContestoMenuOnda> = {}): ContestoMenuOnda => ({
   agganciaAttivo: false,
   tratto: null,
   rombo: null,
+  sezione: null,
   caricamento: false,
   occupato: false,
   battuteTratto: null,
@@ -131,8 +132,23 @@ describe('vociMenuOnda', () => {
     expect(voce(contesto({ t: 99 }), 'sezione')?.attiva).toBe(true)
   })
 
+  it('«Rinomina» c\'è solo sul segnaposto di una sezione, con il nome e il tasto Invio', () => {
+    expect(ids(contesto({ sezione: null }))).not.toContain('rinomina-sezione')
+    const v = voce(contesto({ sezione: 1 }), 'rinomina-sezione')
+    expect(v?.etichetta).toBe('Rinomina')
+    expect(v?.dettaglio).toBe('A')
+    expect(v?.attiva).toBe(true)
+    expect(v?.scorciatoia).toBe('rinomina-sezione')
+    // le altre voci restano
+    expect(ids(contesto({ sezione: 1 }))).toEqual(expect.arrayContaining(['ascolta', 'marcatore', 'uno', 'sezione']))
+  })
+
+  it('«Rinomina» ignora una sezione che non c\'è più', () => {
+    expect(ids(contesto({ sezione: 7 }))).not.toContain('rinomina-sezione')
+  })
+
   it('i gruppi, in ordine, separano ascolto, azioni sulla griglia, tratto e rombo', () => {
-    const gruppi = vociMenuOnda(contesto({ tratto: { da: 10, a: 40 }, rombo: 4 })).map((v) => v.gruppo)
+    const gruppi = vociMenuOnda(contesto({ tratto: { da: 10, a: 40 }, rombo: 4, sezione: 1 })).map((v) => v.gruppo)
     expect(gruppi).toEqual([...gruppi].sort((a, b) => a - b))
     expect(new Set(gruppi).size).toBeGreaterThanOrEqual(3)
   })
@@ -187,8 +203,36 @@ describe('applicaVoceMenuOnda', () => {
   })
 
   it('le voci che non cambiano la scheda non danno un esito', () => {
-    for (const id of ['ascolta', 'rampa', 'analizza-tratto'] as const) {
-      expect(applicaVoceMenuOnda(id, contesto({ tratto: { da: 10, a: 20 }, t: 15 }))).toBeNull()
+    for (const id of ['ascolta', 'rampa', 'analizza-tratto', 'rinomina-sezione'] as const) {
+      expect(applicaVoceMenuOnda(id, contesto({ tratto: { da: 10, a: 20 }, t: 15, sezione: 1 }))).toBeNull()
     }
+  })
+})
+
+describe('contestoEstensioni', () => {
+  const apri = () => {}
+  const per = (c: ContestoMenuOnda) => contestoEstensioni(c, 'a', apri)
+
+  it('un punto vuoto: il punto cliccato, niente tratto né sezione', () => {
+    expect(per(contesto())).toEqual({ branoId: 'a', t: 30.2, tratto: null, sezione: null, apriPannello: apri })
+  })
+
+  it('con l\'aggancio acceso il punto cade sulla battuta, come per «Ascolta da qui»', () => {
+    // 120 BPM, primo uno a 0,5 s: 30,2 è vicino alla battuta che cade a 30,5
+    expect(per(contesto({ agganciaAttivo: true })).t).toBe(30.5)
+  })
+
+  it('il tratto c\'è solo se il clic cade dentro', () => {
+    const tratto = { da: 20, a: 40 }
+    expect(per(contesto({ tratto })).tratto).toEqual(tratto)
+    expect(per(contesto({ tratto: { da: 40, a: 50 } })).tratto).toBeNull()
+  })
+
+  it('sul segnaposto di una sezione: indice e nome', () => {
+    expect(per(contesto({ sezione: 1 })).sezione).toEqual({ indice: 1, nome: 'A' })
+  })
+
+  it('una sezione che non c\'è: nessuna sezione', () => {
+    expect(per(contesto({ sezione: 7 })).sezione).toBeNull()
   })
 })

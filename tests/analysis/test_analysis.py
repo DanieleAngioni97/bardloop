@@ -11,7 +11,10 @@ from lettore.domain.sections import derive_sections
 from lettore.domain.track import Track
 from tests.brani_locali import require_local_track
 
-# brano locale (tests/brani-locali.toml), BPM, prima battuta, battute dove cambia la sezione
+# brano locale (tests/brani-locali.toml), BPM, prima battuta, battute dove cambia la sezione.
+# "a" (brano K): docs/brani.md dice 2,095 s, ma il «uno» per posizione nella battuta e il
+# maestro neurale (nei primi 90 s) lo mettono un battito dopo: 2,095 + 240/108/4 = 2,651 s
+# (docs/decisioni.md, 2026-12-22). Le battute dei cambi di sezione restano quelle di brani.md.
 CASES = {
     "b": (
         140.0,
@@ -20,7 +23,7 @@ CASES = {
     ),
     "a": (
         108.0,
-        2.095,
+        2.651,
         [7, 23, 39, 107],
     ),
 }

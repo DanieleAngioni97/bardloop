@@ -5,16 +5,20 @@ import { useDallaPosizione, usePlayerStore } from '../usePlayer'
 import { fraseAiuto, zonaAiuto, type ZonaAiuto } from '../lib/aiuto'
 import { etichettaTasto, sistemaCorrente, tastiDi, titoloConTasto } from '../lib/scorciatoie'
 import type { Punto } from '../lib/menu'
-import { applicaVoceMenuOnda, puntoDelMenu, vociMenuOnda, type ContestoMenuOnda, type IdVoceMenuOnda } from '../lib/menu-onda'
+import { applicaVoceMenuOnda, contestoEstensioni, puntoDelMenu, vociMenuOnda, type ContestoMenuOnda, type IdVoceMenuOnda, type VoceMenuOnda } from '../lib/menu-onda'
+import { vociMenuExtra } from '../lib/estensioni'
 import { annulla, corrente, fai, inizia, ripeti, vaiA as tornaA, type Cronologia } from '../lib/cronologia'
+import { accogliDaFuori, uguali } from '../lib/cambio-da-fuori'
 import { tastoSceglieMarcatore } from '../lib/gesti-battuta'
 import { comandoEditor, staScrivendo } from '../lib/shortcuts'
 import {
   aggancia,
+  agganciaAiConfini,
   aggiungiSezione,
   battuteNelTratto,
   bersaglioCanc,
   cambiaFine,
+  conAnalisiDelleSezioni,
   conConfineTratto,
   confiniSezione,
   conGrigliaAzzerata,
@@ -29,6 +33,7 @@ import {
   etichettaTolto,
   GRIGLIA_INIZIALE,
   grigliaPerIlClic,
+  haSezioniProprie,
   impostaDissolvenzaSezione,
   impostaGiroBrano,
   impostaGiroSezione,
@@ -97,12 +102,14 @@ import {
 import { CampoNumero } from './CampoNumero'
 import { MenuAzioni, type Apertura } from './MenuAzioni'
 import { Metronomo } from './Metronomo'
+import { useChiudiFuori } from '../useChiudiFuori'
 import { clicSeEditorNonAttivo, clicUscendoDallEditor } from '../lib/clic-editor'
 import { rinominaStandard } from '../lib/nomi-sezioni'
 import { Onda } from './Onda'
 import { PannelloRampa } from './PannelloRampa'
 import { PannelloTap } from './PannelloTap'
 import { GuidaTempo } from './GuidaTempo'
+import { PannelloExtraAperto, PulsantiPannelliExtra, StratiExtra } from './EstensioniEditor'
 import { RigaAiuto } from './RigaAiuto'
 import { Waveform } from './Waveform'
 
@@ -125,6 +132,8 @@ type Props = {
   tasti: Ref<TastiEditor>
   /** Il salvataggio, per chi deve salvare la scheda prima di riavviare l'app; vero se non c'è più niente da salvare */
   salvataggio?: Ref<SalvaScheda>
+  /** Dopo ogni salvataggio riuscito: gli elenchi dei brani rileggono le sezioni */
+  onSalvata?: () => void
 }
 
 export type TastiEditor = (e: KeyboardEvent) => boolean
@@ -133,7 +142,22 @@ export type SalvaScheda = () => Promise<boolean>
 // come MIN_TAIL_S nel backend: una coda più corta non diventa la sezione END
 const CODA_MINIMA_S = 0.1
 
+const SALVO = 'Salvo…'
+
 const secondi = (t: number) => t.toFixed(3)
+
+/** Una voce del menu del tasto destro, qualunque ne sia l'origine: il menu la mostra e la esegue. */
+type VoceDelMenu = {
+  id: string
+  etichetta: string
+  dettaglio?: string
+  scorciatoia?: VoceMenuOnda['scorciatoia']
+  attiva?: boolean
+  motivo?: string
+  esegui: () => void
+}
+
+type StatoMenuOnda = { apertura: Punto; t: number; rombo: number | null; sezione: number | null; riga?: boolean }
 
 export function SheetEditor({
   branoId,
@@ -146,8 +170,13 @@ export function SheetEditor({
   attivo,
   tasti,
   salvataggio,
+  onSalvata,
 }: Props) {
   const [originale, setOriginale] = useState<Scheda | null>(null)
+  // la revisione che la vista del lettore dà alla scheda di questo brano, e l'ultima che l'editor conosce:
+  // quella del proprio ultimo salvataggio, o quella già vista (anche prima del render)
+  const revisione = stato.revisioni_schede?.[branoId] ?? 0
+  const revisioneNota = useRef(revisione)
   const [nuova, setNuova] = useState(false)
   // ogni modifica della bozza passa dalla cronologia: annulla, ripeti e registro (Q11, Q22)
   const [cronologia, setCronologia] = useState<Cronologia<Scheda> | null>(null)
@@ -188,12 +217,20 @@ export function SheetEditor({
   const [sospetti, setSospetti] = useState<Sospetto[]>([])
   const [rinominando, setRinominando] = useState<number | null>(null)
   // il menu del tasto destro sull'onda: dove si è aperto, il punto cliccato e il rombo sotto il puntatore
-  const [menuOnda, setMenuOnda] = useState<{ apertura: Punto; t: number; rombo: number | null } | null>(null)
+  // `riga`: il menu si è aperto sulla riga di una sezione dell'elenco, e ha solo le voci delle estensioni
+  const [menuOnda, setMenuOnda] = useState<StatoMenuOnda | null>(null)
   const trattoAzioni = useRef<HTMLSpanElement>(null)
   const [zona, setZona] = useState<ZonaAiuto | null>(null)
   const sistema = sistemaCorrente()
   // pannelli chiusi di default: l'editor resta pulito (Q22)
-  const [pannello, setPannello] = useState<'registro' | 'guida-tempo' | null>(null)
+  // 'registro', 'guida-tempo' o l'id di un pannello aggiuntivo
+  const [pannello, setPannello] = useState<string | null>(null)
+  // i pannelli della testata (registro, guida, estensioni) si chiudono con un clic fuori o con Esc
+  useChiudiFuori(
+    pannello !== null,
+    () => setPannello(null),
+    (el) => el.closest('.pannello-editor, [data-apre-pannello]') !== null,
+  )
   const daAscoltare = useRef<number | null>(null)
   const [lavoro, setLavoro] = useState<string | null>(null)
   // la dissolvenza del salto prima di passare a «netto»: tornando indietro riprende quella
@@ -240,7 +277,7 @@ export function SheetEditor({
   }, [serveFine, haFine, branoId, avviso])
 
   const sporco = useMemo(
-    () => nuova || JSON.stringify(bozza) !== JSON.stringify(originale),
+    () => nuova || !uguali(bozza, originale),
     [nuova, bozza, originale],
   )
   useEffect(() => onSporco(sporco), [sporco, onSporco])
@@ -254,14 +291,16 @@ export function SheetEditor({
       avviso(`Non salvata: ${problemi.join(' ')}`)
       return false
     }
-    setLavoro('Salvo…')
+    setLavoro(SALVO)
     try {
-      const salvata = await api.salvaScheda(branoId, bozza)
+      const { scheda: salvata, revisione: mia } = await api.salvaScheda(branoId, bozza)
+      revisioneNota.current = Math.max(revisioneNota.current, mia)
       setOriginale(salvata)
       // il server può normalizzare la scheda: si annota solo se è cambiata davvero
-      setCronologia((c) => (c && JSON.stringify(corrente(c)) !== JSON.stringify(salvata) ? fai(c, salvata, 'Scheda salvata') : c))
+      setCronologia((c) => (c && !uguali(corrente(c), salvata) ? fai(c, salvata, 'Scheda salvata') : c))
       setNuova(false)
       avviso('Scheda salvata')
+      onSalvata?.()
       return true
     } catch (e) {
       avviso(`Non salvata: ${(e as Error).message}`)
@@ -269,8 +308,29 @@ export function SheetEditor({
     } finally {
       setLavoro(null)
     }
-  }, [bozza, sporco, lavoro, branoId, avviso])
+  }, [bozza, sporco, lavoro, branoId, avviso, onSalvata])
   useImperativeHandle(salvataggio, () => salva, [salva])
+
+  // Un altro client o uno strumento ha salvato la scheda di questo brano: la vista del lettore ne conta
+  // i salvataggi, e una revisione più alta di quella che l'editor conosce è «da fuori». Si rilegge una
+  // volta, e se la scheda è diversa da quella che l'editor conosce diventa una voce della cronologia.
+  // Ctrl+Z torna alla bozza di prima, modifiche non salvate comprese.
+  // Mentre il proprio salvataggio è in corso la revisione nuova può essere la sua: si aspetta la risposta.
+  const salvando = lavoro === SALVO
+  const pronta = cronologia !== null
+  useEffect(() => {
+    if (!pronta || salvando || revisione <= revisioneNota.current) return
+    revisioneNota.current = revisione
+    void (async () => {
+      const trovata = await api.scheda(branoId)
+      // un salvataggio partito durante la lettura la supera: la risposta del proprio salvataggio decide
+      if (!trovata || !originale || revisioneNota.current > revisione || uguali(originale, trovata)) return
+      setOriginale(trovata)
+      setNuova(false)
+      setCronologia((c) => (c ? (accogliDaFuori(c, originale, trovata) ?? c) : c))
+      avviso(`Scheda cambiata da fuori: ${tastiDi('annulla', sistemaCorrente())} torna a prima`)
+    })().catch((e: Error) => avviso(e.message))
+  }, [pronta, salvando, revisione, originale, branoId, avviso])
 
   const vaiAlSospetto = useCallback(
     (x: Sospetto) => {
@@ -438,6 +498,9 @@ export function SheetEditor({
   const livelli = zoomPossibili(bozza.durata_s, LIVELLI_ZOOM)
   const livello = Math.min(zoom, livelli.length - 1)
   const pixel = pixelAlSecondoVista(bozza.durata_s, zoom)
+  // col magnete una battuta trascinata vicino a un confine di sezione (inizio, pre-sezione, fine) cade lì
+  const sulConfine = (t: number) =>
+    agganciaAiConfini(t, [...bozza.sezioni.flatMap((s) => (s.pre_s === null ? [s.inizio_s] : [s.pre_s, s.inizio_s])), bozza.fine_s], pixel, agganciaAttivo)
   const ondaUsata = servonoPicchiFini(pixel) && ondaFine?.branoId === branoId ? ondaFine.onda : onda
   const testina = stato.brano?.id === branoId
   // due evidenziazioni (Q14): la sezione che suona e quella su cui si lavora
@@ -476,11 +539,28 @@ export function SheetEditor({
   const analizza = async () => {
     setLavoro(ANALISI)
     try {
-      const { scheda: analisi, sospetti: trovati } = await api.analizza(branoId)
-      modifica(() => analisi, 'Analisi del brano')
+      // con sezioni messe dall'utente l'analisi riparte da quelle: ritocca la sua griglia solo dove
+      // l'audio la smentisce (senza griglia la fa) e le sposta con le battute, senza buttarle; una
+      // scheda nuova prende la bozza intera
+      const proprie = haSezioniProprie(bozza)
+      const richiestaBrano = proprie
+        ? { ...(bozza.griglia ? { griglia: bozza.griglia } : {}), sezioni: bozza.sezioni }
+        : undefined
+      const { scheda: analisi, sospetti: trovati } = await api.analizza(branoId, richiestaBrano)
+      if (proprie) modifica((b) => conAnalisiDelleSezioni(b, analisi), 'Analisi del brano con le tue sezioni')
+      else modifica(() => analisi, 'Analisi del brano')
       setSospetti(trovati)
       setGrigliaProposta(analisi.griglia !== null)
-      avviso('Bozza dell\'analisi pronta: ascoltala, correggila e salva')
+      const regge = JSON.stringify(analisi.griglia) === JSON.stringify(bozza.griglia)
+      avviso(
+        !proprie
+          ? 'Bozza dell\'analisi pronta: ascoltala, correggila e salva'
+          : !bozza.griglia
+            ? 'Griglia fatta sulle tue sezioni, che restano sulle loro battute: ascolta i punti da controllare e salva'
+            : regge
+              ? 'La tua griglia regge: l\'audio non la smentisce, niente da ritoccare'
+              : 'Griglia ritoccata dove i colpi la smentiscono, le tue sezioni seguono le battute: ascolta e salva',
+      )
     } catch (e) {
       avviso(`Analisi non riuscita: ${(e as Error).message}`)
     } finally {
@@ -585,17 +665,6 @@ export function SheetEditor({
     if (!righe.delete(i)) righe.add(i)
     setApertura({ sezioni: bozza.sezioni.length, righe })
   }
-  // il menu del tasto destro: le voci le decide `vociMenuOnda`, qui si eseguono
-  const contestoMenu: ContestoMenuOnda | null = menuOnda && {
-    t: menuOnda.t,
-    scheda: bozza,
-    agganciaAttivo,
-    tratto,
-    rombo: menuOnda.rombo,
-    caricamento: stato.brano?.id === branoId && stato.trasporto === 'caricamento',
-    occupato: lavoro !== null,
-    battuteTratto,
-  }
   const eseguiVoceMenu = (id: IdVoceMenuOnda, c: ContestoMenuOnda) => {
     if (id === 'ascolta') {
       const punto = puntoDelMenu(c)
@@ -609,6 +678,11 @@ export function SheetEditor({
       campo?.select()
     } else if (id === 'analizza-tratto') {
       if (tratto) void analizzaTratto(tratto)
+    } else if (id === 'rinomina-sezione') {
+      // come Invio sulla sezione scelta: il campo del nome si apre sull'onda
+      if (c.sezione === null) return
+      setSelezionata(c.sezione)
+      setRinominando(c.sezione)
     } else {
       const esito = applicaVoceMenuOnda(id, c)
       if (!esito) return
@@ -618,6 +692,31 @@ export function SheetEditor({
       if (esito.scegliMarcatore !== undefined) scegliMarcatore(esito.scegliMarcatore)
       else if (id === 'togli-marcatore') setMarcatoreScelto(null)
     }
+  }
+  // I gruppi di voci del menu in `m`: quelle native che decide `vociMenuOnda` (a gruppi) e quelle delle
+  // estensioni. Il menu mostra i gruppi non vuoti, con una linea in mezzo.
+  const gruppiMenuDi = (m: StatoMenuOnda): VoceDelMenu[][] => {
+    const base = {
+      t: m.t,
+      scheda: bozza,
+      rombo: m.rombo,
+      sezione: m.sezione,
+      caricamento: stato.brano?.id === branoId && stato.trasporto === 'caricamento',
+      occupato: lavoro !== null,
+      battuteTratto,
+    }
+    const extraDi = (c: ContestoMenuOnda): VoceDelMenu[] => vociMenuExtra(contestoEstensioni(c, branoId, setPannello))
+    // sulla riga di una sezione il punto è il suo inizio esatto, senza aggancio né tratto, e restano le voci delle estensioni
+    if (m.riga) return [extraDi({ ...base, agganciaAttivo: false, tratto: null })].filter((g) => g.length > 0)
+    const c: ContestoMenuOnda = { ...base, agganciaAttivo, tratto }
+    const nativi = vociMenuOnda(c).reduce<VoceMenuOnda[][]>((gruppi, v) => {
+      if (gruppi.at(-1)?.[0].gruppo === v.gruppo) gruppi.at(-1)!.push(v)
+      else gruppi.push([v])
+      return gruppi
+    }, [])
+    return [...nativi.map((g) => g.map((v) => ({ ...v, esegui: () => eseguiVoceMenu(v.id, c) }))), extraDi(c)].filter(
+      (g) => g.length > 0,
+    )
   }
   const coda = bozza.durata_s - bozza.fine_s >= CODA_MINIMA_S
   const netto = saltoNetto(bozza.dissolvenze_ms.salto)
@@ -677,6 +776,7 @@ export function SheetEditor({
         <button
           className="icona"
           aria-pressed={pannello === 'registro'}
+          data-apre-pannello
           aria-label="Registro delle modifiche"
           title="Registro delle modifiche: torna a un punto qualsiasi"
           onClick={() => setPannello(pannello === 'registro' ? null : 'registro')}
@@ -686,6 +786,7 @@ export function SheetEditor({
         <button
           className="icona"
           aria-pressed={pannello === 'guida-tempo'}
+          data-apre-pannello
           aria-label="Guida al tempo"
           title="Guida al tempo: le ricette per tempo, rampe, metro e tap tempo"
           data-aiuto="guida-tempo"
@@ -693,6 +794,7 @@ export function SheetEditor({
         >
           <IconaGuida />
         </button>
+        <PulsantiPannelliExtra aperto={pannello} onScegli={setPannello} />
         <button
           className="icona aiuto"
           aria-label="Scorciatoie"
@@ -726,6 +828,7 @@ export function SheetEditor({
             <GuidaTempo sistema={sistema} />
           </div>
         )}
+        <PannelloExtraAperto id={pannello} branoId={branoId} sporco={sporco} />
       </header>
 
       {problemi.length > 0 && (
@@ -1007,13 +1110,9 @@ export function SheetEditor({
         }}
         onPrendiGriglia={() => (grigliaPresa.current = bozza.griglia)}
         onSpostaGriglia={(delta) => grigliaPresa.current && setGriglia(spostaGriglia(grigliaPresa.current, delta), 'Spostata la griglia', gesto('griglia'))}
-        onSpostaBattuta={(n, t, sola) => grigliaPresa.current && setGriglia(spostaBattuta(grigliaPresa.current, n, t, sola), `Spostata la battuta ${n}`, gesto('battuta'))}
-        onStiraBattuta={(n, t) => grigliaPresa.current && setGriglia(stiraFinoA(grigliaPresa.current, n, t), `Stirato il tratto fino alla battuta ${n}`, gesto('battuta'))}
+        onSpostaBattuta={(n, t, sola) => grigliaPresa.current && setGriglia(spostaBattuta(grigliaPresa.current, n, sulConfine(t), sola), `Spostata la battuta ${n}`, gesto('battuta'))}
+        onStiraBattuta={(n, t) => grigliaPresa.current && setGriglia(stiraFinoA(grigliaPresa.current, n, sulConfine(t)), `Stirato il tratto fino alla battuta ${n}`, gesto('battuta'))}
         rinominando={rinominando}
-        onAvviaRinomina={(i) => {
-          setSelezionata(i)
-          setRinominando(i)
-        }}
         onRinomina={(i, nome) => modifica((b) => rinomina(b, i, nome), `Rinominata in ${nome}`, gesto(`nome-${i}`))}
         onFineRinomina={() => setRinominando(null)}
         onTogliMarcatore={togliMarcatoreN}
@@ -1036,7 +1135,7 @@ export function SheetEditor({
           // si lavora sul tratto: Canc non deve togliere un marcatore scelto prima
           setMarcatoreScelto(null)
         }}
-        onMenu={({ x, y, t, rombo }) => setMenuOnda({ apertura: { x, y }, t, rombo })}
+        onMenu={({ x, y, t, rombo, sezione }) => setMenuOnda({ apertura: { x, y }, t, rombo, sezione })}
         onTrattoTraMarcatori={(t) => {
           const tra = g ? trattoDelMarcatore(g, t, bozza.durata_s) : null
           if (!tra) return
@@ -1049,6 +1148,7 @@ export function SheetEditor({
           setTratto(nuovo && trattoAgganciato(nuovo, g, agganciaAttivo && !libero))
           setBattuteTratto(null)
         }}
+        strati={<StratiExtra branoId={branoId} scheda={bozza} pixelAlSecondo={pixel} apriPannello={setPannello} />}
         sospetti={sospetti}
         onSospetto={vaiAlSospetto}
         onDoppioClic={doppioClic}
@@ -1057,7 +1157,7 @@ export function SheetEditor({
         onPre={pre}
       />
 
-      {menuOnda && contestoMenu && (
+      {menuOnda && (
         <MenuAzioni
           etichetta="Azioni sull'onda"
           senzaPulsante
@@ -1066,24 +1166,27 @@ export function SheetEditor({
             if (a === null) setMenuOnda(null)
           }}
         >
-          {vociMenuOnda(contestoMenu).map((v, i, voci) => (
-            <Fragment key={v.id}>
-              {i > 0 && voci[i - 1].gruppo !== v.gruppo && <hr />}
-              <button
-                role="menuitem"
-                className={v.dettaglio || v.scorciatoia ? 'con-dettaglio' : undefined}
-                aria-disabled={!v.attiva || undefined}
-                title={v.motivo}
-                onClick={() => eseguiVoceMenu(v.id, contestoMenu)}
-              >
-                {v.etichetta}
-                {(v.dettaglio || v.scorciatoia) && (
-                  <span className="dettaglio">
-                    {v.dettaglio}
-                    {v.scorciatoia && <kbd className="tasto-voce">{tastiDi(v.scorciatoia, sistema)}</kbd>}
-                  </span>
-                )}
-              </button>
+          {gruppiMenuDi(menuOnda).map((voci, g) => (
+            <Fragment key={g}>
+              {g > 0 && <hr />}
+              {voci.map((v) => (
+                <button
+                  key={v.id}
+                  role="menuitem"
+                  className={v.dettaglio || v.scorciatoia ? 'con-dettaglio' : undefined}
+                  aria-disabled={v.attiva === false || undefined}
+                  title={v.motivo}
+                  onClick={() => v.esegui()}
+                >
+                  {v.etichetta}
+                  {(v.dettaglio || v.scorciatoia) && (
+                    <span className="dettaglio">
+                      {v.dettaglio}
+                      {v.scorciatoia && <kbd className="tasto-voce">{tastiDi(v.scorciatoia, sistema)}</kbd>}
+                    </span>
+                  )}
+                </button>
+              ))}
             </Fragment>
           ))}
         </MenuAzioni>
@@ -1207,13 +1310,28 @@ export function SheetEditor({
           <tbody>
             {bozza.sezioni.map((s, i) => (
               <Fragment key={i}>
-              <tr className={classiRiga(i)} onClick={() => setSelezionata(i)}>
+              <tr
+                className={classiRiga(i)}
+                onClick={() => setSelezionata(i)}
+                onContextMenu={(e) => {
+                  // un campo di testo tiene il suo menu (copia, incolla); la riga ne ha uno solo se le estensioni hanno voci per lei
+                  if ((e.target as HTMLElement).closest('input, textarea')) return
+                  const m: StatoMenuOnda = { apertura: { x: e.clientX, y: e.clientY }, t: s.inizio_s, rombo: null, sezione: i, riga: true }
+                  if (gruppiMenuDi(m).length === 0) return
+                  e.preventDefault()
+                  setMenuOnda(m)
+                }}
+              >
                 <td>
-                  {suona === i && (
-                    <span className="in-riproduzione" role="img" aria-label="In riproduzione" title="In riproduzione">
-                      <IconaAscolta size={12} />
-                    </span>
-                  )}
+                  {/* il play sta accanto al nome e diventa ciano mentre la sezione suona */}
+                  <button
+                    className={`icona ascolta-sezione${suona === i ? ' in-riproduzione' : ''}`}
+                    onClick={() => ascolta(derivate[i].pre_s)}
+                    aria-label={`Ascolta ${s.nome}`}
+                    title={suona === i ? 'In riproduzione: riascolta da dove si entra in questa sezione' : 'Ascolta da dove si entra in questa sezione'}
+                  >
+                    <IconaAscolta />
+                  </button>
                   <input className="nome" value={s.nome} aria-label="Nome della sezione" onChange={(e) => modifica((b) => rinomina(b, i, e.target.value), `Rinominata in ${e.target.value}`, gesto(`nome-${i}`))} />
                   {derivate[i].vuota && (
                     <span className="avviso-vuota" title="La pre-sezione dopo copre tutto il corpo: questa sezione non va in loop">
@@ -1302,14 +1420,6 @@ export function SheetEditor({
                     }
                   >
                     <IconaAvanzate />
-                  </button>
-                  <button
-                    className="icona"
-                    onClick={() => ascolta(derivate[i].pre_s)}
-                    aria-label={`Ascolta ${s.nome}`}
-                    title="Ascolta da dove si entra in questa sezione"
-                  >
-                    <IconaAscolta />
                   </button>
                   <button
                     className="icona pericolo"

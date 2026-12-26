@@ -4,6 +4,11 @@ import { defineConfig } from 'vitest/config'
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react()],
+  // una sola variabile per interfaccia e app (packaging/spec_support.py): con "1", `make release`,
+  // gli strumenti privati di sviluppo restano fuori dal bundle (src/estensioni-caricate.ts)
+  define: {
+    'import.meta.env.BARDLOOP_SENZA_PRIVATO': JSON.stringify(process.env.BARDLOOP_SENZA_PRIVATO ?? ''),
+  },
   build: {
     // le icone dei suoni restano file a parte: dentro il JS peserebbero 300 kB anche a chi non le vede
     assetsInlineLimit: (file) => (/[\\/]icone-suoni[\\/]/.test(file) ? false : undefined),

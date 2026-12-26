@@ -164,7 +164,8 @@ def test_end_during_a_loaded_handover_goes_on_with_the_handover(repeat: RepeatMo
 
     state, commands = run(state, p.Ended(0))
 
-    assert commands[-2:] == [p.Stop(0, 3000), p.Play(1, 10_000, 3000)]
+    # il brano dopo parte dall'inizio, anche in adaptive (m19.24)
+    assert commands[-2:] == [p.Stop(0, 3000), p.Play(1, 0, 3000)]
     assert state.current_track == T3 and state.queue_index == 1
 
 

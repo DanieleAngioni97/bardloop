@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import './index.css'
 import App from './App.tsx'
 import { applicaTema } from './temi-caricati'
+import { caricaEstensioni } from './estensioni-caricate'
 import { predefiniti } from './lib/predefiniti'
 import { scelteIniziali } from './lib/temi'
 import { preferenze } from './lib/preferenze'
@@ -13,8 +14,8 @@ import { preferenze } from './lib/preferenze'
 const iniziali = scelteIniziali(document.documentElement)
 if (iniziali) applicaTema(iniziali)
 
-// preferenze e predefiniti arrivano dal server prima del primo disegno: i componenti li leggono subito.
-void Promise.all([preferenze.carica(), predefiniti.carica()]).then(() => {
+// preferenze, predefiniti ed estensioni arrivano prima del primo disegno: i componenti li leggono subito.
+void Promise.all([preferenze.carica(), predefiniti.carica(), caricaEstensioni()]).then(() => {
   applicaTema(predefiniti.valori())
   createRoot(document.getElementById('root')!).render(
     <StrictMode>

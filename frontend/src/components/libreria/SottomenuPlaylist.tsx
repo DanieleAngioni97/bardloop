@@ -24,7 +24,7 @@ const Freccia = () => (
 /**
  * La voce «Aggiungi alla playlist» del menu di un brano, con il suo sottomenu laterale, come su Tidal:
  * «Crea una nuova playlist», poi quelle usate di recente e tutte le altre. Si apre al passaggio del mouse,
- * al clic e da tastiera con →; ← o Esc lo chiudono e riportano il fuoco sulla voce. Le playlist che hanno
+ * al clic e da tastiera con →; ← o Esc lo chiudono e riportano il fuoco sulla voce, un clic fuori chiude tutto. Le playlist che hanno
  * già tutti i brani restano visibili ma spente. La tendina sotto (MenuAzioni) chiude tutto dopo una scelta.
  */
 export function SottomenuPlaylist({ ids, esclusa, onCrea, onScegli }: Props) {
@@ -32,17 +32,9 @@ export function SottomenuPlaylist({ ids, esclusa, onCrea, onScegli }: Props) {
   const radice = useRef<HTMLDivElement>(null)
   const [aperto, setAperto] = useState<{ daTastiera: boolean } | null>(null)
 
-  // il mouse che passa su un'altra voce della tendina chiude il sottomenu
+  // aperto, resta aperto finché non si sceglie, si preme Esc o ← o si clicca fuori: il mouse che passa
+  // sulle altre voci per raggiungerlo (spostato in alto vicino al bordo della finestra) non lo chiude
   const eAperto = aperto !== null
-  useEffect(() => {
-    const tendina = radice.current?.closest('[role="menu"]')
-    if (!eAperto || !tendina) return
-    const passa = (e: Event) => {
-      if (!radice.current?.contains(e.target as Node)) setAperto(null)
-    }
-    tendina.addEventListener('mouseover', passa)
-    return () => tendina.removeEventListener('mouseover', passa)
-  }, [eAperto])
 
   return (
     <div ref={radice} className="voce-con-sotto">

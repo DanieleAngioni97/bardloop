@@ -78,6 +78,19 @@ def test_select_paths_keeps_listed_prefixes_and_drops_excluded() -> None:
     assert select_paths(tracked, rules) == ["README.md", "docs/guida/uso.md", "src/a.py"]
 
 
+def test_private_dev_folders_never_reach_the_showcase() -> None:
+    from scripts.pubblica import RULES, read_rules
+
+    tracked = [
+        "src/lettore/api/app.py",
+        "src/lettore/privato/__init__.py",
+        "frontend/src/privato/Commenti.tsx",
+        "tests/privato/test_versioni.py",
+    ]
+
+    assert select_paths(tracked, read_rules(RULES)) == ["src/lettore/api/app.py"]
+
+
 def test_export_replaces_the_tree_but_keeps_git(tmp_path: Path) -> None:
     target = tmp_path / "pubblico"
     (target / ".git").mkdir(parents=True)
@@ -413,6 +426,16 @@ PRIVATE_PATHS = [
     "docs/architettura.md",
     "docs/da-verificare.md",
     "docs/piani/",
+    # strumenti di sviluppo privati: maestri AI, MCP orecchie, misura dell'analisi
+    "tools/",
+    ".mcp.json",
+    "sviluppo.mk",
+    "scripts/misura_analisi.py",
+    "tests/test_misura_analisi.py",
+    "scripts/golden_set.py",
+    "tests/test_golden_set.py",
+    "docs/analisi-misura.md",
+    "docs/analisi-stato-dell-arte.md",
 ]
 
 
@@ -440,6 +463,14 @@ def test_whitelist_leaves_the_thread_the_claude_folder_and_work_notes_out() -> N
     assert [path for path in published if _is_private(path)] == []
 
 
+def test_public_makefile_does_not_name_the_private_dev_tools() -> None:
+    from scripts.pubblica import ROOT
+
+    makefile = (ROOT / "Makefile").read_text(encoding="utf-8")
+
+    assert [w for w in ("tools/orecchie", "misura_analisi", "maestri") if w in makefile] == []
+
+
 def test_whitelist_does_not_even_name_the_private_paths() -> None:
     from scripts.pubblica import RULES, read_rules
 
@@ -463,6 +494,20 @@ def test_whitelist_selects_nothing_private_from_a_synthetic_tree() -> None:
     ]
 
     assert select_paths(tracked, read_rules(RULES)) == ["README.md", "src/lettore/app.py"]
+
+
+def test_whitelist_leaves_the_private_dev_scripts_out_of_a_synthetic_tree() -> None:
+    from scripts.pubblica import RULES, read_rules, select_paths
+
+    tracked = [
+        "scripts/misura_analisi.py",
+        "tests/test_misura_analisi.py",
+        "scripts/golden_set.py",
+        "tests/test_golden_set.py",
+        "scripts/doctor.py",
+    ]
+
+    assert select_paths(tracked, read_rules(RULES)) == ["scripts/doctor.py"]
 
 
 def test_whitelist_publishes_nvmrc_because_the_ci_reads_it() -> None:

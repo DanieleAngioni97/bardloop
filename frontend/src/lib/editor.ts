@@ -1,6 +1,7 @@
 import { predefiniti } from './predefiniti'
 import { battitiDi, battutaIn, battutaPiuVicina, fissa, inizioBattuta, togliMarcatore, type Griglia } from './tempo'
 import type { Sospetto } from '../api'
+import { PRESA_BATTUTA_PX } from './gesti-battuta'
 
 /** La scheda come la salva il backend (docs/architettura.md §5.1). */
 export type SezioneScheda = {
@@ -53,6 +54,21 @@ export function aggancia(t: number, griglia: Griglia | null, attivo: boolean): n
   const prima = inizioBattuta(griglia, n)
   const dopo = inizioBattuta(griglia, n + 1)
   return Math.max(0, t - prima <= dopo - t ? prima : dopo)
+}
+
+/** Col magnete, una battuta trascinata vicino al confine di una sezione (entro la presa del clic) cade
+ * esattamente lì: a mano non si centra un confine al millisecondo. */
+export function agganciaAiConfini(t: number, confini: readonly number[], pixelAlSecondo: number, attivo: boolean): number {
+  if (!attivo || pixelAlSecondo <= 0) return t
+  let vicino = t
+  let distanza = PRESA_BATTUTA_PX / pixelAlSecondo
+  for (const c of confini) {
+    if (Math.abs(c - t) <= distanza) {
+      vicino = c
+      distanza = Math.abs(c - t)
+    }
+  }
+  return vicino
 }
 
 /**
@@ -140,6 +156,23 @@ export const GRIGLIA_INIZIALE: Griglia = fissa(120, 0, 4)
 /** La bozza con la griglia proposta dall'analisi; sezioni, END e dissolvenze restano quelle dell'utente. */
 export function conGrigliaProposta(bozza: Scheda, analisi: Scheda): Scheda {
   return { ...bozza, griglia: analisi.griglia ?? GRIGLIA_INIZIALE }
+}
+
+/** Vero se la scheda ha sezioni messe dall'utente: più della sola INTRO di una scheda nuova, o
+ * quell'INTRO cambiata (nome, inizio, pre-sezione, come finisce, giro o dissolvenza). */
+export function haSezioniProprie(scheda: Scheda): boolean {
+  if (scheda.sezioni.length !== 1) return scheda.sezioni.length > 1
+  const { nome, inizio_s, pre_s, a_fine, giro_battute, dissolvenza_ms } = scheda.sezioni[0]
+  const diPartenza =
+    nome === 'INTRO' && inizio_s === 0 && pre_s === null && a_fine === 'loop' && giro_battute === undefined && dissolvenza_ms === undefined
+  return !diPartenza
+}
+
+/** La bozza con griglia e sezioni dell'analisi a cascata, che ha spostato le sezioni dell'utente sulle sue
+ * battute: i loro nomi e le loro scelte tornano com'erano. END e dissolvenze restano quelle della bozza. */
+export function conAnalisiDelleSezioni(bozza: Scheda, analisi: Scheda): Scheda {
+  const stesse = analisi.sezioni.length === bozza.sezioni.length
+  return { ...bozza, griglia: analisi.griglia ?? bozza.griglia, sezioni: stesse ? analisi.sezioni : bozza.sezioni }
 }
 
 function nomeNuovo(scheda: Scheda): string {

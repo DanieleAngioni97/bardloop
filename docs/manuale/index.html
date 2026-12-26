@@ -371,7 +371,7 @@ footer.piede { max-width: 46rem; margin: 0 auto; padding-top: 2rem; border-top: 
 <section class="capitolo" id="cos-e" aria-labelledby="t-cos-e">
   <h1 id="t-cos-e">Bardloop</h1>
   <p class="esito">Bardloop è un lettore musicale per chi fa da master nei giochi di ruolo. Suona la musica che hai sul computer e, quando la scena cambia, porta il brano nella parte giusta <strong>a tempo, sulla battuta, con una dissolvenza</strong>. Come la musica dei videogiochi, ma la regia la fai tu.</p>
-  <p>Facciamo un esempio, che ritroverai in tutto il manuale. Il gruppo esplora la tana di un drago e tu suoni <em>Il drago si sveglia</em>. Il brano è diviso in quattro <strong>sezioni</strong>: INTRO, ESPLORAZIONE, BATTAGLIA e CODA. Finché i personaggi esplorano, ESPLORAZIONE si ripete senza fine. Quando il drago apre gli occhi, clicchi BATTAGLIA: la musica aspetta l'inizio della battuta successiva e ci entra sfumando, senza silenzi e senza salti bruschi.</p>
+  <p>Facciamo un esempio, che ritroverai in tutto il manuale. Il gruppo esplora la tana di un drago e tu suoni <em>Il drago si sveglia</em>. Il brano è diviso in quattro <strong>sezioni</strong>: INTRO, ESPLORAZIONE, BATTAGLIA e CODA. Finché i personaggi esplorano, ESPLORAZIONE si ripete senza fine. Quando il drago apre gli occhi, clicchi BATTAGLIA: la musica aspetta la fine della sezione in corso e ci entra sfumando, senza silenzi e senza salti bruschi.</p>
 
   <div class="prova" id="prova" aria-labelledby="t-prova">
     <h3 id="t-prova">Prova qui: il drago si sveglia</h3>
@@ -578,8 +578,11 @@ footer.piede { max-width: 46rem; margin: 0 auto; padding-top: 2rem; border-top: 
         <tr><td><kbd>↑</kbd> <kbd>↓</kbd></td><td>alza / abbassa il volume</td><td>ovunque</td></tr>
         <tr><td><kbd>S</kbd></td><td>passa alla sezione successiva, al prossimo giro di battute</td><td>ovunque, con un brano in Adaptive</td></tr>
         <tr><td><kbd>N</kbd></td><td>passa al brano successivo</td><td>ovunque; nell'editor della scheda crea una sezione</td></tr>
-        <tr><td><kbd>→</kbd> <kbd>←</kbd></td><td>sezione dopo o prima, alla fine del giro di loop</td><td>brano in Adaptive</td></tr>
+        <tr><td><kbd>→</kbd> <kbd>←</kbd></td><td>sezione dopo o prima, alla fine della sezione in corso</td><td>brano in Adaptive</td></tr>
         <tr><td><kbd>Maiuscolo</kbd> + <kbd>→</kbd> <kbd>←</kbd></td><td>sezione dopo o prima, al prossimo giro di battute</td><td>brano in Adaptive</td></tr>
+        <tr><td><kbd>Cmd</kbd> + <kbd>Maiuscolo</kbd> + <kbd>→</kbd> <kbd>←</kbd> (<kbd>Ctrl</kbd> + <kbd>Maiuscolo</kbd> su Windows)</td><td>sezione dopo o prima, subito</td><td>brano in Adaptive</td></tr>
+        <tr><td><kbd>Maiuscolo</kbd> + clic su una sezione</td><td>cambia al prossimo giro di battute</td><td>striscia delle sezioni, riquadri delle sezioni negli elenchi</td></tr>
+        <tr><td><kbd>Maiuscolo</kbd> + <kbd>Cmd</kbd> + clic (<kbd>Maiuscolo</kbd> + <kbd>Ctrl</kbd> + clic su Windows), o doppio clic su una sezione</td><td>cambia subito</td><td>striscia delle sezioni, riquadri delle sezioni negli elenchi</td></tr>
         <tr><td><kbd>1</kbd> … <kbd>0</kbd>, <kbd>Q</kbd> <kbd>W</kbd> <kbd>E</kbd> …</td><td>il suono del riquadro corrispondente</td><td>pagina di una soundboard</td></tr>
         <tr><td><kbd>Esc</kbd></td><td>sfuma tutta la soundboard in 2 secondi</td><td>ovunque, se la soundboard suona</td></tr>
         <tr><td><kbd>Maiuscolo</kbd> + <kbd>Esc</kbd></td><td>ferma subito la soundboard</td><td>ovunque, se la soundboard suona</td></tr>
@@ -618,8 +621,8 @@ footer.piede { max-width: 46rem; margin: 0 auto; padding-top: 2rem; border-top: 
   <ol class="passi">
     <li><strong>Fai partire il brano</strong> con un doppio clic nella pagina Brani.</li>
     <li><strong>Premi Adaptive</strong>, nella barra del lettore. Sopra compare la <strong>striscia delle sezioni</strong>: un pulsante per sezione, largo quanto la sezione dura. Quella accesa in ciano è la sezione che suona.</li>
-    <li><strong>Clicca la sezione che vuoi</strong>, qui BATTAGLIA. Il pulsante diventa ambra, in attesa, e sotto la striscia leggi fra quanto arriva il cambio, per esempio «BATTAGLIA tra 0,4 s, alla prossima battuta».</li>
-    <li><strong>Alla battuta successiva</strong> il brano salta in BATTAGLIA con la dissolvenza, e BATTAGLIA si ripete finché non scegli altro.
+    <li><strong>Clicca la sezione che vuoi</strong>, qui BATTAGLIA. Il pulsante diventa ambra, in attesa, e la barra del lettore mostra quante battute mancano al cambio, con un puntino per ogni battito della battuta in corso: pieni quelli già passati. Senza griglia delle battute leggi «tra X s, alla prossima battuta».</li>
+    <li><strong>Alla fine della sezione in corso</strong> il brano salta in BATTAGLIA con la dissolvenza, e BATTAGLIA si ripete finché non scegli altro.
       <figure>
         <div class="clip-cornice">
           <video muted loop playsinline controls preload="none" poster="video/adaptive-salto.jpg" aria-label="Video: il brano suona in Plain, si preme Adaptive, compare la striscia delle sezioni con ESPLORAZIONE accesa; un clic su BATTAGLIA la rende ambra in attesa, poi la musica salta in BATTAGLIA."><source src="video/adaptive-salto.mp4" type="video/mp4"></video>
@@ -631,20 +634,24 @@ footer.piede { max-width: 46rem; margin: 0 auto; padding-top: 2rem; border-top: 
   </ol>
   <p>Cambi idea prima del salto? Clicca un'altra sezione: la nuova scelta sostituisce la precedente. Anche trascinare la barra di posizione sceglie una sezione: il brano riparte da quel punto e poi si ripete nella sezione in cui sei caduto.</p>
 
-  <h3>Con la tastiera: due tempi per cambiare</h3>
+  <h3>Tre tempi per cambiare</h3>
   <div class="tabella">
     <table>
-      <thead><tr><th scope="col">Tasti</th><th scope="col">Quando avviene il cambio</th></tr></thead>
+      <thead><tr><th scope="col">Comando</th><th scope="col">Quando avviene il cambio</th></tr></thead>
       <tbody>
-        <tr><td><kbd>→</kbd> <kbd>←</kbd></td><td class="a-capo">sezione dopo o prima, <strong>alla fine del giro di loop</strong> della sezione in cui sei</td></tr>
-        <tr><td><kbd>Maiuscolo</kbd> + <kbd>→</kbd> <kbd>←</kbd></td><td class="a-capo">sezione dopo o prima, <strong>al prossimo giro di battute</strong>, come con un clic</td></tr>
+        <tr><td>clic su una sezione</td><td class="a-capo"><strong>alla fine della sezione in corso</strong></td></tr>
+        <tr><td><kbd>Maiuscolo</kbd> + clic su una sezione</td><td class="a-capo"><strong>al prossimo giro di battute</strong></td></tr>
+        <tr><td><kbd>Maiuscolo</kbd> + <kbd>Cmd</kbd> + clic (<kbd>Maiuscolo</kbd> + <kbd>Ctrl</kbd> + clic su Windows), o doppio clic su una sezione</td><td class="a-capo"><strong>subito</strong></td></tr>
+        <tr><td><kbd>→</kbd> <kbd>←</kbd></td><td class="a-capo">sezione dopo o prima, <strong>alla fine della sezione in corso</strong></td></tr>
+        <tr><td><kbd>Maiuscolo</kbd> + <kbd>→</kbd> <kbd>←</kbd></td><td class="a-capo">sezione dopo o prima, <strong>al prossimo giro di battute</strong></td></tr>
+        <tr><td><kbd>Cmd</kbd> + <kbd>Maiuscolo</kbd> + <kbd>→</kbd> <kbd>←</kbd> (<kbd>Ctrl</kbd> + <kbd>Maiuscolo</kbd> su Windows)</td><td class="a-capo">sezione dopo o prima, <strong>subito</strong></td></tr>
         <tr><td><kbd>S</kbd></td><td class="a-capo">sezione successiva</td></tr>
       </tbody>
     </table>
   </div>
 
   <h3>Passare a un altro brano, da una sezione precisa</h3>
-  <p>Nella pagina Brani, sotto i brani con scheda, ci sono i riquadri con i nomi delle loro sezioni. Un clic sulla sezione di un altro brano prepara il passaggio a quel brano: alla battuta successiva il brano in corso sfuma e il nuovo parte da quella sezione. Così passi dalla tana del drago all'agguato nel bosco senza fermare la musica.</p>
+  <p>Nella pagina Brani, sotto i brani con scheda, ci sono i riquadri con i nomi delle loro sezioni. Un clic sulla sezione di un altro brano prepara il passaggio a quel brano, con le stesse regole: alla fine della sezione in corso il brano che suona sfuma e il nuovo parte da quella sezione. Per passare subito usa <kbd>Maiuscolo</kbd> + <kbd>Cmd</kbd> + clic (<kbd>Maiuscolo</kbd> + <kbd>Ctrl</kbd> + clic su Windows) o il doppio clic. Così passi dalla tana del drago all'agguato nel bosco senza fermare la musica.</p>
   <figure>
     <div class="clip-cornice">
       <video muted loop playsinline controls preload="none" poster="video/altro-brano.jpg" aria-label="Video: mentre Il drago si sveglia suona in ESPLORAZIONE, un clic sul riquadro STEALTH di Agguato nel bosco lo rende ambra; alla battuta parte Agguato nel bosco dalla sezione STEALTH."><source src="video/altro-brano.mp4" type="video/mp4"></video>
@@ -672,7 +679,7 @@ footer.piede { max-width: 46rem; margin: 0 auto; padding-top: 2rem; border-top: 
       <dt>Il pulsante Adaptive non si accende</dt>
       <dd>Il brano non ha una scheda: senza scheda si ascolta solo in Plain. Preparala con il <a href="#editor">prossimo capitolo</a>.</dd>
       <dt>Il cambio non arriva subito</dt>
-      <dd>È voluto: il brano aspetta l'inizio della battuta, o del giro, perché il cambio resti a tempo. Sotto la striscia leggi quanto manca.</dd>
+      <dd>È voluto: un clic aspetta la fine della sezione in corso, e <kbd>Maiuscolo</kbd> + clic il prossimo giro di battute, perché il cambio resti a tempo. La barra del lettore mostra quante battute mancano. Per cambiare subito usa <kbd>Maiuscolo</kbd> + <kbd>Cmd</kbd> + clic (<kbd>Maiuscolo</kbd> + <kbd>Ctrl</kbd> + clic su Windows) o il doppio clic.</dd>
       <dt>Il cambio arriva subito, fuori tempo</dt>
       <dd>Il brano non ha una griglia delle battute (succede con i brani senza tempo regolare): i cambi avvengono subito, con la dissolvenza.</dd>
     </dl>
@@ -730,7 +737,7 @@ footer.piede { max-width: 46rem; margin: 0 auto; padding-top: 2rem; border-top: 
     <li><strong>Metronomo</strong>: serve solo nell'editor. Si spegne da solo quando chiudi l'editor, cambi pagina o cambi brano.</li>
     <li><strong>Segnaposto</strong>: la linea con un nome che segna dove comincia una sezione. Una sezione va da un segnaposto al successivo.</li>
     <li><strong>Spostare</strong>: trascina il segnaposto. Con l'aggancio attivo (l'icona della calamita) si aggancia alla battuta più vicina; tieni premuto <kbd>Maiuscolo</kbd> per sospenderlo.</li>
-    <li><strong>Aggiungere</strong>: il pulsante <strong>Nuova sezione al cursore</strong>, oppure <kbd>N</kbd>. <strong>Rinominare</strong>: <kbd>Invio</kbd> o doppio clic sul nome, oppure scrivi nella tabella. <strong>Eliminare</strong>: <kbd>Canc</kbd>, oppure il cestino nella tabella; il tratto passa alla sezione precedente.</li>
+    <li><strong>Aggiungere</strong>: il pulsante <strong>Nuova sezione al cursore</strong>, oppure <kbd>N</kbd>. <strong>Rinominare</strong>: <kbd>Invio</kbd>, oppure tasto destro sul nome e <strong>Rinomina</strong>, oppure scrivi nella tabella. Un doppio clic sul nome o sul segnaposto fa suonare dall'inizio della sezione. <strong>Eliminare</strong>: <kbd>Canc</kbd>, oppure il cestino nella tabella; il tratto passa alla sezione precedente.</li>
     <li><strong>Nomi standard</strong>: il pulsante rinomina tutte le sezioni in ordine di inizio, INTRO, A, B, C…; la fine resta END. <kbd>Cmd</kbd> + <kbd>Z</kbd> li riporta indietro.</li>
   </ul>
 
@@ -828,7 +835,7 @@ footer.piede { max-width: 46rem; margin: 0 auto; padding-top: 2rem; border-top: 
     <li><strong>Fine di una sezione</strong>: una sezione finisce dove comincia la successiva, oppure dove comincia la pre-sezione della successiva.</li>
     <li><strong>A fine sezione</strong>: una sezione che <strong>si ripete</strong> torna al suo inizio; una che <strong>prosegue</strong> passa nella successiva.</li>
     <li><strong>Pre-sezione</strong>: un tratto facoltativo prima di una sezione, per esempio un crescendo di qualche secondo. Si sente solo quando <strong>entri</strong> nella sezione da un'altra; il loop della sezione non la ripete, e il loop della sezione prima non la suona mai. In <em>Il drago si sveglia</em>, BATTAGLIA ha una pre-sezione: il tratto a righe nella striscia.</li>
-    <li><strong>Entrare in una sezione</strong>: alla battuta (o al giro) successiva il brano salta all'inizio della pre-sezione, se c'è, altrimenti all'inizio della sezione, con la dissolvenza.</li>
+    <li><strong>Entrare in una sezione</strong>: alla fine della sezione in corso (al prossimo giro di battute con <kbd>Maiuscolo</kbd>, subito con <kbd>Maiuscolo</kbd> + <kbd>Cmd</kbd> + clic, <kbd>Maiuscolo</kbd> + <kbd>Ctrl</kbd> + clic su Windows, o il doppio clic) il brano salta all'inizio della pre-sezione, se c'è, altrimenti all'inizio della sezione, con la dissolvenza.</li>
     <li><strong>Richiesta in attesa</strong>: dal clic al salto il pulsante resta in attesa; una scelta nuova sostituisce la precedente.</li>
     <li><strong>Dissolvenze a potenza costante</strong>: durante una dissolvenza il volume percepito non cala a metà.</li>
   </ul>

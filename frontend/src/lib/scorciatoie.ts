@@ -122,6 +122,18 @@ export const SCORCIATOIE: VoceScorciatoia[] = [
   },
   {
     gruppo: 'riproduzione',
+    tasti: ['Mod+Maiusc+→'],
+    descrizione: 'Sezione dopo, subito: netta o in dissolvenza come dice la scheda (brano adaptive)',
+    azione: 'sezione-successiva-subito',
+  },
+  {
+    gruppo: 'riproduzione',
+    tasti: ['Mod+Maiusc+←'],
+    descrizione: 'Sezione prima, subito: netta o in dissolvenza come dice la scheda (brano adaptive)',
+    azione: 'sezione-precedente-subito',
+  },
+  {
+    gruppo: 'riproduzione',
     tasti: ['Maiusc+→'],
     descrizione: 'Avanti di 5 secondi (brano non adaptive)',
     azione: 'salto-avanti',
@@ -350,7 +362,8 @@ export const SCORCIATOIE: VoceScorciatoia[] = [
     descrizione: 'Rinomina la sezione selezionata sull\'onda',
     comando: 'rinomina-sezione',
   },
-  { gruppo: 'editor-sezioni', tasti: ['Doppio clic'], descrizione: 'Sul nome di una sezione: la rinomina' },
+  { gruppo: 'editor-sezioni', tasti: ['Doppio clic'], descrizione: "Sul segnaposto o sul nome di una sezione: suona dall'inizio della sezione" },
+  { gruppo: 'editor-sezioni', tasti: ['Clic destro'], descrizione: 'Sul segnaposto o sul nome di una sezione: il menu con «Rinomina»' },
   { gruppo: 'editor-sezioni', tasti: ['Alt+↑'], descrizione: 'Seleziona la sezione prima', comando: 'sezione-prima' },
   { gruppo: 'editor-sezioni', tasti: ['Alt+↓'], descrizione: 'Seleziona la sezione dopo', comando: 'sezione-dopo' },
   { gruppo: 'editor-sezioni', tasti: ['Trascina'], descrizione: 'Il segnaposto di una sezione: ne sposta l\'inizio' },

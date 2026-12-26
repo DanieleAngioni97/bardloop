@@ -45,10 +45,10 @@ describe('vociFisse', () => {
   })
 
   it('il brano che sta arrivando (passaggio iniziato) resta dov’è', () => {
-    expect(vociFisse(prossimi, { brano: 'c', sezione: null, caricato: false })).toBe(1)
+    expect(vociFisse(prossimi, { brano: 'c', sezione: null, caricato: false, titolo: 'c', nome_sezione: null, al_secondo: null })).toBe(1)
   })
 
   it('un passaggio verso un brano non in testa ai prossimi non ferma niente', () => {
-    expect(vociFisse(prossimi, { brano: 'd', sezione: null, caricato: false })).toBe(0)
+    expect(vociFisse(prossimi, { brano: 'd', sezione: null, caricato: false, titolo: 'd', nome_sezione: null, al_secondo: null })).toBe(0)
   })
 })

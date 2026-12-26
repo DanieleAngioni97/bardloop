@@ -8,6 +8,7 @@ import {
   type Scheda,
 } from './editor'
 import type { IdScorciatoia } from './scorciatoie'
+import type { ContestoVoceExtra } from './estensioni'
 import { aggiungiMarcatore, battutaPiuVicina, daDueBattute, formatBattute, formatMinutiSecondi, unoQui } from './tempo'
 
 export type IdVoceMenuOnda =
@@ -19,6 +20,7 @@ export type IdVoceMenuOnda =
   | 'rampa'
   | 'analizza-tratto'
   | 'togli-marcatore'
+  | 'rinomina-sezione'
 
 export type VoceMenuOnda = {
   id: IdVoceMenuOnda
@@ -42,6 +44,8 @@ export type ContestoMenuOnda = {
   tratto: { da: number; a: number } | null
   /** La battuta del marcatore di tempo sotto il clic, se il clic è su un rombo */
   rombo: number | null
+  /** L'indice della sezione il cui segnaposto sta sotto il clic, se il clic è su un segnaposto */
+  sezione: number | null
   /** Il brano dell'editor si sta caricando nel lettore */
   caricamento: boolean
   /** Un'analisi o un salvataggio è in corso */
@@ -144,12 +148,17 @@ export function vociMenuOnda(c: ContestoMenuOnda): VoceMenuOnda[] {
       gruppo: 3,
     })
   }
+
+  const nome = c.sezione === null ? undefined : c.scheda.sezioni[c.sezione]?.nome
+  if (nome !== undefined) {
+    voci.push({ id: 'rinomina-sezione', etichetta: 'Rinomina', dettaglio: nome, attiva: true, scorciatoia: 'rinomina-sezione', gruppo: 4 })
+  }
   return voci
 }
 
 /**
  * Cosa fa alla scheda una voce attiva; `null` se la voce non cambia la scheda (si ascolta, si apre
- * il pannello, si analizza) o in quel punto non si può usare.
+ * il pannello, si analizza, si rinomina) o in quel punto non si può usare.
  */
 export function applicaVoceMenuOnda(id: IdVoceMenuOnda, c: ContestoMenuOnda): EsitoVoceMenuOnda | null {
   const { scheda } = c
@@ -174,4 +183,21 @@ export function applicaVoceMenuOnda(id: IdVoceMenuOnda, c: ContestoMenuOnda): Es
     return { scheda: { ...scheda, griglia: daDueBattute(g, c.tratto.da, c.tratto.a, n) }, etichetta: `BPM da ${n} battute` }
   }
   return null
+}
+
+/** Il contesto che le estensioni ricevono per le loro voci: dove è stato aperto il menu, senza i dettagli dell'editor. */
+export function contestoEstensioni(
+  c: ContestoMenuOnda,
+  branoId: string,
+  apriPannello: (id: string) => void,
+): ContestoVoceExtra {
+  const t = puntoDelMenu(c)
+  const nome = c.sezione === null ? undefined : c.scheda.sezioni[c.sezione]?.nome
+  return {
+    branoId,
+    t,
+    tratto: dentro(c.t, c.tratto) ? c.tratto : null,
+    sezione: c.sezione !== null && nome !== undefined ? { indice: c.sezione, nome } : null,
+    apriPannello,
+  }
 }

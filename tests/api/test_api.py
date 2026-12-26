@@ -5,13 +5,16 @@ import logging
 from collections.abc import Iterator
 from dataclasses import replace
 from pathlib import Path
+from typing import Any
 
 import pytest
 
+from lettore.analysis.cascade_map import CascadeMap
+from lettore.analysis.tempo_map import Suspect
 from lettore.config import Paths
 from lettore.domain.director import Click
 from lettore.domain.grid import bar_index_at, bar_start_s
-from lettore.domain.sheet import Grid
+from lettore.domain.sheet import Grid, Section, Sheet
 from lettore.engine import protocol as p
 from lettore.storage.json_repositories import JsonClickRepository
 from lettore.version import VERSION
@@ -201,6 +204,27 @@ def test_arrows_choose_next_or_previous_section_now_or_at_the_end_of_the_loop(
     assert api.engine.sent[-1] == p.JumpOnBar(0, 0, 1000, 0, 0, 0)
 
 
+def test_a_section_click_waits_for_the_end_or_for_the_turn_like_the_arrows(
+    api: Harness,
+) -> None:
+    start_adaptive(api)
+    api.emit(p.Position(0, 60_000))
+    api.wait(lambda s: s["sezione"] == 1)
+
+    # clic semplice: alla fine del giro di loop di A, come →
+    api.act("sezione", {"indice": 2, "quando": "fine"})
+    assert api.engine.sent[-1] == p.JumpOnBar(0, 72_000, 1000, 96_000, 192_000, 72_000)
+
+    # Maiusc+clic: al prossimo giro di battute, come Maiusc+→
+    api.act("sezione", {"indice": 2, "quando": "giro"})
+    assert api.engine.sent[-1] == p.JumpOnBar(0, 72_000, 1000, 96_000, 192_000, 0)
+
+    # dalla lista, sul brano che suona, vale lo stesso
+    track_id = api.client.get("/api/lettore").json()["brano"]["id"]
+    api.act("sezione-brano", {"id": track_id, "indice": 2, "quando": "fine"})
+    assert api.engine.sent[-1] == p.JumpOnBar(0, 72_000, 1000, 96_000, 192_000, 72_000)
+
+
 def test_arrows_reject_an_unknown_moment(api: Harness) -> None:
     response = api.client.post("/api/lettore/sezione-successiva", json={"quando": "dopo"})
 
@@ -216,13 +240,53 @@ def test_track_section_shows_handover_until_the_other_deck_plays(api: Harness) -
     api.act("sezione-brano", {"id": WITH_SHEET, "indice": 2})
 
     state = api.wait(lambda s: s["passaggio"] is not None)
-    assert state["passaggio"] == {"brano": WITH_SHEET, "sezione": 2, "caricato": False}
+    assert state["passaggio"] == {
+        "brano": WITH_SHEET,
+        "sezione": 2,
+        "caricato": False,
+        "titolo": "Con scheda",
+        "nome_sezione": "B",
+        "al_secondo": None,  # il brano che suona non ha griglia: si passa appena caricato
+    }
     assert state["modalita"] == "adaptive" and state["brano"]["id"] == WITHOUT_SHEET
 
     api.emit(p.Loaded(1, 192_000, 48_000))
     state = api.wait(lambda s: s["passaggio"] is None)
     assert state["brano"]["id"] == WITH_SHEET and state["sezione"] == 2
     assert api.engine.sent[-2:] == [p.Stop(0, 3000), p.Play(1, 72_000, 3000)]
+
+
+def test_handover_from_a_track_with_grid_shows_its_boundary_and_can_go_now(
+    api: Harness,
+) -> None:
+    other = {**SHEET, "file": "Album/Senza scheda.wav", "titolo": "Senza scheda"}
+    assert api.client.put(f"/api/schede/{WITHOUT_SHEET}", json=other).status_code == 200
+    start_adaptive(api)
+    api.emit(p.Position(0, 60_000))  # 1,25 s in A (1-1,5 s, loop): la fine del giro a 1,5 s
+    api.wait(lambda s: s["sezione"] == 1)
+
+    api.act("sezione-brano", {"id": WITHOUT_SHEET, "indice": 2, "quando": "fine"})
+    state = api.wait(lambda s: s["passaggio"] is not None)
+    assert state["passaggio"]["al_secondo"] == 1.5
+    assert state["passaggio"]["nome_sezione"] == "B"
+
+    # Maiusc+Mod+clic: subito, appena il brano è caricato
+    api.act("sezione-brano", {"id": WITHOUT_SHEET, "indice": 2, "quando": "subito"})
+    assert api.wait(lambda s: s["passaggio"] is not None)["passaggio"]["al_secondo"] is None
+    api.emit(p.Loaded(1, 192_000, 48_000))
+    state = api.wait(lambda s: s["passaggio"] is None)
+    assert state["brano"]["id"] == WITHOUT_SHEET and state["sezione"] == 2
+
+
+def test_section_now_jumps_at_once(api: Harness) -> None:
+    start_adaptive(api)
+    api.emit(p.Position(0, 60_000))
+    api.wait(lambda s: s["sezione"] == 1)
+
+    api.act("sezione-successiva", {"quando": "subito"})
+
+    assert api.engine.sent[-1] == p.Play(0, 72_000, 1000)
+    assert api.wait(lambda s: s["sezione"] == 2)["in_attesa"] is None
 
 
 def test_play_from_a_point_starts_the_stopped_player_in_adaptive_at_the_rounded_sample(
@@ -476,9 +540,184 @@ def test_analizza_flags_sections_off_the_bars(api: Harness, paths: Paths) -> Non
     body = {"griglia": reference, "sezioni": sections}
     result = api.client.post("/api/schede/clic/analizza", json=body).json()
 
+    # la cascata sposta le sezioni sulla griglia nuova: i sospetti guardano dove sono finite
+    moved = result["scheda"]["sezioni"][1]["inizio_s"]
     assert [(s["tipo"], s["inizio_s"]) for s in result["sospetti"] if s["tipo"] == "sezione"] == [
-        ("sezione", 8.6)
+        ("sezione", moved)
     ]
+
+
+CASCADE_GRID = Grid.model_validate(
+    {
+        "prima_battuta_s": 0.5,
+        "marcatori": [{"battuta": 0, "bpm": 100.0, "battiti": 4, "graduale": False}],
+    }
+)
+
+
+def test_analizza_draft_comes_from_the_hypotheses(
+    api: Harness, paths: Paths, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import lettore.api.app as app_module
+
+    write_click_track(paths.library / "Clic.wav")
+    api.client.post("/api/libreria/scansiona")
+    seen: list[Path] = []
+
+    def fake(track, path):  # type: ignore[no-untyped-def]
+        seen.append(path)
+        sheet = Sheet(
+            file=track.path,
+            title=track.title,
+            duration_s=track.duration_s,
+            end_s=track.duration_s,
+            grid=CASCADE_GRID,
+            sections=(Section(name="INTRO", start_s=0.0),),
+        )
+        return sheet, (Suspect(1.0, 2.0, "battiti", "da controllare"),)
+
+    monkeypatch.setattr(app_module, "draft_with_hypotheses", fake)
+
+    result = api.client.post("/api/schede/clic/analizza").json()
+
+    assert len(seen) == 1
+    assert result["scheda"]["griglia"]["marcatori"][0]["bpm"] == 100.0
+    assert [x["nota"] for x in result["sospetti"]] == ["da controllare"]
+
+
+@pytest.mark.parametrize(
+    ("with_grid", "cascade"),
+    [(True, "refine_cascade"), (False, "analyze_cascade")],
+    ids=["griglia-utente-prudente", "senza-griglia-da-zero"],
+)
+def test_analizza_whole_track_with_sections_runs_the_cascade_on_them(
+    api: Harness,
+    paths: Paths,
+    monkeypatch: pytest.MonkeyPatch,
+    with_grid: bool,
+    cascade: str,
+) -> None:
+    import lettore.api.app as app_module
+
+    write_click_track(paths.library / "Clic.wav")
+    api.client.post("/api/libreria/scansiona")
+    seen: dict[str, Any] = {}
+
+    def fake(y, reference, sections, *args, **kwargs):  # type: ignore[no-untyped-def]
+        seen.update(reference=reference, sections=tuple(sections), samples=len(y))
+        moved = tuple(x.model_copy(update={"start_s": x.start_s + 0.5}) for x in sections)
+        return CascadeMap(CASCADE_GRID, moved, (Suspect(3.0, 4.0, "battiti", "dalla cascata"),))
+
+    monkeypatch.setattr(app_module, cascade, fake)
+    reference = {
+        "prima_battuta_s": 0.25,
+        "marcatori": [{"battuta": 0, "bpm": 120.0, "battiti": 4, "graduale": False}],
+    }
+    sections = [
+        {"nome": "INTRO", "inizio_s": 0.0, "pre_s": None, "a_fine": "loop"},
+        {
+            "nome": "Ritornello",
+            "inizio_s": 8.0,
+            "pre_s": 6.0,
+            "a_fine": "prosegui",
+            "giro_battute": 2,
+            "dissolvenza_ms": 40,
+        },
+    ]
+
+    body = {"griglia": reference, "sezioni": sections} if with_grid else {"sezioni": sections}
+
+    result = api.client.post("/api/schede/clic/analizza", json=body).json()
+
+    # senza la griglia dell'utente si parte da quella della bozza
+    assert seen["reference"] is not None and seen["samples"] > 0
+    if with_grid:
+        assert seen["reference"] == Grid.model_validate(reference)
+    assert [x.name for x in seen["sections"]] == ["INTRO", "Ritornello"]
+    assert result["scheda"]["griglia"]["marcatori"][0]["bpm"] == 100.0
+    # le sezioni tornano spostate dalla cascata, con tutti i campi dell'utente
+    assert result["scheda"]["sezioni"][1] == {
+        "nome": "Ritornello",
+        "inizio_s": 8.5,
+        "pre_s": 6.0,
+        "a_fine": "prosegui",
+        "giro_battute": 2,
+        "dissolvenza_ms": 40,
+    }
+    assert any(x["nota"] == "dalla cascata" for x in result["sospetti"])
+
+
+def test_analizza_with_sections_keeps_names_and_fields_on_a_real_track(
+    api: Harness, paths: Paths
+) -> None:
+    write_click_track(paths.library / "Clic.wav")
+    api.client.post("/api/libreria/scansiona")
+    sections = [
+        {"nome": "INTRO", "inizio_s": 0.0, "pre_s": None, "a_fine": "loop"},
+        {"nome": "Strofa", "inizio_s": 16.25, "a_fine": "prosegui", "giro_battute": 2},
+    ]
+
+    result = api.client.post("/api/schede/clic/analizza", json={"sezioni": sections}).json()
+
+    saved = result["scheda"]["sezioni"]
+    assert [(x["nome"], x["a_fine"]) for x in saved] == [("INTRO", "loop"), ("Strofa", "prosegui")]
+    assert saved[1]["giro_battute"] == 2
+    grid = Grid.model_validate(result["scheda"]["griglia"])
+    assert all(m.bpm == pytest.approx(120.0, abs=0.5) for m in grid.markers)
+
+
+def test_analizza_leaves_a_right_user_grid_and_its_sections_as_they_are(
+    api: Harness, paths: Paths, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import lettore.api.app as app_module
+
+    write_click_track(paths.library / "Clic.wav")
+    api.client.post("/api/libreria/scansiona")
+
+    def forbidden(*args, **kwargs):  # type: ignore[no-untyped-def]
+        raise AssertionError("la griglia dell'utente non si rifà da zero")
+
+    monkeypatch.setattr(app_module, "analyze_cascade", forbidden)
+    reference = {
+        "prima_battuta_s": 0.25,
+        "marcatori": [{"battuta": 0, "bpm": 120.0, "battiti": 4, "graduale": False}],
+    }
+    sections = [
+        {"nome": "INTRO", "inizio_s": 0.0, "pre_s": None, "a_fine": "loop"},
+        {"nome": "Strofa", "inizio_s": 16.25, "pre_s": None, "a_fine": "prosegui"},
+    ]
+
+    result = api.client.post(
+        "/api/schede/clic/analizza", json={"griglia": reference, "sezioni": sections}
+    ).json()
+
+    assert Grid.model_validate(result["scheda"]["griglia"]) == Grid.model_validate(reference)
+    assert [x["inizio_s"] for x in result["scheda"]["sezioni"]] == [0.0, 16.25]
+
+
+def test_analizza_a_span_with_sections_keeps_the_tempo_map(
+    api: Harness, paths: Paths, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import lettore.api.app as app_module
+
+    write_click_track(paths.library / "Clic.wav")
+    api.client.post("/api/libreria/scansiona")
+
+    def forbidden(*args, **kwargs):  # type: ignore[no-untyped-def]
+        raise AssertionError("un tratto non passa dalla cascata")
+
+    monkeypatch.setattr(app_module, "analyze_cascade", forbidden)
+    reference = {
+        "prima_battuta_s": 0.25,
+        "marcatori": [{"battuta": 0, "bpm": 118.0, "battiti": 4, "graduale": False}],
+    }
+    sections = [{"nome": "INTRO", "inizio_s": 0.0, "pre_s": None, "a_fine": "loop"}]
+    body = {"griglia": reference, "sezioni": sections, "da_s": 10.0, "a_s": 30.0}
+
+    result = api.client.post("/api/schede/clic/analizza", json=body).json()
+
+    grid = Grid.model_validate(result["scheda"]["griglia"])
+    assert any(m.bpm == pytest.approx(120.0, abs=0.3) for m in grid.markers)
 
 
 @pytest.mark.parametrize(
@@ -507,13 +746,13 @@ def test_analizza_reuses_cached_analysis_until_the_file_changes(
     write_click_track(paths.library / "Clic.wav")
     api.client.post("/api/libreria/scansiona")
     calls: list[Path] = []
-    real = app_module.draft_with_tempo_map
+    real = app_module.draft_with_hypotheses
 
     def counting(track, path):  # type: ignore[no-untyped-def]
         calls.append(path)
         return real(track, path)
 
-    monkeypatch.setattr(app_module, "draft_with_tempo_map", counting)
+    monkeypatch.setattr(app_module, "draft_with_hypotheses", counting)
 
     first = api.client.post("/api/schede/clic/analizza").json()
     second = api.client.post("/api/schede/clic/analizza").json()

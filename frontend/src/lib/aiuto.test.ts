@@ -6,10 +6,12 @@ describe('riga di aiuto dell\'editor', () => {
     for (const zona of ZONE_AIUTO) expect(fraseAiuto(zona).length).toBeGreaterThan(10)
   })
 
-  it('su un segnaposto spiega come spostarlo, rinominarlo ed eliminarlo', () => {
+  it('su un segnaposto spiega come spostarlo, ascoltarlo, rinominarlo ed eliminarlo', () => {
     const frase = fraseAiuto('segnaposto')
     expect(frase).toMatch(/[Tt]rascina/)
-    expect(frase).toMatch(/Invio|doppio clic/)
+    expect(frase).toMatch(/doppio clic: suona/)
+    expect(frase).toMatch(/Invio o tasto destro: rinomina/)
+    expect(frase).not.toMatch(/doppio clic sul nome/)
     expect(frase).toMatch(/Canc/)
   })
 

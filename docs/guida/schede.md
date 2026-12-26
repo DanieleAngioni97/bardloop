@@ -55,7 +55,7 @@ Un **segnaposto** è una linea con un nome sulla forma d'onda: segna dove cominc
 |---|---|
 | **Spostare** | trascina il segnaposto. Con l'aggancio attivo (l'icona della calamita) si aggancia alla battuta più vicina; tieni premuto Maiuscolo per sospenderlo. |
 | **Aggiungere** | il pulsante **Nuova sezione al cursore**, oppure il tasto N |
-| **Rinominare** | Invio o doppio clic sul nome; oppure scrivi nella tabella delle sezioni |
+| **Rinominare** | Invio, oppure tasto destro sul nome e **Rinomina**; oppure scrivi nella tabella delle sezioni. Un doppio clic sul nome o sul segnaposto fa suonare dall'inizio della sezione |
 | **Eliminare** | Canc, oppure il cestino nella tabella. Il tratto passa alla sezione precedente. |
 | **Dare i nomi standard** | il pulsante **Nomi standard**: rinomina tutte le sezioni in ordine di inizio, INTRO, A, B, C… La fine resta END. Cmd+Z li riporta indietro. |
 

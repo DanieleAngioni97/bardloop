@@ -64,8 +64,8 @@ In Adaptive, sopra la barra del lettore compare la **striscia delle sezioni**: u
 
 ![Un brano in Adaptive: sopra la barra del lettore la striscia delle sezioni, con un pulsante per ogni sezione](immagini/adaptive.png)
 
-1. **Clicca una sezione.** Il pulsante resta in attesa e sotto la striscia leggi fra quanti secondi arriverà il cambio.
-2. **Alla battuta successiva** il brano salta lì, con la dissolvenza prevista.
+1. **Clicca una sezione.** Il pulsante resta in attesa e la barra del lettore mostra quante battute mancano al cambio, con un puntino per ogni battito della battuta in corso: pieni quelli già passati. Senza griglia delle battute leggi «tra X s, alla prossima battuta».
+2. **Alla fine della sezione in corso** il brano salta lì, con la dissolvenza prevista.
 3. **La sezione si ripete** (loop) finché non ne scegli un'altra, oppure prosegue da sola nella successiva, secondo la scheda.
 
 Cambi idea prima del salto? Clicca un'altra sezione: la nuova scelta sostituisce la precedente.
@@ -73,14 +73,19 @@ Cambi idea prima del salto? Clicca un'altra sezione: la nuova scelta sostituisce
 Anche trascinare la barra di posizione sceglie una sezione: il brano riparte da quel punto e poi si ripete nella sezione in cui sei caduto.
 
 > [!TIP]
-> **Passa a un altro brano da una sezione precisa.** Nella pagina **Brani**, accanto ai brani con scheda, ci sono i riquadri con i nomi delle loro sezioni. Un clic su una sezione di un altro brano prepara il passaggio a quel brano: alla battuta successiva il brano in corso sfuma e il nuovo parte da quella sezione.
+> **Passa a un altro brano da una sezione precisa.** Nella pagina **Brani**, accanto ai brani con scheda, ci sono i riquadri con i nomi delle loro sezioni. Un clic su una sezione di un altro brano prepara il passaggio a quel brano, con le stesse regole: alla fine della sezione in corso il brano che suona sfuma e il nuovo parte da quella sezione. Per passare subito usa Maiusc+Cmd+clic (Maiusc+Ctrl+clic su Windows) o il doppio clic.
 
-### Con le frecce: due tempi per cambiare
+### Tre tempi per cambiare
 
-| Tasti | Quando avviene il cambio |
-|---|---|
-| Freccia destra / sinistra | sezione dopo o prima, **alla fine del giro di loop** della sezione in cui sei |
-| Maiuscolo + freccia destra / sinistra | sezione dopo o prima, **al prossimo giro di battute**, come con un clic |
+Il clic sulla sezione e le frecce destra e sinistra, che scelgono la sezione dopo o prima, hanno tre varianti:
+
+| Quando avviene il cambio | Con il mouse, su una sezione | Con le frecce |
+|---|---|---|
+| **alla fine della sezione in corso** | clic | Freccia destra / sinistra |
+| **al prossimo giro di battute** | Maiusc+clic | Maiusc+freccia destra / sinistra |
+| **subito** | Maiusc+Cmd+clic (Maiusc+Ctrl+clic su Windows) o doppio clic | Cmd+Maiusc+freccia destra / sinistra (Ctrl+Maiusc su Windows) |
+
+Il mouse vale sia nella striscia delle sezioni sia nei riquadri delle sezioni negli elenchi dei brani.
 
 Il **giro** è il numero di battute che un cambio aspetta, contato dall'inizio della sezione: di solito una battuta, ma la scheda può chiederne di più.
 
@@ -260,8 +265,12 @@ L'elenco completo sta in **Impostazioni → Scorciatoie**, diviso in gruppi: Rip
 | Freccia su / giù | alza / abbassa il volume | ovunque |
 | S | passa alla sezione successiva, al prossimo giro di battute | ovunque, con un brano in Adaptive |
 | N | passa al brano successivo | ovunque; nell'editor della scheda crea una sezione |
-| Freccia destra / sinistra | sezione dopo o prima, alla fine del giro di loop | brano in Adaptive |
+| Freccia destra / sinistra | sezione dopo o prima, alla fine della sezione in corso | brano in Adaptive |
 | Maiuscolo + freccia destra / sinistra | sezione dopo o prima, al prossimo giro di battute | brano in Adaptive |
+| Cmd+Maiusc+freccia destra / sinistra (Ctrl+Maiusc su Windows) | sezione dopo o prima, subito | brano in Adaptive |
+| Clic su una sezione | cambia alla fine della sezione in corso | striscia delle sezioni, riquadri delle sezioni negli elenchi |
+| Maiusc+clic su una sezione | cambia al prossimo giro di battute | striscia delle sezioni, riquadri delle sezioni negli elenchi |
+| Maiusc+Cmd+clic (Maiusc+Ctrl+clic su Windows) o doppio clic su una sezione | cambia subito | striscia delle sezioni, riquadri delle sezioni negli elenchi |
 | il tasto scritto sul riquadro (da 1 a B, senza S, N e M) | il suono di quel riquadro | pagina di una soundboard, in Suona |
 | Cmd+E (Ctrl+E su Windows) | passa da Suona a Modifica e ritorno | pagina di una soundboard |
 | ? | apre l'elenco dei tasti della soundboard | pagina di una soundboard |

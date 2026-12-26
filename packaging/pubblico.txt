@@ -26,3 +26,12 @@ tests/
 # strumenti dell'harness di Claude, non dell'app
 !scripts/promemoria_skill.py
 !tests/test_promemoria_skill.py
+# misura dell'analisi contro i maestri AI: strumento privato (tools/, sviluppo.mk)
+!scripts/misura_analisi.py
+!tests/test_misura_analisi.py
+!scripts/golden_set.py
+!tests/test_golden_set.py
+# strumenti privati di sviluppo (commenti per Claude, versioni della scheda): aggancio in app.py
+!src/lettore/privato/
+!frontend/src/privato/
+!tests/privato/

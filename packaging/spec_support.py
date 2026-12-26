@@ -14,6 +14,8 @@ from pathlib import Path
 PD_DIR_VARIABLE = "BARDLOOP_PD_DIR"
 # dentro il pacchetto Pd sta in pd/bin: find_pd() lo cerca in resources_dir()/pd/bin/pd
 PD_DESTINATION = "pd/bin"
+# con "1" gli strumenti privati di sviluppo (src/lettore/privato) restano fuori: `make release`
+PRIVATE_OFF_VARIABLE = "BARDLOOP_SENZA_PRIVATO"
 
 Entries = list[tuple[str, str]]
 
@@ -98,6 +100,16 @@ def hidden_imports(system: str) -> list[str]:
             "winrt.windows.foundation.collections",
         ]
     return ["soundfile"]
+
+
+def private_imports(src: Path, environ: Mapping[str, str]) -> list[str]:
+    """Gli strumenti privati di sviluppo, se la cartella c'è e non è un rilascio: `app.py` li
+    importa per nome a runtime, quindi l'analisi di PyInstaller da sola non li vedrebbe."""
+    package = src / "lettore" / "privato"
+    if environ.get(PRIVATE_OFF_VARIABLE) == "1" or not (package / "__init__.py").is_file():
+        return []
+    modules = sorted(f.stem for f in package.glob("*.py") if f.stem != "__init__")
+    return ["lettore.privato", *(f"lettore.privato.{name}" for name in modules)]
 
 
 def excluded_modules(system: str) -> list[str]:

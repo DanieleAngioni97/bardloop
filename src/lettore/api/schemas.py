@@ -69,6 +69,9 @@ class HandoverView(BaseModel):
     brano: str
     sezione: int | None
     caricato: bool
+    titolo: str
+    nome_sezione: str | None
+    al_secondo: float | None  # il confine sul brano che suona, come in `PendingView`
 
 
 ClickSoundName = Literal["legno", "bip", "hihat"]
@@ -111,6 +114,9 @@ class PlayerView(BaseModel):
     libreria_pronta: bool
     errore: str | None
     soundboard: sb.SoundboardView
+    # quante volte è stata salvata la scheda di ogni brano da quando l'app è partita: chi ha una
+    # scheda aperta vede da qui che qualcun altro l'ha cambiata
+    revisioni_schede: dict[str, int]
 
 
 def track_view(
@@ -127,6 +133,27 @@ def track_view(
         sezioni=[section.name for section in derive_sections(sheet)] if sheet else [],
         preferito=favorite,
         album_id=album_id,
+    )
+
+
+def handover_view(service: PlayerService) -> HandoverView | None:
+    state = service.state
+    transition = state.transition
+    if transition is None:
+        return None
+    ref = transition.track
+    track = service.tracks.get(ref.id)
+    name = None
+    if transition.section is not None and ref.sheet is not None:
+        name = derive_sections(ref.sheet)[transition.section].name
+    boundary = transition.boundary if transition.wait_bar else None
+    return HandoverView(
+        brano=ref.id,
+        sezione=transition.section,
+        caricato=transition.loaded,
+        titolo=track.title if track else ref.id,
+        nome_sezione=name,
+        al_secondo=boundary / state.rate if boundary is not None else None,
     )
 
 
@@ -175,13 +202,7 @@ def player_view(service: PlayerService) -> PlayerView:
         ],
         sezione=state.section,
         in_attesa=pending,
-        passaggio=HandoverView(
-            brano=state.transition.track.id,
-            sezione=state.transition.section,
-            caricato=state.transition.loaded,
-        )
-        if state.transition
-        else None,
+        passaggio=handover_view(service),
         coda=queue,
         indice_coda=state.queue_index,
         volume=state.volume,
@@ -203,6 +224,7 @@ def player_view(service: PlayerService) -> PlayerView:
         libreria_pronta=service.library_ready,
         errore=state.error,
         soundboard=sb.view(service.soundboard, service.now_ms()),
+        revisioni_schede=dict(service.sheet_revisions),
     )
 
 
@@ -238,17 +260,20 @@ class SeekBody(BaseModel):
 
 class SectionBody(BaseModel):
     indice: int = Field(ge=0)
+    quando: Literal["giro", "fine", "subito"] = "giro"
 
 
 class SectionStepBody(BaseModel):
-    """Frecce del lettore: `giro` al prossimo giro di battute, `fine` a fine giro del loop."""
+    """Frecce del lettore: `giro` al prossimo giro di battute, `fine` a fine giro del loop,
+    `subito` adesso."""
 
-    quando: Literal["giro", "fine"] = "giro"
+    quando: Literal["giro", "fine", "subito"] = "giro"
 
 
 class TrackSectionBody(BaseModel):
     id: str
     indice: int = Field(ge=0)
+    quando: Literal["giro", "fine", "subito"] = "giro"
 
 
 class ModeBody(BaseModel):

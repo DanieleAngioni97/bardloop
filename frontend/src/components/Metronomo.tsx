@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import type { Clic } from '../api'
+import { useChiudiFuori } from '../useChiudiFuori'
 import { IconaApri, IconaMetronomo } from './Icone'
 
 const SUONI: { valore: Clic['suono']; nome: string }[] = [
@@ -18,21 +19,7 @@ export function Metronomo({ clic, onCambia }: Props) {
   const [aperto, setAperto] = useState(false)
   const radice = useRef<HTMLDivElement>(null)
 
-  useEffect(() => {
-    if (!aperto) return
-    const fuori = (e: PointerEvent) => {
-      if (!radice.current?.contains(e.target as Node)) setAperto(false)
-    }
-    const esc = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setAperto(false)
-    }
-    document.addEventListener('pointerdown', fuori)
-    document.addEventListener('keydown', esc)
-    return () => {
-      document.removeEventListener('pointerdown', fuori)
-      document.removeEventListener('keydown', esc)
-    }
-  }, [aperto])
+  useChiudiFuori(aperto, () => setAperto(false), (el) => radice.current?.contains(el) ?? false)
 
   return (
     <div className="metronomo" ref={radice}>

@@ -13,6 +13,11 @@
 Si parte sempre da una griglia (quella della scheda o la stima di `tempo.analyze`): da lì
 vengono il primo «uno», i battiti per battuta e il BPM attorno a cui cercare. Su un tratto
 [a, b] cambiano solo le battute del tratto; quelle prima e dopo restano dove sono.
+
+Un tratto che è una sezione (`_section_map`) si analizza come un brano a sé: un tempo solo,
+cercato attorno a quello della griglia e preferito intero se l'allineamento ai battiti non
+ne soffre, e la fase sugli attacchi. Se la sezione non regge un tempo solo si ricade sui
+passi sopra.
 """
 
 from __future__ import annotations
@@ -43,6 +48,7 @@ logger = logging.getLogger(__name__)
 
 RATE, HOP = COARSE_RATE, COARSE_HOP
 FPS = RATE / HOP
+REFINE_MAX = 20  # frame (~116 ms): scarto massimo della parabola, meno di mezzo battito a 250 BPM
 WINDOW_S, STEP_S = 8.0, 1.0  # tempogramma: finestra e passo
 HARMONICS = (1, 2, 4)  # battito, ottavi, sedicesimi
 BAND = 0.2  # il BPM si cerca entro ±20 % da quello della griglia di partenza
@@ -67,6 +73,21 @@ MAX_SLIPS = 8  # passaggi incerti da rimettere in fase, al massimo
 SAME_BPM = 0.003  # due tratti fissi vicini entro lo 0,3 % sono lo stesso tempo
 CHANGE = 0.01  # un cambio di tempo oltre l'1 % si segnala
 OFF_BAR_S = 0.03  # un «uno» trovato a più di 30 ms dalla griglia si segnala
+
+# una sezione a tempo costante (`_section_map`)
+SECTION_BAND = 0.10  # il tempo si cerca entro ±10 % da quello della griglia di partenza
+SECTION_STEP_S = 0.008  # passo di ricerca: quanto sposta l'ultimo battito della sezione
+SECTION_MAX_STEPS = 8000  # tetto ai tempi provati, per le sezioni molto lunghe
+FOLD_BINS = 600  # l'inviluppo ripiegato sul battito: una casella ogni ~0,9 ms a 116 BPM
+FOLD_SIGMA_S = 0.006  # e la sua sfocatura: la larghezza di un attacco nell'inviluppo
+ROUND_TOL = 0.03  # un BPM intero (o x,5) vale il migliore se l'allineamento perde meno del 3 %
+MIN_SECTION_BEATS = 12  # sotto questi battiti il tempo non si stima: si ricade sul tratto libero
+MAX_OUTLIERS = 0.25  # quota massima di battiti oltre NOISY_S dalla fase: sopra, il tempo non regge
+LAG_WINDOW_S = 0.08  # dove cercare il picco dell'inviluppo attorno a un battito della griglia
+LAG_NOISE_S = 0.012  # scarto (mediana dei moduli) con cui la griglia fuori dal tratto fa da regola
+LAG_BEATS = 16  # battiti fuori dal tratto che servono a misurarla
+LAG_CONTEXT_S = 40.0  # quanta musica prima e dopo il tratto si guarda per misurarla
+LINK_SCALE = 0.15  # una battuta di raccordo resta entro il 15 % del tempo vicino
 
 SuspectKind = Literal["cambio", "battiti", "battuta", "sezione"]
 
@@ -203,12 +224,16 @@ def _repair(times: np.ndarray, curve: tuple[np.ndarray, np.ndarray]) -> np.ndarr
 
 
 def _refine(env: np.ndarray, frame: int) -> float:
-    """Il picco dell'attacco tra due frame, con un'interpolazione parabolica."""
+    """Il picco dell'attacco tra due frame, con un'interpolazione parabolica. Se `frame` non è un
+    picco (un decadimento quasi dritto: curvatura appena negativa) il vertice della parabola cade
+    lontanissimo (secondi) e i battiti tornerebbero indietro: lo scarto resta entro REFINE_MAX."""
     if not 0 < frame < len(env) - 1:
         return float(frame)
     left, mid, right = env[frame - 1], env[frame], env[frame + 1]
     curve = left - 2 * mid + right
-    return frame + (0.5 * (left - right) / curve if curve < 0 else 0.0)
+    if curve >= 0:
+        return float(frame)
+    return frame + float(np.clip(0.5 * (left - right) / curve, -REFINE_MAX, REFINE_MAX))
 
 
 # --- 3. primi di battuta ---
@@ -528,19 +553,42 @@ def _marker_at(grid: Grid, bar: int) -> TempoMarker:
     return next(m for m in reversed(grid.markers) if m.bar <= bar)
 
 
+def _fixed_bar(reference: Grid, bar: int) -> TempoMarker:
+    """La battuta `bar` della griglia di partenza come marcatore fisso: stessi inizio e fine."""
+    beats = _marker_at(reference, bar).beats
+    length = bar_start_s(reference, bar + 1) - bar_start_s(reference, bar)
+    return TempoMarker(bar=bar, bpm=60.0 * beats / length, beats=beats)
+
+
 def _restore(reference: Grid, bar: int, new_bar: int) -> list[TempoMarker]:
     """Dopo un tratto analizzato da solo: i marcatori di prima, dalla battuta `bar` (che diventa
-    `new_bar`), così le battute dopo il tratto restano dove erano."""
+    `new_bar`), così le battute dopo il tratto restano dove erano. Se `bar` cade dentro una
+    rampa, le sue battute fino alla fine della rampa diventano fisse, una per battuta."""
     shift = new_bar - bar
     own = _marker_at(reference, bar)
+    later = [m for m in reference.markers if m.bar > bar]
     if own.bar == bar:
-        first = own
+        head = [own]
+    elif own.gradual and later:
+        head = [_fixed_bar(reference, n) for n in range(bar, later[0].bar)]
     else:
         length = bar_start_s(reference, bar + 1) - bar_start_s(reference, bar)
         bpm = own.bpm if not own.gradual else 60.0 * own.beats / length
-        first = own.model_copy(update={"bar": bar, "bpm": bpm})
-    later = [m for m in reference.markers if m.bar > bar]
-    return [m.model_copy(update={"bar": m.bar + shift}) for m in [first, *later]]
+        head = [own.model_copy(update={"bar": bar, "bpm": bpm})]
+    return [m.model_copy(update={"bar": m.bar + shift}) for m in [*head, *later]]
+
+
+def _markers_before(reference: Grid, bar: int) -> list[TempoMarker]:
+    """I marcatori della griglia di partenza prima della battuta `bar`. Una rampa che arriva
+    fino a `bar` o oltre perderebbe il suo marcatore d'arrivo: le sue battute prima di `bar`
+    diventano fisse, una per battuta, e restano agli stessi secondi."""
+    out = [m for m in reference.markers if m.bar < bar]
+    if out and out[-1].gradual:
+        end = next((m for m in reference.markers if m.bar > out[-1].bar), None)
+        if end is not None and end.bar >= bar:
+            ramp = out.pop()
+            out += [_fixed_bar(reference, n) for n in range(ramp.bar, bar)]
+    return out
 
 
 @dataclass(frozen=True)
@@ -585,6 +633,234 @@ def _beats(
     return _Beats(times, strengths, curve)
 
 
+# --- 6. una sezione a tempo costante ---
+
+
+class Fold:
+    """L'inviluppo di un tratto ripiegato sul periodo di un battito: se il tempo è giusto gli
+    attacchi cadono tutti alla stessa fase e il picco della curva ripiegata è alto e stretto."""
+
+    def __init__(
+        self, env: np.ndarray, offset_s: float, start_s: float, stop_s: float, fps: float = FPS
+    ) -> None:
+        first = max(0, int(np.ceil((start_s - offset_s) * fps)))
+        last = min(len(env), int((stop_s - offset_s) * fps))
+        self.times = np.arange(first, last) / fps + offset_s
+        self.weights = env[first:last].astype(np.float64)
+        self.mass = float(self.weights.sum()) + 1e-12
+
+    def align(self, bpm: float) -> tuple[float, float]:
+        """L'allineamento a questo tempo (quanto del suo inviluppo cade nella fase migliore,
+        in secondi: confrontabile tra tempi diversi) e quella fase, in secondi da 0 al periodo."""
+        period = 60.0 / bpm
+        index = ((self.times % period) / period * FOLD_BINS).astype(int) % FOLD_BINS
+        hist = np.bincount(index, weights=self.weights, minlength=FOLD_BINS)
+        sigma = FOLD_SIGMA_S / period * FOLD_BINS
+        half = int(np.ceil(4 * sigma))
+        kernel = np.exp(-0.5 * (np.arange(-half, half + 1) / sigma) ** 2)
+        smooth = np.convolve(np.r_[hist[-half:], hist, hist[:half]], kernel / kernel.sum(), "valid")
+        i = int(np.argmax(smooth))
+        left, mid, right = smooth[i - 1], smooth[i], smooth[(i + 1) % FOLD_BINS]
+        curve = left - 2 * mid + right
+        shift = 0.5 * (left - right) / curve if curve < 0 else 0.0
+        return float(mid / self.mass * period), ((i + 0.5 + shift) / FOLD_BINS * period) % period
+
+
+def best_tempo(fold: Fold, ref_bpm: float, span_s: float) -> float | None:
+    """Il BPM entro SECTION_BAND da `ref_bpm` con l'allineamento migliore, o `None` se è ai
+    margini della ricerca (il tempo vero sta fuori). Passo in proporzione alla durata: più il
+    tratto è lungo, più un errore di tempo sposta gli ultimi battiti."""
+    low, high = ref_bpm * (1 - SECTION_BAND), ref_bpm * (1 + SECTION_BAND)
+    step = max(ref_bpm * SECTION_STEP_S / span_s, (high - low) / SECTION_MAX_STEPS)
+    axis = np.arange(low, high, step)
+    if len(axis) < 8:
+        return None
+    best = int(np.argmax([fold.align(bpm)[0] for bpm in axis]))
+    if best < 2 or best > len(axis) - 3:
+        return None
+    fine = np.arange(axis[best] - step, axis[best] + step, step / 8)
+    return float(fine[int(np.argmax([fold.align(bpm)[0] for bpm in fine]))])
+
+
+def round_tempo(fold: Fold, best: float) -> float:
+    """Un tempo registrato a click è quasi sempre intero (o x,5): se il più vicino perde meno di
+    ROUND_TOL di allineamento rispetto al migliore, vince lui. Un tempo vero non tondo (115,7)
+    perde molto di più a ogni mezzo BPM, su un tratto di una decina di battute o più."""
+    top = fold.align(best)[0]
+    for candidate in (float(round(best)), round(best * 2) / 2):
+        if fold.align(candidate)[0] >= (1 - ROUND_TOL) * top:
+            return candidate
+    return best
+
+
+def _peak_offsets(env: np.ndarray, offset_s: float, times: np.ndarray) -> np.ndarray:
+    """Di quanto il picco dell'inviluppo (entro LAG_WINDOW_S) segue ciascun battito di `times`."""
+    window = int(LAG_WINDOW_S * FPS)
+    out = []
+    for t in times:
+        c = int(round((t - offset_s) * FPS))
+        if c - window < 1 or c + window >= len(env) - 1:
+            continue
+        peak = c - window + int(np.argmax(env[c - window : c + window + 1]))
+        out.append(_refine(env, peak) / FPS + offset_s - t)
+    return np.array(out)
+
+
+def _spread(offsets: np.ndarray) -> float:
+    """Lo scarto dei battiti dalla loro fase, robusto ai battiti senza attacco (MAD)."""
+    return 1.4826 * float(np.median(np.abs(offsets - np.median(offsets))))
+
+
+def _outliers(offsets: np.ndarray) -> float:
+    """La quota di battiti che si scostano dalla loro fase di più di NOISY_S: un tempo che non
+    regge a metà della sezione lascia metà dei battiti fuori, e la mediana non se ne accorge."""
+    return float(np.mean(np.abs(offsets - np.median(offsets)) > NOISY_S))
+
+
+def _reference_beats(reference: Grid, start_s: float, stop_s: float) -> np.ndarray:
+    """I battiti della griglia di partenza tra `start_s` e `stop_s`."""
+    out = []
+    n = max(0, bar_index_at(reference, start_s))
+    while (begin := bar_start_s(reference, n)) < stop_s:
+        length = bar_start_s(reference, n + 1) - begin
+        beats = _marker_at(reference, n).beats
+        out += [begin + k * length / beats for k in range(beats)]
+        n += 1
+    return np.array([t for t in out if start_s <= t < stop_s])
+
+
+def _reference_lag(
+    env: np.ndarray, offset_s: float, reference: Grid, t_a: float, bar_s: float
+) -> float | None:
+    """Di quanto il picco dell'inviluppo segue i battiti della griglia di partenza nei
+    LAG_CONTEXT_S prima del tratto (la mediana, senza la battuta di raccordo). Le sezioni si
+    rivedono in ordine: quelle prima sono già a posto, a orecchio, e l'inviluppo ritarda in
+    modo diverso da brano a brano. La griglia della sezione deve stare rispetto ai suoi
+    attacchi come quella delle sezioni prima. Quella dopo non conta: di solito è ancora la
+    bozza, regolare ma con la sua fase. `None` se prima la griglia non è abbastanza regolare,
+    o i battiti sono pochi."""
+    beats = _reference_beats(reference, offset_s, t_a - bar_s)
+    found = _peak_offsets(env, offset_s, beats) if len(beats) else np.array([])
+    if len(found) < LAG_BEATS or _spread(found) > LAG_NOISE_S:
+        return None
+    return float(np.median(found))
+
+
+def _tracked_lag(
+    y: np.ndarray, env: np.ndarray, offset_s: float, t_a: float, t_b: float, bpm: float
+) -> float:
+    """Di quanto il picco dell'inviluppo segue i battiti che il tratto libero (`_beats`, col suo
+    ritardo tolto dall'energia che sale) metterebbe: la convenzione di un tratto senza griglia
+    prima di sé. Le sezioni a posto dell'analisi attuale hanno questa."""
+    times = _beats(y, t_a, t_b, bpm, anchored=True).times
+    offsets = _peak_offsets(env, offset_s, times[(times >= t_a) & (times < t_b)])
+    return float(np.median(offsets)) if len(offsets) else 0.0
+
+
+def _section_map(
+    y: np.ndarray, reference: Grid, first_bar: int, last_bar: int, t_a: float, t_b: float
+) -> TempoMap | None:
+    """La sezione tra le battute `first_bar` e `last_bar` della griglia di partenza analizzata
+    come un brano a sé: un solo tempo, la fase sugli attacchi, le battute rinumerate dal suo
+    primo «uno». Fuori restano le battute di prima, agli stessi secondi, legate alla sezione da
+    una battuta di raccordo per lato. `None` se la sezione non regge un tempo solo (pochi
+    battiti, tempo ai margini della ricerca, battiti che si scostano oltre NOISY_S): allora si
+    analizza come un tratto libero."""
+    meter = _marker_at(reference, first_bar).beats
+    ref_bpm = float(
+        np.median(
+            [
+                60.0
+                * _marker_at(reference, n).beats
+                / (bar_start_s(reference, n + 1) - bar_start_s(reference, n))
+                for n in range(first_bar, last_bar)
+            ]
+        )
+    )
+    if (t_b - t_a) * ref_bpm * (1 - SECTION_BAND) / 60.0 < MIN_SECTION_BEATS:
+        return None
+    lo = max(0, int((t_a - LAG_CONTEXT_S - PAD_S) * RATE))
+    hi = min(len(y), int((t_b + LAG_CONTEXT_S + PAD_S) * RATE))
+    env = _onset_envelope(y[lo:hi], RATE, HOP)
+    offset_s = lo / RATE
+    fold = Fold(env, offset_s, t_a, t_b)
+    found = best_tempo(fold, ref_bpm, t_b - t_a)
+    if found is None:
+        return None
+    bpm = round_tempo(fold, found)
+    period = 60.0 / bpm
+    bar_s = meter * period
+
+    # fase: i battiti sul picco dell'inviluppo, poi spostati di quanto i picchi seguono la griglia
+    # delle sezioni vicine (o, se non c'è, di quanto l'energia sale prima del picco)
+    phase = fold.align(bpm)[1]
+    count = int(np.ceil((t_b - t_a) / period)) + 2
+    beats = phase + (np.floor((t_a - phase) / period) + np.arange(count)) * period
+    peak = float(np.median(_peak_offsets(env, offset_s, beats[(beats >= t_a) & (beats < t_b)])))
+    lag = _reference_lag(env, offset_s, reference, t_a, bar_s)
+    if lag is None:
+        lag = _tracked_lag(y, env, offset_s, t_a, t_b, bpm)
+    phase += peak - lag
+    beats = phase + (np.floor((t_a - phase) / period) + np.arange(count)) * period
+    inside = _peak_offsets(env, offset_s, beats[(beats >= t_a) & (beats < t_b)])
+    if (
+        len(inside) < MIN_SECTION_BEATS
+        or _spread(inside) > NOISY_S
+        or _outliers(inside) > MAX_OUTLIERS
+    ):
+        return None
+
+    # il «uno» è il battito più vicino all'inizio della sezione
+    t0 = phase + round((t_a - phase) / period) * period
+    while t0 < 0:
+        t0 += bar_s
+    bars = round((t_b - t0) / bar_s - 1)  # battute della sezione; l'ultima del tratto è il raccordo
+    if bars < 1:
+        return None
+    last_down = t0 + bars * bar_s
+    end_bar = first_bar + bars
+
+    first_bar_s = reference.first_bar_s
+    link_in: list[TempoMarker] = []
+    links: list[tuple[float, float, float]] = []  # raccordi: inizio, fine, durata attesa
+    if first_bar == 0:
+        first_bar_s = round(t0, 4)
+    else:
+        prev_start = bar_start_s(reference, first_bar - 1)
+        prev_meter = _marker_at(reference, first_bar - 1).beats
+        link_in = [
+            TempoMarker(
+                bar=first_bar - 1, bpm=60.0 * prev_meter / (t0 - prev_start), beats=prev_meter
+            )
+        ]
+        links.append((prev_start, t0, t_a - prev_start))
+    section = TempoMarker(bar=first_bar, bpm=bpm, beats=meter)
+    bridge = TempoMarker(bar=end_bar, bpm=60.0 * meter / (t_b - last_down), beats=meter)
+    links.append((last_down, t_b, bar_s))
+    before = _markers_before(reference, first_bar - len(link_in))
+    after = _restore(reference, last_bar, end_bar + 1)
+    grid = Grid(
+        first_bar_s=first_bar_s, markers=tuple(before + link_in + [section, bridge] + after)
+    )
+
+    suspects = _changes(grid, [section], before[-1] if before else None)
+    for start, end, expected in links:
+        ratio = (end - start) / expected
+        if abs(ratio - 1) > 0.05:
+            note = (
+                f"Battuta di raccordo lunga il {round(ratio * 100)} % del solito: "
+                "tiene ferme le battute fuori dal tratto"
+            )
+            suspects.append(Suspect(round(start, 3), round(end, 3), "battuta", note))
+    if abs(after[0].bpm / bpm - 1) > CHANGE:
+        at = round(t_b, 3)
+        suspects.append(
+            Suspect(at, at, "cambio", f"Dopo il tratto il tempo torna a {after[0].bpm:.1f} BPM")
+        )
+    logger.info("sezione a tempo costante: %.3f BPM, %d battute", bpm, bars)
+    return TempoMap(grid, tuple(sorted(suspects, key=lambda s: s.start_s)))
+
+
 def analyze_tempo_map(
     y: np.ndarray,
     reference: Grid,
@@ -607,6 +883,10 @@ def analyze_tempo_map(
     t_b = bar_start_s(reference, last_bar) if last_bar is not None else len(y) / RATE
     own = _marker_at(reference, first_bar)
     ref_bpm = 60.0 * own.beats / (bar_start_s(reference, first_bar + 1) - t_a)
+    if last_bar is not None:
+        section = _section_map(y, reference, first_bar, last_bar, t_a, t_b)
+        if section is not None:
+            return section
 
     found = _beats(y, t_a, t_b, ref_bpm, anchored=span, envelope=envelope)
     times = found.times

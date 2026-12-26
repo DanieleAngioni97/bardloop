@@ -220,7 +220,7 @@ describe('QueueView: riordino col trascinamento', () => {
   })
 
   it('il brano che sta arrivando resta dov’è: né si prende, né si passa davanti', async () => {
-    const passaggio: Passaggio = { brano: 'c', sezione: null, caricato: false }
+    const passaggio: Passaggio = { brano: 'c', sezione: null, caricato: false, titolo: 'c', nome_sezione: null, al_secondo: null }
     await mostra(stato(['a', 'b', 'c', 'd', 'e'], 1, { passaggio }))
 
     await trascina(prossimi()[0], 20, [60, 100])
