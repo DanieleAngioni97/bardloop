@@ -63,6 +63,23 @@ def poll(condition: Callable[[], bool], timeout: float = 5.0) -> None:
         time.sleep(0.02)
 
 
+def read_saved(path: Path) -> dict | None:
+    """La sessione salvata, o None se manca o la si legge mentre il servizio la sostituisce: su
+    Windows un file a metà di `os.replace` non si apre (PermissionError)."""
+    try:
+        return json.loads(path.read_text())
+    except (FileNotFoundError, PermissionError, json.JSONDecodeError):
+        return None
+
+
+def poll_value(read: Callable[[], dict | None], timeout: float = 5.0) -> dict:
+    deadline = time.monotonic() + timeout
+    while (value := read()) is None:
+        assert time.monotonic() < deadline, "valore non letto"
+        time.sleep(0.02)
+    return value
+
+
 def test_the_next_start_finds_track_queue_position_and_volume_in_pause(
     paths: Paths, tmp_path: Path
 ) -> None:
@@ -258,13 +275,8 @@ def test_the_session_is_saved_while_it_plays_and_only_when_it_changes(
         api.emit(p.Position(0, round(1.5 * RATE)))
 
         # senza chiudere il servizio: è il salvataggio periodico
-        poll(
-            lambda: (
-                paths.session.is_file()
-                and json.loads(paths.session.read_text())["posizione_s"] == 1.5
-            )
-        )
-        saved = json.loads(paths.session.read_text())
+        poll(lambda: (read_saved(paths.session) or {}).get("posizione_s") == 1.5)
+        saved = poll_value(lambda: read_saved(paths.session))
         assert saved["coda"] == [WITH_SHEET, WITHOUT_SHEET] and saved["indice"] == 0
 
         # niente cambia: niente nuove scritture, anche dopo molti giri del salvataggio
